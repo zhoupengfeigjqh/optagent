@@ -38,23 +38,15 @@ data: {"seq_id":2,"label":"查询库存","phase":"running"}
 
 **一条对外可见的行为变化**：工具批次由并行改为严格串行（Phase 0 已上线）。表现为同一 `tool_call` 批次内事件的发出顺序与模型输出顺序一致。前端若存在依赖「完成顺序」的逻辑，需回归一次，但契约字段不变。
 
-### 1.2 规划门禁（FR-037，2026-11-26）
+### 1.2 规划资格（FR-037，2026-11-29 改为纯规则）
 
-**运行侧配置**（`config.yaml` 的 `intent_focus` 块内，不新增独立块）：
+**运行侧配置**：无。`plan_threshold` / `plan_timeout_ms` 已删除，yaml 中保留旧键将拒绝启动并提示迁移；不新增独立配置块。
 
-| 键 | 类型 | 缺省 | 说明 |
-|---|---|---|---|
-| `plan_threshold` | 0~1 | **缺键 = 门禁关闭** | 分数 ≥ 该值才走规划；环境变量 `INTENT_FOCUS_PLAN_THRESHOLD` 可覆盖 |
-| `plan_timeout_ms` | 300~10000 | 5000 | 单次判定超时；不得大于 `timeout_ms`；超时 fail-open（仍走规划） |
+**资格判据**：数字人开启 `task_planning` 且意图聚焦产出提示词时，必须同时选中至少一个本体 skill、并直接命中至少一个本体行为或本体函数（含函数）才发起规划；否则记 `plan.skipped reason=no_focus_capability`。上/下游发散不算起点。
 
-**`intent-focus.jsonl` 增量字段**（只增不改）：
+**`intent-focus.jsonl`**：不再写入 `plan_score` / `plan_round_ms` 字段。
 
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `plan_score` | number \| null | 门禁分数；`null` = 没判（门禁关闭 / 未开规划 / 判定失败） |
-| `plan_round_ms` | number \| null | 门禁判定耗时（毫秒） |
-
-**日志增量**：`plan.gate.degraded`（判定失败，fail-open）、`plan.skipped reason=below_threshold`（含 `plan_score` / `threshold`）。均为日志，不新增 SSE 事件。
+**日志增量**：仅 `plan.skipped reason=no_focus_capability`；`below_threshold` / `plan.gate.degraded` 已废止。均为日志，不新增 SSE 事件。
 
 ### 1.3 运行侧配置落点（v0.20，2026-11-26）
 
@@ -64,7 +56,7 @@ data: {"seq_id":2,"label":"查询库存","phase":"running"}
 |---|---|---|
 | 密钥 | 有泄密风险 | env（`.env.local` 本地 / `.env` 容器），`config.yaml` 只允许 `$VAR` 引用 |
 | 拓扑/进程 | 随部署点、容器名、端口、路径变 | env：`PUBLIC_BASE_URL` / `ADMIN_BACKEND_URL` / `INTENT_FOCUS_BASE_URL` / `PORT` / `OPT_AGENT_ROOT` / 池与超时 |
-| 业务口径 | 随产品策略与模型能力变 | `config.yaml`：`models[]`、`intent_focus` 阈值与上限、`plan_threshold` / `plan_timeout_ms` |
+| 业务口径 | 随产品策略与模型能力变 | `config.yaml`：`models[]`、`intent_focus` 阈值与上限（规划资格为纯规则，无独立配置） |
 | 实现不变量 | 改了就是改规格 | 代码常量（`domain/plan/types.ts`） |
 
 **形态差异只有三项**（同一份 `config.yaml` 两形态通用）：

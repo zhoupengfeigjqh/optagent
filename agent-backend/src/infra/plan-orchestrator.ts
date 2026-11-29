@@ -224,6 +224,7 @@ export function createPlanOrchestrator(input: PlanOrchestratorInput): PlanOrches
 
   async function requestBatch(kind: PlanKind, failure?: string): Promise<PlanStep[] | null> {
     let feedback = failure;
+    let lastError: string | undefined;
     for (let attempt = 0; attempt <= PLAN_RETRY_MAX; attempt += 1) {
       if (attempt > 0) state.planRetryCount += 1;
       const prompt = buildPlanPrompt(promptInput(kind, feedback));
@@ -260,7 +261,13 @@ export function createPlanOrchestrator(input: PlanOrchestratorInput): PlanOrches
           );
           return null;
         }
-        feedback = `上一次规划调用失败（${(err as Error).message}），请重新输出完整 JSON 数组。`;
+        // 必须留因：只记「重试耗尽」时，线上无从判断是慢、是鉴权还是请求体不合法
+        lastError = (err as Error).message;
+        log(
+          { event: 'plan.call.failed', retry: attempt, reason: lastError },
+          '规划调用失败，准备重试',
+        );
+        feedback = `上一次规划调用失败（${lastError}），请重新输出完整 JSON 数组。`;
         continue;
       }
 
@@ -293,7 +300,12 @@ export function createPlanOrchestrator(input: PlanOrchestratorInput): PlanOrches
     }
 
     log(
-      { event: 'plan.abandoned', retry: PLAN_RETRY_MAX, reason: 'retry_exhausted' },
+      {
+        event: 'plan.abandoned',
+        retry: PLAN_RETRY_MAX,
+        reason: 'retry_exhausted',
+        ...(lastError !== undefined ? { last_error: lastError } : {}),
+      },
       '规划重试耗尽，放弃规划并回退既有流程',
     );
     return null;
@@ -553,7 +565,8 @@ export function createPlanOrchestrator(input: PlanOrchestratorInput): PlanOrches
 
       const steps = await requestBatch('initial');
       if (steps === null) {
-        finished = 'unavailable';
+        // 中止路径已由 `terminate` 写定终止原因；超时路径不走 terminate，才落"不可用"（FR-027 ⑥）
+        if (finished === null) finished = 'unavailable';
         return false;
       }
       if (steps.length === 0) {

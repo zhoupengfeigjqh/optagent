@@ -1,0 +1,2 @@
+{"role":"user","content":"hi，今天星期几，今天是第几周","id":"m_mx1xi3z4_sqve","ts":"2026-11-29T14:22:45.664Z","agent_name":"生产调度测试"}
+{"id":"m_mx1xi16h_f1a2","role":"assistant","content":"今天是 **2026年11月29日，星期日（周日）**，是 **2026 年第 48 周**（ISO 周，本周从 11月23日周一开始）。\n\n如果需要我帮您查询原材料库存、采购单等信息，随时告诉我～","ts":"2026-11-29T14:22:45.664Z","status":"completed","usage":{"input_tokens":9062,"output_tokens":679},"duration_ms":3623,"agent_name":"生产调度测试"}

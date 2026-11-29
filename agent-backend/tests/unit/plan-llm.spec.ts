@@ -114,6 +114,22 @@ describe('callPlanWithTimeout', () => {
     }
   });
 
+  it('父 signal 进来就已中止 → 立刻以中止态下发，不等超时', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const plan = vi.fn(
+      (request: { signal: AbortSignal }) =>
+        new Promise<string>((_resolve, reject) => {
+          if (request.signal.aborted) reject(new Error('用户停止'));
+        }),
+    );
+
+    await expect(
+      callPlanWithTimeout(plan as never, { system: 'S', messages: [] }, controller.signal),
+    ).rejects.toThrow('用户停止');
+    expect((plan.mock.calls[0]?.[0] as { signal: AbortSignal }).signal.aborted).toBe(true);
+  });
+
   it('用户先停：透传中止，不等超时', async () => {
     const controller = new AbortController();
     const plan = vi.fn(

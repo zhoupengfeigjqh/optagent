@@ -137,7 +137,7 @@ const removeMessage = computed(() => {
   const interrupting =
     session.threads.activeId.value === target.thread_id &&
     (session.chat.phase.value === RUN_PHASE.STREAMING || session.threads.running.value)
-  const warn = interrupting ? '该会话正在生成中，删除会中断本轮回复。\n' : ''
+  const warn = interrupting ? '该会话仍在生成回复，删除会中断本轮对话。\n' : ''
   return `${warn}删除后该会话的消息与临时文件都会被清理，且不可恢复。\n确定要删除「${target.title ?? '新会话'}」吗？`
 })
 

@@ -73,7 +73,7 @@ describe('useChatStream —— 静默心跳兜底（TR-66）', () => {
     expect(store.stalled.value).toBe(true)
   })
 
-  it('事件到达即回落：正文一开始流，就不再显示「模型正在思考…」', async () => {
+  it('事件到达即回落：正文一开始流，就不再显示「响应较慢，仍在等待…」', async () => {
     const { fetchImpl, push } = controlledFetch()
     const store = createChatStreamStore(makeDeps(fetchImpl))
 

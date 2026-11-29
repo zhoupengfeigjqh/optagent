@@ -39,9 +39,6 @@ export interface RecordFields {
   upstreamBehaviors?: readonly ExpandedBehavior[];
   downstreamBehaviors?: readonly ExpandedBehavior[];
   rewrite?: Partial<RewriteFocusRecord>;
-  /** 028：规划门禁分数与耗时（未判定时缺省，不写进记录） */
-  plan_score?: number | null;
-  plan_round_ms?: number | null;
 }
 
 export interface FocusRecordWriterLogger {
@@ -102,8 +99,6 @@ export class FocusRecordWriter {
       warnings: fields.warnings,
       error: fields.error,
       ...(fields.rewrite ? { rewrite: fields.rewrite } : {}),
-      ...(fields.plan_score !== undefined ? { planScore: fields.plan_score } : {}),
-      ...(fields.plan_round_ms !== undefined ? { planRoundMs: fields.plan_round_ms } : {}),
     });
     try {
       await store.append(target.userId, target.agentName, target.threadId, draft);

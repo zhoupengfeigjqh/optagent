@@ -57,6 +57,11 @@ describe('isTaskPlanningEnabled：与 intent_focus 逻辑与', () => {
     expect(isTaskPlanningEnabled(root, UID, AGENT)).toBe(false);
   });
 
+  it('传入本轮已读取的 intent_focus 值时不重复读同一字段', () => {
+    writeSoul('---\nintent_focus: true\ntask_planning: true\n---\n正文');
+    expect(isTaskPlanningEnabled(root, UID, AGENT, undefined, false)).toBe(false);
+  });
+
   it('SOUL.md 缺失 → false + 告警（不抛）', () => {
     const logger = { warn: vi.fn() };
     expect(isTaskPlanningEnabled(root, UID, AGENT, logger)).toBe(false);

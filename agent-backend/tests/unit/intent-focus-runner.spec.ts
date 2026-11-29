@@ -24,10 +24,17 @@ const CONFIG: IntentFocusConfig = {
   ontologyFunctionThreshold: 0.6,
   maxSkills: 32,
   maxCapabilities: 96,
-  rewriteThreshold: 0.8,
+  rewriteKeywords: ['上述', '它'],
   rewriteTimeoutMs: 5000,
-  planTimeoutMs: 2000,
 };
+
+/** 027：含关键词的输入（关键词未命中时不会改写） */
+const KEYWORD_INPUT = '请根据上述结果分析';
+/** 027：一组完整问答轮（首轮不判，改写必须有历史） */
+const ONE_TURN = [
+  { role: 'user' as const, content: '上一轮问的采购单', status: 'completed' as const },
+  { role: 'assistant' as const, content: '上一轮的回答', status: 'completed' as const },
+];
 
 const tmpDirs: string[] = [];
 
@@ -148,8 +155,6 @@ interface HarnessOptions {
   withStore?: boolean;
   storeThrows?: boolean;
   depth?: number;
-  /** 028：数字人是否开启任务规划（门禁前置） */
-  taskPlanning?: boolean;
   logger?: { info: (obj: Record<string, unknown>, msg: string) => void; warn: (obj: Record<string, unknown>, msg: string) => void };
   rewrite?: {
     enabled?: boolean;
@@ -191,7 +196,6 @@ function harness(root: string, options: HarnessOptions = {}) {
     isEnabled: () => options.enabled ?? true,
     getDepth: () => options.depth ?? 0,
     isRewriteEnabled: () => options.rewrite?.enabled === true,
-    isTaskPlanning: () => options.taskPlanning === true,
     ...(options.rewrite
       ? {
           readHistory: () => options.rewrite!.history ?? [],
@@ -217,8 +221,7 @@ describe('开关、跳过与未配置', () => {
     await expect(runner.judge(input())).resolves.toEqual({
       prompt: '',
       toolTips: [],
-      planScore: null,
-      hasCapability: false,
+      planEligible: false,
     });
     expect(spy).not.toHaveBeenCalled();
     expect(records).toHaveLength(0);
@@ -231,8 +234,7 @@ describe('开关、跳过与未配置', () => {
     await expect(runner.judge(input({ skip: true }))).resolves.toEqual({
       prompt: '',
       toolTips: [],
-      planScore: null,
-      hasCapability: false,
+      planEligible: false,
     });
     expect(spy).not.toHaveBeenCalled();
     expect(records).toHaveLength(1);
@@ -254,8 +256,7 @@ describe('开关、跳过与未配置', () => {
     await expect(runner.judge(input())).resolves.toEqual({
       prompt: '',
       toolTips: [],
-      planScore: null,
-      hasCapability: false,
+      planEligible: false,
     });
     expect(spy).not.toHaveBeenCalled();
     expect(records[0]!.disposition).toBe('unconfigured');
@@ -296,8 +297,7 @@ describe('空结果', () => {
     await expect(runner.judge(input())).resolves.toEqual({
       prompt: '',
       toolTips: [],
-      planScore: null,
-      hasCapability: false,
+      planEligible: false,
     });
     expect(records[0]!.disposition).toBe('empty');
     expect(records[0]!.reason).toBe('below_threshold');
@@ -579,8 +579,7 @@ describe('分批与降级', () => {
     await expect(runner.judge(input())).resolves.toEqual({
       prompt: '',
       toolTips: [],
-      planScore: null,
-      hasCapability: false,
+      planEligible: false,
     });
     expect(records[0]!.disposition).toBe('degraded');
     expect(records[0]!.reason).toBe('timeout');
@@ -604,8 +603,7 @@ describe('分批与降级', () => {
     await expect(runner.judge(input())).resolves.toEqual({
       prompt: '',
       toolTips: [],
-      planScore: null,
-      hasCapability: false,
+      planEligible: false,
     });
     expect(records[0]!.disposition).toBe('degraded');
     expect(records[0]!.skills.some((skill) => skill.selected)).toBe(true);
@@ -621,8 +619,7 @@ describe('分批与降级', () => {
     await expect(runner.judge(input())).resolves.toEqual({
       prompt: '',
       toolTips: [],
-      planScore: null,
-      hasCapability: false,
+      planEligible: false,
     });
   });
 
@@ -688,11 +685,11 @@ describe('日志与本体名回退', () => {
  *   而留档的 `input` 仍是原文（C-1 / O-5）。
  */
 describe('027 指代改写接入', () => {
+  // 2026-11-29：指代判定与规划门禁都不再走 Laya，这里只剩技能 / 能力题面打分
   const decideWithRewrite: IntentFocusClient['decide'] = async (_state, questions) => {
     const scores: Record<string, number> = {};
     for (const [qid, question] of Object.entries(questions)) {
-      scores[qid] =
-        qid === 'need_rewrite' ? 0.95 : scoreOf((question as { instructions: string }).instructions);
+      scores[qid] = scoreOf((question as { instructions: string }).instructions);
     }
     return { ok: true, scores, model: 'laya-multilingual' };
   };
@@ -747,7 +744,7 @@ describe('027 指代改写接入', () => {
       rewrite: {
         enabled: true,
         text: '分析上批原材料采购单的到货延迟',
-        history: [{ role: 'user', content: '上一轮问的采购单', status: 'completed' }],
+        history: ONE_TURN,
       },
       decide: async (state, questions) => {
         states.push(state);
@@ -755,21 +752,39 @@ describe('027 指代改写接入', () => {
       },
     });
 
-    await runner.judge(input());
+    await runner.judge(input({ userInput: KEYWORD_INPUT }));
 
-    expect(states[0]).toBe('帮我创建一笔原材料采购单');
-    expect(states.slice(1).every((state) => state === '分析上批原材料采购单的到货延迟')).toBe(true);
+    // 判定下线后不再出现"先按原文判一次"：所有批次都用改写文本
+    expect(states.every((state) => state === '分析上批原材料采购单的到货延迟')).toBe(true);
 
     const [record] = records;
     expect(record).toMatchObject({
       disposition: 'focused',
-      input: '帮我创建一笔原材料采购单',
+      input: KEYWORD_INPUT,
       need_rewrite: true,
-      rewrite_score: 0.95,
+      rewrite_keyword: '上述',
       rewrite_query: '分析上批原材料采购单的到货延迟',
       rewrite_truncated: false,
-      rewrite_history_turns: 0,
-      rewrite_reason: 'no_history',
+      rewrite_history_turns: 1,
+      rewrite_reason: null,
+    });
+  });
+
+  it('首轮（无完整问答轮）：零改写、need_rewrite=null、reason=first_turn', async () => {
+    const { root } = fixture();
+    const { runner, records } = harness(root, {
+      rewrite: { enabled: true, history: [] },
+      decide: decideWithRewrite,
+    });
+
+    await runner.judge(input({ userInput: KEYWORD_INPUT }));
+
+    expect(records[0]).toMatchObject({
+      disposition: 'focused',
+      need_rewrite: null,
+      rewrite_keyword: null,
+      rewrite_query: '',
+      rewrite_reason: 'first_turn',
     });
   });
 
@@ -777,155 +792,112 @@ describe('027 指代改写接入', () => {
     const { root } = fixture();
     const states: string[] = [];
     const { runner, records } = harness(root, {
-      rewrite: { enabled: true, fail: true },
+      rewrite: { enabled: true, fail: true, history: ONE_TURN },
       decide: async (state, questions) => {
         states.push(state);
         return decideWithRewrite(state, questions);
       },
     });
 
-    const result = await runner.judge(input());
+    const result = await runner.judge(input({ userInput: KEYWORD_INPUT }));
 
     expect(result.prompt).toContain('onto-skill');
-    expect(states.slice(1).every((state) => state === '帮我创建一笔原材料采购单')).toBe(true);
+    expect(states.every((state) => state === KEYWORD_INPUT)).toBe(true);
     expect(records[0]).toMatchObject({
       disposition: 'focused',
       need_rewrite: true,
+      rewrite_keyword: '上述',
       rewrite_query: '',
       rewrite_reason: 'llm_failed',
     });
   });
 });
 
-describe('028 规划门禁（intent_focus 内）', () => {
-  const GATE_CONFIG: IntentFocusConfig = {
-    ...CONFIG,
-    planThreshold: 0.4,
-    planTimeoutMs: 2000,
-  };
+describe('028 规划资格（纯规则）', () => {
+  it('本体 skill + 本体行为/函数命中：planEligible=true', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root);
 
-  /** 技能/能力照旧按题面打分；`plan_gate` 单独给分（`null` = 让判定失败） */
-  function withGate(score: number | null, calls: string[][]): IntentFocusClient['decide'] {
-    return async (_state, questions) => {
-      const qids = Object.keys(questions);
-      calls.push(qids);
-      // 只有门禁这一批失败：技能/能力照常成功，用于验证 fail-open 不影响聚焦
-      if (qids.includes('plan_gate') && score === null) {
-        return { ok: false, reason: 'timeout', message: '判定超时' };
-      }
-      const scores: Record<string, number> = {};
-      for (const [qid, question] of Object.entries(questions)) {
-        if (qid === 'plan_gate') {
-          if (score !== null) scores[qid] = score;
-          continue;
+    const result = await runner.judge(input());
+
+    expect(result.planEligible).toBe(true);
+  });
+
+  it('只命中普通技能（非本体 skill）：planEligible=false', async () => {
+    const { root } = fixture({
+      skills: [{ dir: 'plain', name: 'plain-skill', description: '普通技能' }],
+    });
+    const { runner } = harness(root, {
+      decide: async (_state, questions) => {
+        const scores: Record<string, number> = {};
+        for (const qid of Object.keys(questions)) scores[qid] = 0.9;
+        return { ok: true, scores, model: 'laya-multilingual' };
+      },
+    });
+
+    const result = await runner.judge(input());
+
+    expect(result.prompt).toContain('plain-skill');
+    expect(result.planEligible).toBe(false);
+  });
+
+  it('选中本体 skill 但行为/函数全部低于阈值：planEligible=false', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root, {
+      decide: async (_state, questions) => {
+        const scores: Record<string, number> = {};
+        for (const [qid, question] of Object.entries(questions)) {
+          const instructions = (question as { instructions: string }).instructions;
+          scores[qid] = instructions.includes('本体技能') ? 0.9 : 0.1;
         }
-        scores[qid] = scoreOf((question as { instructions: string }).instructions);
-      }
-      return { ok: true, scores, model: 'laya-multilingual' };
-    };
-  }
-
-  /** 技能高分入选、能力（行为/函数）全部低于阈值；门禁调用单独记录 */
-  function withLowCapability(calls: string[][]): IntentFocusClient['decide'] {
-    return async (_state, questions) => {
-      calls.push(Object.keys(questions));
-      const scores: Record<string, number> = {};
-      for (const [qid, question] of Object.entries(questions)) {
-        const instructions = (question as { instructions: string }).instructions;
-        scores[qid] = instructions.includes('本体技能') ? 0.9 : 0.1;
-      }
-      return { ok: true, scores, model: 'laya-multilingual' };
-    };
-  }
-
-  it('开了规划且分数 >= 阈值：判定一次并落 plan_score', async () => {
-    const { root } = fixture();
-    const calls: string[][] = [];
-    const h = harness(root, {
-      config: GATE_CONFIG,
-      taskPlanning: true,
-      decide: withGate(0.82, calls),
+        return { ok: true, scores, model: 'laya-multilingual' };
+      },
     });
 
-    const result = await h.runner.judge(input());
+    const result = await runner.judge(input());
 
-    expect(result.planScore).toBe(0.82);
-    expect(calls.some((qids) => qids.includes('plan_gate'))).toBe(true);
-    expect(h.records[0]).toMatchObject({ plan_score: 0.82 });
-  });
-
-  it('数字人未开规划：不额外判定（零成本），分数为 null', async () => {
-    const { root } = fixture();
-    const calls: string[][] = [];
-    const h = harness(root, {
-      config: GATE_CONFIG,
-      taskPlanning: false,
-      decide: withGate(0.9, calls),
-    });
-
-    const result = await h.runner.judge(input());
-
-    expect(result.planScore).toBeNull();
-    expect(calls.some((qids) => qids.includes('plan_gate'))).toBe(false);
-  });
-
-  it('未配置 plan_threshold：门禁关闭，不判定', async () => {
-    const { root } = fixture();
-    const calls: string[][] = [];
-    const h = harness(root, { config: CONFIG, taskPlanning: true, decide: withGate(0.9, calls) });
-
-    const result = await h.runner.judge(input());
-
-    expect(result.planScore).toBeNull();
-    expect(calls.some((qids) => qids.includes('plan_gate'))).toBe(false);
-  });
-
-  it('门禁判定失败：分数为 null（fail-open），聚焦结果不受影响', async () => {
-    const { root } = fixture();
-    const calls: string[][] = [];
-    const h = harness(root, {
-      config: GATE_CONFIG,
-      taskPlanning: true,
-      decide: withGate(null, calls),
-    });
-
-    const result = await h.runner.judge(input());
-
-    // 门禁这一批失败 → 分数为 null（消费方 fail-open 走规划），聚焦本身照常产出
-    expect(calls.some((qids) => qids.includes('plan_gate'))).toBe(true);
-    expect(result.planScore).toBeNull();
     expect(result.prompt).toContain('onto-skill');
+    expect(result.planEligible).toBe(false);
   });
 
-  it('只命中技能、未命中任何本体行为/函数：hasCapability=false，且不判门禁', async () => {
+  it('本体函数也算合法起点：仅函数命中仍 planEligible=true', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root, {
+      decide: async (_state, questions) => {
+        const scores: Record<string, number> = {};
+        for (const [qid, question] of Object.entries(questions)) {
+          const instructions = (question as { instructions: string }).instructions;
+          scores[qid] = instructions.includes('本体技能') || instructions.includes('校验采购单位一致性')
+            ? 0.9
+            : 0.1;
+        }
+        return { ok: true, scores, model: 'laya-multilingual' };
+      },
+    });
+
+    const result = await runner.judge(input());
+
+    expect(result.planEligible).toBe(true);
+  });
+
+  it('不再产生 plan_gate 判定，也不落 plan_score', async () => {
     const { root } = fixture();
     const calls: string[][] = [];
     const h = harness(root, {
-      config: GATE_CONFIG,
-      taskPlanning: true,
-      decide: withLowCapability(calls),
+      decide: async (_state, questions) => {
+        calls.push(Object.keys(questions));
+        const scores: Record<string, number> = {};
+        for (const [qid, question] of Object.entries(questions)) {
+          scores[qid] = scoreOf((question as { instructions: string }).instructions);
+        }
+        return { ok: true, scores, model: 'laya-multilingual' };
+      },
     });
 
-    const result = await h.runner.judge(input());
+    await h.runner.judge(input());
 
-    // 技能提示照常产出，但本轮没有可依附的行为/函数 → 不给规划资格，也不花门禁那次调用
-    expect(result.prompt).toContain('onto-skill');
-    expect(result.hasCapability).toBe(false);
-    expect(result.planScore).toBeNull();
-    expect(calls.some((qids) => qids.includes('plan_gate'))).toBe(false);
-  });
-
-  it('命中本体行为/函数：hasCapability=true', async () => {
-    const { root } = fixture();
-    const h = harness(root, {
-      config: GATE_CONFIG,
-      taskPlanning: true,
-      decide: withGate(0.82, []),
-    });
-
-    const result = await h.runner.judge(input());
-
-    expect(result.hasCapability).toBe(true);
-    expect(result.planScore).toBe(0.82);
+    expect(calls.flat()).not.toContain('plan_gate');
+    expect(h.records[0]).not.toHaveProperty('plan_score');
+    expect(h.records[0]).not.toHaveProperty('plan_round_ms');
   });
 });

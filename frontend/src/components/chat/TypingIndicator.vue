@@ -3,7 +3,7 @@ withDefaults(
   defineProps<{
     label?: string
   }>(),
-  { label: '思考中' },
+  { label: '正在思考…' },
 )
 </script>
 

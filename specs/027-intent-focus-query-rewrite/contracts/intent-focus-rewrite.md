@@ -52,10 +52,21 @@ export function isTermNormalizeEnabled(root, userId, agentName, logger?): boolea
 
 | 键 | 缺省 | 区间 / 校验 | 环境变量 |
 |---|---|---|---|
-| `rewrite_threshold` | `0.8` | `0 ≤ v ≤ 1`，越界启动失败 | `INTENT_FOCUS_REWRITE_THRESHOLD`（优先） |
+| `rewrite_keywords` | 代码内置表 | 字符串数组；每条非空且 `≤20` 字符；`≤200` 条；按小写去重并保持配置顺序 | 无（只从配置文件） |
 | `rewrite_timeout_ms` | `5000` | 整数 `300~10_000`，且 MUST `≤ timeout_ms` | 无（只从配置文件） |
 
-`IntentFocusConfig` 新增 `rewriteThreshold: number`、`rewriteTimeoutMs: number`；整块缺失语义不变（功能不可用）。
+`IntentFocusConfig` 新增 `rewriteKeywords: readonly string[]`、`rewriteTimeoutMs: number`；整块缺失语义不变（功能不可用）。
+
+**唯一来源**：词表 MUST 只从 `config.yaml` 读取（该文件被 `.gitignore` 忽略，属于部署口径）；代码 MUST NOT 内置默认词表。
+缺键与 `[]` 同为"不改写"，启动摘要打印条数（0 = 未配置），运行期留档 `no_keywords`。CI 的标注集回归使用
+`tests/fixtures/rewrite-keywords.reference.json`（测试资产，不参与运行期）。
+
+**写法**：YAML flow（`rewrite_keywords: ['上述', '上文']`，可跨行）与块（`- 上述` 逐条）等价，解析后同为字符串数组。
+词条 MUST 加引号：不加引号时数字样式的词（如 `2026`）会被 YAML 解析成数字，进而在类型校验处拒绝启动；
+含 `,` `[` `]` `{` `}` `:` `#` 的词条不引号会直接破坏结构。
+
+**已下线**：`rewrite_threshold`（2026-11-29）。配置该键 MUST 拒绝启动，报错文案须指向 `rewrite_keywords`；
+遗留的 `INTENT_FOCUS_REWRITE_THRESHOLD` 环境变量已无任何作用（进入 `unknownEnvKeys` 告警）。
 
 ---
 
@@ -102,34 +113,18 @@ signal?: AbortSignal;
 
 ---
 
-## 5. 指代判断（Laya 单条 `noul`）
+## 5. 指代判断（2026-11-29 起：本地关键词命中，**不发起任何请求**）
 
-**请求**（`POST {base_url}/v1/systemone`，由既有 `LayaClient.decide` 发出）：
-
-```json
-{
-  "state": "<prepareState(userInput).state>",
-  "model": "<intent_focus.model>",
-  "questions": {
-    "need_rewrite": {
-      "type": "noul",
-      "instructions": "该输入含有明确代指，需结合上文才能理解",
-      "criteria": {
-        "true": "含明确代指词（如上文、上述、这个、它、该结果）",
-        "false": "语义自足，不依赖上文即可理解"
-      }
-    }
-  }
-}
-```
+`LayaClient` 收到的问题集合中 MUST NOT 再出现 `need_rewrite`；本环节零网络调用、零超时、零降级分支。
 
 | 项 | 口径 |
 |---|---|
-| 题数 | 恒 1 条；MUST NOT 拆题、MUST NOT 使用 `choice` |
-| `state` | 复用 `prepareState`（尾部 200 字、句首对齐、`truncated` 标注） |
-| 超时 | `min(config.timeoutMs, max(300, deadline - now))` |
-| 判真 | `score > rewriteThreshold`（严格大于） |
-| 失败（timeout / http / network / invalid_response / 无该题分数） | 视为 `need_rewrite = null`，原因 `judge_failed`，不重试，按原文继续 |
+| 判定顺序 | 开关关闭 → 首轮判定 → 词表为空 → 关键词命中 → 预算 → 改写 |
+| 首轮 | 凑不出完整问答轮（`pickRecentTurns` 为空）→ **不判也不改写**，`need_rewrite=null`、`reason=first_turn`；历史读失败同口径记 `history_failed` |
+| 匹配窗口 | `prepareState(userInput).state`（尾部 200 字、句首对齐、`truncated` 标注）；窗口外的关键词 MUST NOT 触发 |
+| 命中规则 | 中文按子串；纯 ASCII 关键词按词边界（`(?<![a-z0-9])kw(?![a-z0-9])`）且大小写不敏感；按配置顺序返回第一条命中 |
+| 判真 | 命中即真（无分数、无阈值） |
+| 返回值 | 命中的配置词（留档用），未命中 `null` |
 
 ---
 
@@ -203,7 +198,8 @@ normalizeRewrite(raw: string): { text: string; truncated: boolean }
 | 要求 | 说明 |
 |---|---|
 | 新记录恒有 7 个新键 | 由 `buildRecordDraft` 统一补齐，调用方不必关心早退分支 |
-| 未执行 ≠ 失败 | `need_rewrite = null` 且 `rewrite_reason = null`（未执行）；失败时 `rewrite_reason` 非空 |
+| 未判定 ≠ 判定为否 | `need_rewrite = null`（开关关 / 首轮 / 无技能）；`false` = 词表未命中；失败时 `rewrite_reason` 非空 |
+| 字段构成（2026-11-29） | `need_rewrite` / `rewrite_keyword` / `rewrite_query` / `rewrite_truncated` / `rewrite_ms` / `rewrite_history_turns` / `rewrite_reason`；`rewrite_score` 已删除，存量行保留旧键 |
 | 不改既有键 | `input` / `input_truncated` / `disposition` / `skills` / `behaviors` / `prompt` 语义不变 |
 | 不迁移存量 | 旧行缺键按缺省理解；写入滚动上限不变 |
 | 无读取方 | 记录 MUST NOT 进入任何上下文组装路径 |
@@ -214,11 +210,11 @@ normalizeRewrite(raw: string): { text: string; truncated: boolean }
 
 | 事件 | 级别 | 字段 | 触发 |
 |---|---|---|---|
-| `intent-focus.rewrite.done` | info | `thread_id`、`agent_name`、`need_rewrite`、`score`、`history_turns`、`rewrite_chars`、`rewrite_truncated`、`rewrite_ms` | 判定 / 改写正常结束（含判 false） |
-| `intent-focus.rewrite.degraded` | warn（`alert: true`） | `stage`（`judge` / `rewrite`）、`reason`、`detail`、`thread_id`、`agent_name` | 判定 / 改写失败或超预算 |
-| `intent-focus.rewrite.skipped` | info | `reason`（`switch_off` / `budget_exhausted`） | 开关关闭或预算不足 |
+| `intent-focus.rewrite.done` | info | `thread_id`、`agent_name`、`need_rewrite`、`keyword`、`history_turns`、`rewrite_chars`、`rewrite_truncated`、`rewrite_ms` | 判定结束（命中并完成改写 / 未命中） |
+| `intent-focus.rewrite.degraded` | warn（`alert: true`） | `stage`（`history` / `rewrite`）、`reason`、`detail`、`thread_id`、`agent_name` | 历史不可读、改写失败、未变化 |
+| `intent-focus.rewrite.skipped` | info | `reason`（`switch_off` / `first_turn` / `history_failed` / `no_keywords` / `budget_exhausted`） | 未进入判定，或预算不足 |
 
-**禁止**记录用户原文、改写全文（只记长度）。
+**禁止**记录用户原文、改写全文（只记长度）。`keyword` 是配置项原文，可记录（用于定位是哪条词触发的）。
 
 ---
 
@@ -230,10 +226,13 @@ normalizeRewrite(raw: string): { text: string; truncated: boolean }
 | 跳过 / 未配置 | `null` | 不执行 | — | 无 |
 | 无技能 / 无可聚焦技能 | `null` | 不执行 | — | 无 |
 | 输入重写关闭 | `null` | 不执行 | 原文（200 字） | 无 |
-| 判定失败 / 超时 | `null` | 不执行 | 原文 | 无 |
-| `score ≤ 阈值` | `false` | 不执行 | 原文 | 无 |
-| 改写失败 / 超时 / 非 JSON 流 | `true` | 空 | 原文 | 无 |
-| 改写归一后为空 | `true` | 空 | 原文 | 无 |
+| 首轮（无完整问答轮） | `null` | 不执行 | 原文 | 无 |
+| 历史不可读 | `null` | 不执行 | 原文 | 无 |
+| 词表为空 | `false` | 不执行 | 原文 | 无 |
+| 关键词未命中 | `false` | 不执行 | 原文 | 无 |
+| 改写失败 / 超时 / 非 JSON 流 | `true` | 空（`llm_failed`） | 原文 | 无 |
+| 改写归一后为空 | `true` | 空（`empty_output`） | 原文 | 无 |
+| 改写结果与原话相同 | `true` | 空（`no_change`） | 原文 | 无 |
 | 改写超 100 字 | `true` | 截断后 | 改写 | 无 |
 | 剩余预算 < 300ms | `true` | 空（`budget_exhausted`） | 原文 | 无 |
 | 改写成功 | `true` | 有意义文本 | 改写 | 无（仅聚焦结果可能更准） |
@@ -250,6 +249,7 @@ normalizeRewrite(raw: string): { text: string; truncated: boolean }
 | O-2 | 判定与改写在技能评分之前 | 记录 `seq` 内的字段与桩调用顺序 |
 | O-3 | 无技能 / 无可聚焦技能短路先于判定 | 桩调用计数 = 0 |
 | O-4 | 判定素材与改写素材均为"替换确认后文本" | 输入含替换说法，断言桩收到的 `state` / 素材含替换值 |
+| O-6 | 首轮判定先于关键词匹配（无历史时零改写、零匹配副作用） | 首轮桩用例：改写调用 0、`reason='first_turn'` |
 | O-5 | 改写只影响评分与提示内容，不影响 user 消息 | 集成断言历史行与请求体逐字一致 |
 
 ---
@@ -258,18 +258,21 @@ normalizeRewrite(raw: string): { text: string; truncated: boolean }
 
 | 用例 | 期望 |
 |---|---|
-| 三开关全开 + 指代输入 + 有历史 | 1 次判定、1 次改写、评分 state = 改写；记录字段完整 |
-| 三开关全开 + 独立问句 | 1 次判定、0 次改写；评分 state = 原文 |
+| 三开关全开 + 命中关键词 + 有历史 | 0 次 Laya 判定、1 次改写、评分 state = 改写；`rewrite_keyword` 记录命中词 |
+| 三开关全开 + 无关键词 | 0 次判定、0 次改写；评分 state = 原文；`reason='no_keyword'` |
 | 输入重写关闭 | 0 判定、0 改写、0 读历史 |
+| 首轮（新建会话第一条消息） | 命中关键词也不改写；`need_rewrite=null`、`reason='first_turn'` |
 | 术语替换关闭 | 不读术语表、无弹窗；判定 / 改写照常（基于原文） |
 | 无技能 / 无可聚焦技能 | 0 判定、0 改写；记录 `need_rewrite=null` |
-| 判定超时 / HTTP 500 / 分数缺失 | 不改写；记录 `judge_failed`；回答正常 |
+| 词表配成 `[]` | 不改写；`reason='no_keywords'` |
 | 改写超时 / `error` 事件 | 回退原文；记录 `llm_failed` |
 | 改写返回空白 / 只有引号 | `empty_output`；回退原文 |
+| 改写结果与原话相同 | `no_change`；回退原文 |
+| 改写结果带上下文里的单号 / 长数字 | 正常采用（2026-11-29 起无 `drift` 守卫） |
 | 改写返回 120 字 | 截到 100；`rewrite_truncated=true`；仍只用于评分 |
 | 改写返回陈述句 | 正常采用（不因非问句失败） |
 | 历史含失败轮 / 附件轮 / 工具记录 | 过滤正确；素材只含正文；最多 2 组 |
-| 首轮无历史 | 判定照常；改写素材只有当前输入；`history_turns=0` |
+| 标注集回归（`tests/fixtures/rewrite-labeled-set.json`） | 准确率 ≥90%、误判率 ≤10%、召回 ≥85% |
 | 预算不足（总预算耗尽） | 不发起改写；`budget_exhausted`；阶段在预算内结束 |
 | 重新生成 | 新一轮独立判定 / 改写 / 留档 |
 | 记录写入失败 | 回答与聚焦正常；仅告警 |

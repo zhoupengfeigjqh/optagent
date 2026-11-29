@@ -34,9 +34,6 @@ export interface LayaStub {
 }
 
 export interface LayaStubOptions {
-  needRewrite?: number;
-  /** 只对 `need_rewrite` 那一批延迟响应（毫秒）——用于把阶段预算耗尽 */
-  rewriteDelayMs?: number;
   failStatus?: number;
 }
 
@@ -48,25 +45,17 @@ export async function startLaya(options: LayaStubOptions = {}): Promise<LayaStub
     req.on('end', () => {
       const body = JSON.parse(raw) as { state: string; questions: Record<string, unknown> };
       states.push(body.state);
-      const isRewrite = Object.hasOwn(body.questions, 'need_rewrite');
-      const reply = () => {
-        if (options.failStatus) {
-          res.writeHead(options.failStatus, { 'content-type': 'application/json' });
-          res.end('{"detail":"判定服务故障"}');
-          return;
-        }
-        const answers: Record<string, { type: 'noul'; noul: number }> = {};
-        for (const qid of Object.keys(body.questions)) {
-          answers[qid] = {
-            type: 'noul',
-            noul: isRewrite ? (options.needRewrite ?? 0.95) : 0.9,
-          };
-        }
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ model: 'laya-multilingual', answers }));
-      };
-      if (isRewrite && options.rewriteDelayMs) setTimeout(reply, options.rewriteDelayMs);
-      else reply();
+      if (options.failStatus) {
+        res.writeHead(options.failStatus, { 'content-type': 'application/json' });
+        res.end('{"detail":"判定服务故障"}');
+        return;
+      }
+      const answers: Record<string, { type: 'noul'; noul: number }> = {};
+      for (const qid of Object.keys(body.questions)) {
+        answers[qid] = { type: 'noul', noul: 0.9 };
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ model: 'laya-multilingual', answers }));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -177,6 +166,13 @@ export async function setupRewriteEnv(options: SetupOptions): Promise<RewriteEnv
   const laya = await startLaya(options.laya ?? {});
   const llmLog: LlmLog = { rewritePrompts: [], mainCalls: 0 };
 
+  // 027（2026-11-29）：改写由关键词触发，用例默认给一张最小词表；
+  // 需要自定义词表（含 `[]` 显式关闭）时由 `intentFocusLines` 覆盖。
+  const extraLines = options.intentFocusLines ?? [];
+  const keywordLines = extraLines.some((line) => line.trim().startsWith('rewrite_keywords'))
+    ? []
+    : ['  rewrite_keywords:', '    - 上述', '    - 上文'];
+
   const configPath = path.join(root, 'config.yaml');
   fs.writeFileSync(
     configPath,
@@ -188,7 +184,8 @@ export async function setupRewriteEnv(options: SetupOptions): Promise<RewriteEnv
       `  base_url: ${laya.baseUrl}`,
       '  api_key: dev-key',
       '  model: laya-multilingual',
-      ...(options.intentFocusLines ?? []),
+      ...keywordLines,
+      ...extraLines,
     ].join('\n'),
     'utf8',
   );

@@ -313,4 +313,24 @@ describe('advanceBatch 的写后失效识别', () => {
     expect(result.needsReplan).toBe(true);
     expect(result.finish).toBe('replan_exhausted');
   });
+
+  it('队列为空（收尾后）再推进 → 无结论、不重规划', () => {
+    const state = createPlanState('目标');
+
+    expect(advanceBatch(state, { turnIndex: 1, coreOutcomes: [] })).toEqual({
+      stepDone: false,
+      finish: null,
+      needsReplan: false,
+      failedStep: null,
+    });
+  });
+});
+
+describe('appendSummary 边界', () => {
+  it('正文与兜底都为空 → 不写入空壳结论', () => {
+    const state = createPlanState('目标');
+    appendSummary(state, '   ');
+
+    expect(state.doneSummary).toEqual([]);
+  });
 });

@@ -1,7 +1,3 @@
-import type { SystemOneQuestion } from '../../infra/laya-client.js';
-
-export const NEED_REWRITE_QID = 'need_rewrite';
-
 /** 改写结果字符上限（按 **Unicode 码点**计数，不是 UTF-16 长度） */
 export const REWRITE_MAX_CHARS = 100;
 
@@ -36,22 +32,6 @@ export interface RewriteHistoryMessage {
 export interface RewriteTurn {
   user: string;
   assistant: string;
-}
-
-export function buildNeedRewriteQuestion(): SystemOneQuestion {
-  return {
-    type: 'noul',
-    instructions: '该输入含有明确代指，需结合上文才能理解',
-    criteria: {
-      true: '含明确代指词（如上文、上述、这个、它、该结果）',
-      false: '语义自足，不依赖上文即可理解',
-    },
-  };
-}
-
-export function shouldRewrite(score: number | null | undefined, threshold: number): boolean {
-  if (typeof score !== 'number' || !Number.isFinite(score)) return false;
-  return score > threshold;
 }
 
 export function pickRecentTurns(

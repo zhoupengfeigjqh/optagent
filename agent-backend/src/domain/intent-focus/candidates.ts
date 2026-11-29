@@ -94,17 +94,24 @@ export interface CapabilityCandidateResult {
   truncated: boolean;
 }
 
+/** 已入选本体技能引用的本体 ID；集合去重，顺序仍由 `index.all` 决定。 */
+export function selectedOntologyIds(
+  selectedSkills: readonly SkillCandidate[],
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const skill of selectedSkills) {
+    if (!skill.isOntologySkill) continue;
+    for (const ontology of skill.matchedOntologies) ids.add(ontology.ontologyId);
+  }
+  return ids;
+}
+
 export function buildCapabilityCandidates(
   selectedSkills: readonly SkillCandidate[],
   index: OntologyIndex,
   maxCapabilities: number,
 ): CapabilityCandidateResult {
-  const selectedIds = new Set<string>();
-  for (const skill of selectedSkills) {
-    if (!skill.isOntologySkill) continue;
-    for (const ontology of skill.matchedOntologies) selectedIds.add(ontology.ontologyId);
-  }
-
+  const selectedIds = selectedOntologyIds(selectedSkills);
   const ordered = index.all.filter((ontology) => selectedIds.has(ontology.ontologyId));
   const collected: CapabilityCandidate[] = [];
   const seen = new Set<string>();
@@ -172,13 +179,19 @@ export function buildCapabilityQuestions(candidates: readonly CapabilityCandidat
 }
 
 /**
- * 行为题面的展示文本：**description → title → name** 逐级降级。
+ * 能力题面的展示文本，行为与函数走不同降级顺序（FR-022）。
  *
- * 描述最能表达"这轮要做什么"，其次标题；`name` 是英文标识符，区分度最差，
- * 只在前两者都为空时兜底。统一按 40 字截断（FR-022）。
+ * 行为取 `description → title → name`：描述才说得清"这轮要做什么"；
+ * 函数取 `title → description → name`：函数描述是实现说明（含字段名、长句），
+ * 标题才是"算得出什么"。2026-11-29 实测（42 句 × 14 候选）top1 命中
+ * title 9/12 > description 6/12。统一按 40 字截断。
  */
 function capabilityLabel(candidate: CapabilityCandidate): string {
-  for (const text of [candidate.description, candidate.title, candidate.name]) {
+  const sources =
+    candidate.kind === 'function'
+      ? [candidate.title, candidate.description, candidate.name]
+      : [candidate.description, candidate.title, candidate.name];
+  for (const text of sources) {
     const trimmed = text.trim();
     if (trimmed !== '') return trim(trimmed);
   }

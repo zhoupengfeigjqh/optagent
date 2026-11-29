@@ -77,4 +77,29 @@ describe('parsePlanOutput', () => {
     if (result.ok) return;
     expect(result.failure.code).toBe('P_FIELD');
   });
+
+  it('空输出 → P_JSON（提示应为 JSON 数组）', () => {
+    const result = parsePlanOutput('   ');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.failure.code).toBe('P_JSON');
+    expect(result.failure.detail).toContain('输出为空');
+  });
+
+  it('代码围栏内为空 → P_JSON', () => {
+    const result = parsePlanOutput('```json\n\n```');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.failure.detail).toContain('代码围栏内为空');
+  });
+
+  it('type 缺失或空白 → P_FIELD 点名 type', () => {
+    const result = parsePlanOutput(
+      '[{"seqId":1,"taskName":"查询库存","content":"内容","coreAction":"QueryInventory"}]',
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.failure.code).toBe('P_FIELD');
+    expect(result.failure.field).toBe('type');
+  });
 });

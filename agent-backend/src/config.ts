@@ -81,13 +81,13 @@ export const INTENT_FOCUS_LIMITS = {
   rewriteTimeoutMsMin: 300,
   rewriteTimeoutMsMax: 10_000,
   /**
-   * 028：规划门禁单次判定超时（毫秒）。
+   * 027（2026-11-29）：改写触发关键词的条数与长度上限。
    *
-   * 门禁只判"一句话是否多步"，不需要长思考；下限与判定批次同口径（300ms），
-   * 上限 10s 仅为防呆——正常取值 1~2s，实际还会被整轮预算再收紧。
+   * 上限不是性能问题（200 条 × 200 字的 `includes` 是微秒级），而是**可维护性**：
+   * 词表越长越像规则引擎，越难解释"这轮为什么改写"，也越容易互相压制。
    */
-  planTimeoutMsMin: 300,
-  planTimeoutMsMax: 10_000,
+  rewriteKeywordMaxCount: 200,
+  rewriteKeywordMaxChars: 20,
 } as const;
 
 /**
@@ -106,22 +106,8 @@ export const INTENT_FOCUS_DEFAULTS = {
   ontologyFunctionThreshold: 0.8,
   maxSkills: 32,
   maxCapabilities: 96,
-  rewriteThreshold: 0.8,
   /** 027：单次改写超时，缺省 5s（受整轮预算约束，实际取 `min(该值, 剩余-100)`） */
   rewriteTimeoutMs: 5000,
-  /**
-   * 028：规划门禁阈值缺省 **0.4**（2026-11-26 产品口径）。
-   *
-   * 取向是"宁可多规划、不可漏规划"：漏判会让多 command 任务退化为直聊（乱序、漏前置），
-   * 代价远大于多花一次规划调用；阈值只影响"值不值得规划"，不参与工具准入。
-   */
-  planThreshold: 0.4,
-  /**
-   * 028：门禁单次判定超时缺省 **5s**（2026-11-26 由 2s 提高：门禁与意图聚焦共用 laya，
-   * 冷启动首包常在 2s 以上，2s 会把正常判定打成超时→fail-open，等于白花一次调用）。
-   * 失败仍 fail-open（走规划），故放宽超时只是让判定更准，不增加最坏路径上的风险。
-   */
-  planTimeoutMs: 5000,
 } as const;
 
 /**
@@ -169,10 +155,20 @@ const intentFocusYamlSchema = z
     ontology_function_threshold: z.unknown().optional(),
     max_skills: z.unknown().optional(),
     max_capabilities: z.unknown().optional(),
-    // 027：输入改写（指代判定阈值 / 单次改写超时）
+    // 027：输入改写（触发关键词 / 单次改写超时）
+    rewrite_keywords: z.unknown().optional(),
+    /**
+     * 027（2026-11-29）：Laya 指代判定下线，分数阈值不再有语义。
+     *
+     * 仍保留在 schema 里只为给出**可执行的报错**（strict 模式下直说"多了个键"，
+     * 会让运维以为是拼写问题）；解析时一律拒绝启动。
+     */
     rewrite_threshold: z.unknown().optional(),
     rewrite_timeout_ms: z.unknown().optional(),
-    // 028：规划门禁（阈值 / 单次判定超时）
+    /**
+     * 2026-11-29：Laya 规划门禁已下线，规划资格改为纯规则。
+     * 保留键只为给出可执行的迁移报错（strict 模式下不说是"多了个键"）。
+     */
     plan_threshold: z.unknown().optional(),
     plan_timeout_ms: z.unknown().optional(),
   })
@@ -239,20 +235,20 @@ export interface IntentFocusConfig {
   maxSkills: number;
   /** 单轮**行为 + 函数**候选合计上限（键名保留以兼容存量配置） */
   maxCapabilities: number;
-  rewriteThreshold: number;
+  /**
+   * 027（2026-11-29）：输入改写的触发关键词（`intent_focus.rewrite_keywords`）。
+   *
+   * **唯一来源是 `config.yaml`**：代码里没有内置词表——词表属于部署口径（业务话术会变），
+   * 写进代码会让"示例 / 默认 / 实际"三份互相漂移。
+   * 缺键或 `[]` 都等于空表 = 永不改写（启动摘要打印条数，0 条即未配置）。
+   * 匹配对象是**判定素材**（尾部 200 字），不是全文——见 `rewrite-rule.ts`。
+   */
+  rewriteKeywords: readonly string[];
   /**
    * 027：单次改写的超时上限（毫秒）。实际取值还会被阶段剩余预算进一步收紧
    * （`min(rewriteTimeoutMs, 剩余 - 100)`，剩余 < 300ms 直接放弃）。
    */
   rewriteTimeoutMs: number;
-  /**
-   * 028：规划门禁阈值。**未配置 = 门禁关闭**（开启规划即发起规划调用，行为与门禁前一致）。
-   *
-   * 分数 ≥ 该值才走规划；分数缺失/判定失败一律按"走规划"处理（fail-open）。
-   */
-  planThreshold?: number;
-  /** 028：门禁单次判定超时（毫秒），受整轮预算进一步收紧 */
-  planTimeoutMs: number;
 }
 
 export interface AppConfig {
@@ -363,6 +359,51 @@ function readRatio(value: unknown, label: string, fallback: number): number {
     );
   }
   return parsed;
+}
+
+/** 缺键 / `[]` 共用同一个不可变空表（避免每轮新建数组，也让"未配置"可比较） */
+const EMPTY_KEYWORDS: readonly string[] = Object.freeze([]);
+
+/**
+ * 027（2026-11-29）：关键词表解析。
+ *
+ * 缺键 → 空表（不改写）；给了就必须是"非空字符串数组"：类型错、空串、超长、
+ * 条数超上限一律拒绝启动——与阈值同口径，避免"写错了却静默不生效"。
+ * 重复项只做去重（同一短语写两遍是冗余，不是配置错误）。
+ */
+function readKeywords(value: unknown, label: string): readonly string[] {
+  // 缺键 = 空表：词表只认 config.yaml（没有代码内置默认，避免"线上到底用的哪份"说不清）
+  if (value === undefined) return EMPTY_KEYWORDS;
+  if (!Array.isArray(value)) {
+    throw new ConfigError(`${label} 须为字符串数组（当前：${describe(value)}）`);
+  }
+  if (value.length > INTENT_FOCUS_LIMITS.rewriteKeywordMaxCount) {
+    throw new ConfigError(
+      `${label} 最多 ${INTENT_FOCUS_LIMITS.rewriteKeywordMaxCount} 条（当前 ${value.length} 条）`,
+    );
+  }
+
+  const seen = new Set<string>();
+  const keywords: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') {
+      throw new ConfigError(`${label} 的每一项都须是字符串（当前：${describe(item)}）`);
+    }
+    const keyword = item.trim();
+    if (keyword === '') {
+      throw new ConfigError(`${label} 不允许空字符串（请删除该行）`);
+    }
+    if (Array.from(keyword).length > INTENT_FOCUS_LIMITS.rewriteKeywordMaxChars) {
+      throw new ConfigError(
+        `${label} 的每条不得超过 ${INTENT_FOCUS_LIMITS.rewriteKeywordMaxChars} 字符（当前："${keyword}"）`,
+      );
+    }
+    const key = keyword.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    keywords.push(keyword);
+  }
+  return Object.freeze(keywords);
 }
 
 function describe(value: unknown): string {
@@ -508,11 +549,13 @@ function resolveIntentFocus(
     INTENT_FOCUS_LIMITS.maxCapabilitiesMax,
     INTENT_FOCUS_DEFAULTS.maxCapabilities,
   );
-  const yamlRewriteThreshold = readRatio(
-    entry.rewrite_threshold,
-    'intent_focus.rewrite_threshold',
-    INTENT_FOCUS_DEFAULTS.rewriteThreshold,
-  );
+  // 2026-11-29：Laya 指代判定下线；阈值没有语义，留着只会让人以为它还在生效
+  if (entry.rewrite_threshold !== undefined) {
+    throw new ConfigError(
+      'intent_focus.rewrite_threshold 已下线（2026-11-29）：输入改写改为 rewrite_keywords 关键词命中触发，请删除该键',
+    );
+  }
+  const rewriteKeywords = readKeywords(entry.rewrite_keywords, 'intent_focus.rewrite_keywords');
   // 5s 的缺省改写超时会直接让服务起不来；这不是用户写错配置，不该拒绝启动
   const rewriteTimeoutMs = readIntInRange(
     entry.rewrite_timeout_ms,
@@ -528,26 +571,10 @@ function resolveIntentFocus(
     );
   }
 
-  // 028：规划门禁（缺键 = 关闭；给了就必须在 0~1，不静默兜底）
-  const planThreshold =
-    entry.plan_threshold === undefined
-      ? undefined
-      : readRatio(
-          entry.plan_threshold,
-          'intent_focus.plan_threshold',
-          INTENT_FOCUS_DEFAULTS.planThreshold,
-        );
-  const planTimeoutMs = readIntInRange(
-    entry.plan_timeout_ms,
-    'intent_focus.plan_timeout_ms',
-    INTENT_FOCUS_LIMITS.planTimeoutMsMin,
-    INTENT_FOCUS_LIMITS.planTimeoutMsMax,
-    Math.min(INTENT_FOCUS_DEFAULTS.planTimeoutMs, timeoutMs),
-    '（毫秒）',
-  );
-  if (planTimeoutMs > timeoutMs) {
+  // 2026-11-29：Laya 规划门禁已下线；规划资格改为本体 skill + 本体行为/函数聚焦
+  if (entry.plan_threshold !== undefined || entry.plan_timeout_ms !== undefined) {
     throw new ConfigError(
-      `intent_focus.plan_timeout_ms 不得大于 timeout_ms（当前 ${planTimeoutMs} > ${timeoutMs}）`,
+      'intent_focus.plan_threshold / plan_timeout_ms 已下线（2026-11-29）：规划资格改为纯规则，请从 config.yaml 删除这两个键',
     );
   }
 
@@ -561,10 +588,8 @@ function resolveIntentFocus(
     ontologyFunctionThreshold: yamlOntologyFunctionThreshold,
     maxSkills,
     maxCapabilities,
-    rewriteThreshold: yamlRewriteThreshold,
+    rewriteKeywords,
     rewriteTimeoutMs,
-    ...(planThreshold !== undefined ? { planThreshold } : {}),
-    planTimeoutMs,
   });
 }
 
@@ -616,8 +641,9 @@ export function summarizeConfig(config: AppConfig): Record<string, unknown> {
           base_url: config.intentFocus.baseUrl,
           timeout_ms: config.intentFocus.timeoutMs,
           skill_threshold: config.intentFocus.skillThreshold,
-          plan_threshold: config.intentFocus.planThreshold ?? null,
-          plan_timeout_ms: config.intentFocus.planTimeoutMs,
+          // 只有条数：词表可能几十条，逐条打印会把启动摘要刷成噪声；
+          // 条数为 0 = 没配（输入重写永不触发），必须能在启动日志里一眼看到
+          rewrite_keywords: config.intentFocus.rewriteKeywords.length,
         }
       : null,
   };

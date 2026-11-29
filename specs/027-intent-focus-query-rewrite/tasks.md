@@ -260,3 +260,39 @@ Task: "intent-focus-record.spec.ts + chat-rewrite-degrade.spec.ts 写入失败�
 
 - `agent-backend/tests/unit/file-access.spec.ts`：ADS 用例的夹具在 `临时空间` 预置了 `说明.txt`，却断言该目录为空数组——该用例在任何一次运行都会失败（与冒号文件名拒绝逻辑无关）。已按夹具事实改为断言"目录里只有 `说明.txt`（即没有新增落盘）"。
 - `admin-frontend/src/components/agents/SoulEditor.spec.ts`：013 的一条用例断言的界面文案（"只有关联了本体技能才生效"）与组件现有文案（"有本体技能时阶数配置才生效！"）不一致；已把断言对齐到现有文案（组件文案未改）。
+
+## 变更记录（2026-11-29）：判定下线 Laya，改关键词命中 + 首轮跳过
+
+**用户拍板**：「第二轮开始，只要 input 命中关键词，则进行 rewrite」；「第一轮不用判断，新建会话的第一轮不知道上下文」；「关键词在 config.yaml 配置，laya 的 rewrite 环节判定下线」。
+
+| 任务 | 内容 | 落点 |
+|---|---|---|
+| C1 | 新增关键词命中规则（中文子串 / 英文词边界 / 按配置顺序取首条） | `src/domain/intent-focus/rewrite-rule.ts`、`tests/unit/rewrite-rule.spec.ts` |
+| C2 | 改写阶段改为「开关 → 首轮 → 词表空 → 命中 → 预算 → 改写 → 采信（非空即用，与原话相同回退）」，移除 `DecideClient` 依赖与超时降级分支 | `src/domain/intent-focus/rewrite.ts` |
+| C3 | 删除 Laya 判定题面与阈值比较 | `src/domain/intent-focus/rewrite-prompt.ts`（删 `NEED_REWRITE_QID` / `buildNeedRewriteQuestion` / `shouldRewrite`） |
+| C4 | 配置：新增 `rewrite_keywords`（校验 + 缺键内置表 + `[]` 关闭），下线 `rewrite_threshold`（配置即拒绝启动）；启动摘要打印词表条数 | `src/config.ts`、`config.example.yaml`、`tests/unit/config.spec.ts` |
+| C5 | 留档字段：删 `rewrite_score`、新增 `rewrite_keyword`，`rewrite_reason` 枚举重排 | `src/domain/intent-focus/store.ts`、`record.ts`、`tests/unit/intent-focus-record.spec.ts` |
+| C6 | 单测/集成重写：首轮不判、命中即改写、未命中不改写、词表空、未变化、零回归 | `tests/unit/intent-focus-rewrite.spec.ts`、`tests/integration/chat-rewrite*.spec.ts`、`chat-intent-focus.spec.ts` |
+| C7 | 评测脚本改为纯离线：读 config.yaml 词表 + 标注集，直接判 SC-001 | `scripts/eval-need-rewrite.mjs` |
+
+**回归**：`agent-backend` 全量 `vitest run` → **158 files / 2019 tests 全绿**；`tsc --noEmit` 与改动面 `eslint` 均通过。
+
+**词表扩充（2026-11-29，同日）**：参考词表由 34 条扩到 **63 条**（显式上文指称 / 指示代词 / 人称代词 / `该`+业务对象白名单 / 英文）。
+其中**裸单字 `它`/`他`/`她` 不收**（只收 `它们`/`他们`/`她们`）：子串匹配下它们会被 `其它`/`其他`/`吉他` 污染，
+而在匹配器里做复合词特判等于把业务知识塞进底层函数（用户 2026-11-29 明确否掉该特判，改为词表层面不收）。
+代价是「把**它**的交期再往后推两天」这类单字回指漏判。
+
+标注集复测：准确率 **93.8%**、误判 **1/24 = 4.2%**（唯一误判仍是 `请按这个口径重新计算`）、代指召回 **7/8 = 87.5%**
+（漏的正是上面那条单字回指），三项仍满足 SC-001。
+
+**同日收敛（用户拍板）**：词表**只认 `config.yaml`**，代码不再内置默认表——`config.yaml` 被 `.gitignore` 忽略，
+属部署口径；三份词表互相同步的成本与"线上到底用哪份"的歧义都不划算。
+
+| 项 | 改法 |
+|---|---|
+| `src/config.ts` | 删除 `INTENT_FOCUS_DEFAULTS.rewriteKeywords`；缺键 → 空表（`no_keywords`），启动摘要条数为 0 即未配置 |
+| `config.spec.ts` | 缺键期望改为 `[]`；47 条仍全绿 |
+| `rewrite-rule.spec.ts` | 标注集回归改用 `tests/fixtures/rewrite-keywords.reference.json`（测试资产，不参与运行期） |
+| 文档 / 示例 | `config.example.yaml`、spec / data-model / 契约 / quickstart 同步"缺键 = 不改写" |
+
+`config.spec.ts` 47 条、`rewrite-rule.spec.ts` 16 条、`intent-focus-rewrite.spec.ts` 19 条全绿（合计 82）。

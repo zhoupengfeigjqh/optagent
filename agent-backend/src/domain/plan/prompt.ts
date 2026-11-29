@@ -1,7 +1,9 @@
 import type { OntologyDefinition, OntologyIndex } from '../intent-focus/types.js';
 import { matchKeys } from '../ontology-doc.js';
 import type { BehaviorLookup } from '../rule-gate/types.js';
-import { BUILTIN_TOOL_NAMES, HISTORY_TURNS } from './types.js';
+import { isBuiltinTool } from './batch.js';
+import { charLength } from './check.js';
+import { HISTORY_TURNS } from './types.js';
 
 /**
  * 段 2 的**防御性硬顶**（按字符），不是业务上限。
@@ -19,7 +21,8 @@ export const ROLE_PROMPT = `你是任务分解器。根据给定上下文把用�
 【必须遵守】
 1. 优先从下方「意图聚焦结果」给出的技能、关键行为、本体函数与图路径出发；聚焦结果已覆盖的能力不得另辟路径。
 2. 每一步的 coreAction 都必须在下方可用工具清单（本体行为、本体函数、非本体函数）中有唯一对应，且必须使用清单里的裸名。
-3. 不得绕开可用工具清单自行规划行为：清单里没有的能力、服务或接口，一律不得出现在计划里。`;
+3. 不得绕开可用工具清单自行规划行为：清单里没有的能力、服务或接口，一律不得出现在计划里。
+4. 涉及计算统计的步骤（求和、分组聚合、最大、最小、过滤筛选等），优先考虑使用可用工具清单中的函数工具来完成，不要自行计算汇总。`;
 
 export const OUTPUT_FORMAT_PROMPT = `［输出格式］
 只输出一个 JSON 数组。不要输出解释、标题、前后缀文字，不要包 Markdown 代码围栏。
@@ -179,7 +182,7 @@ function renderFunctions(input: PlanPromptInput): string {
   for (const toolName of input.toolNames) {
     const key = normalizeKey(toolName);
     if (ontologyFunctionNames.has(key) || behaviorNames.has(key)) continue;
-    const source = isBuiltin(toolName) ? '内置' : '外部';
+    const source = isBuiltinTool(toolName) ? '内置' : '外部';
     others.push(`- ${stripPrefix(toolName)}｜${source}`);
   }
 
@@ -256,11 +259,6 @@ function resolveDisplayName(name: string, nameIndex: ReadonlyMap<string, readonl
   return found.size === 1 ? ([...found][0] as string) : null;
 }
 
-function isBuiltin(toolName: string): boolean {
-  const bare = stripPrefix(toolName);
-  return BUILTIN_TOOL_NAMES.includes(bare) || BUILTIN_TOOL_NAMES.includes(toolName);
-}
-
 function stripPrefix(toolName: string): string {
   const separator = toolName.indexOf('__');
   return separator >= 0 ? toolName.slice(separator + 2) : toolName;
@@ -290,6 +288,3 @@ export function truncateTail(text: string, maxChars: number): string {
   return `${chars.join('')}（已截断）`;
 }
 
-function charLength(text: string): number {
-  return Array.from(text).length;
-}

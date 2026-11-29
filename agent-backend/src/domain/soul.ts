@@ -199,12 +199,14 @@ export function isTaskPlanningEnabled(
   userId: string,
   agentName: string,
   logger?: { warn(msg: string): void },
+  /** 本轮已读取的 intent_focus 值；传入后不再重复读同一 SOUL 字段 */
+  intentFocusEnabled?: boolean,
 ): boolean {
   return readSoulField(
     optAgentRoot,
     userId,
     agentName,
-    (meta) => meta.taskPlanning && meta.intentFocus,
+    (meta) => meta.taskPlanning && (intentFocusEnabled ?? meta.intentFocus),
     false,
     '读取任务规划开关失败按关闭处理',
     logger,

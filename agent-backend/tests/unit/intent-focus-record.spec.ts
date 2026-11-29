@@ -231,7 +231,7 @@ describe('buildRecordDraft', () => {
 
     expect(draft).toMatchObject({
       need_rewrite: null,
-      rewrite_score: null,
+      rewrite_keyword: null,
       rewrite_query: '',
       rewrite_truncated: false,
       rewrite_ms: null,
@@ -250,7 +250,7 @@ describe('buildRecordDraft', () => {
       capabilities: selection(),
       rewrite: {
         need_rewrite: true,
-        rewrite_score: 0.92,
+        rewrite_keyword: '上述',
         rewrite_query: '分析上批原材料采购单的到货延迟',
         rewrite_truncated: true,
         rewrite_ms: 812,
@@ -261,7 +261,7 @@ describe('buildRecordDraft', () => {
 
     expect(draft).toMatchObject({
       need_rewrite: true,
-      rewrite_score: 0.92,
+      rewrite_keyword: '上述',
       rewrite_query: '分析上批原材料采购单的到货延迟',
       rewrite_truncated: true,
       rewrite_ms: 812,

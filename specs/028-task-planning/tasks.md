@@ -243,6 +243,9 @@ T000（已完成）
 - 决策追加（2026-11-28，v0.24）：`renderContinueInput` 的 roll 分支收紧为「仅当仍有必要…目标已完全达成时直接输出 []，不要为了凑步骤而新增无意义的动作」；`plan-batch.spec.ts` 补断言
 - 行数复核：`runner.ts` **801**、`plan-orchestrator.ts` **580**、`agent-factory.ts` **543**、`config.ts` **524** 均为存量超限（`runner.ts` HEAD 即 757、`config.ts` HEAD 593，本次只加门禁判定与配置解析；按 `plan.md` 复杂度跟踪「不拆分存量」执行，判定逻辑本身抽到 `plan-gate.ts` **50** 行）；`run-consume.ts` 310、`server.ts` 447、`server-attachments.ts` 98，均 ≤500
 
+- 决策追加（2026-11-29，v0.25）：**下线 Laya 规划门禁**，只保留纯规则资格——`plan-gate.ts` 删题面/`planGateBlocks`、`runner.ts` 删 `judgePlanGateScore` 与 `plan_score`/`plan_round_ms` 落档、`run-manager`/`run-consume`/`agent-factory`/`server`/`server-attachments` 删分数与阈值透传、`config.ts` 与 yaml/example/README/.env.example 删 `plan_threshold`/`plan_timeout_ms`；资格改为「意图聚焦提示词 + 本体 skill + 本体行为或函数（含函数）」；测试重写 `plan-gate.spec.ts` 并清理 runner/config 旧门禁用例
+- 决策追加（2026-11-29，v0.26）：**段 1 新增第 ④ 条**——涉及计算统计的步骤（求和、分组聚合、最大、最小、过滤筛选等）优先选用可用工具清单中的函数工具，不得规划为多次查询后自行汇总；清单确无对应函数时才退化为查询步骤（保留退化分支）。只改 `plan/prompt.ts` 的 `ROLE_PROMPT`，系统提示词与第 3/4 段不变；测试 `plan-prompt.spec.ts` +1 例
+
 ## 规模估算
 
 | 阶段 | 新增/改动文件 | 预计增量行 |

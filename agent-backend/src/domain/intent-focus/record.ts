@@ -59,9 +59,6 @@ export interface RecordInput {
   warnings: readonly string[];
   error: string | null;
   rewrite?: Partial<RewriteFocusRecord>;
-  /** 028：规划门禁分数与耗时（未判定时缺省） */
-  planScore?: number | null;
-  planRoundMs?: number | null;
 }
 
 export function buildRecordDraft(input: RecordInput): IntentFocusRecordDraft {
@@ -109,15 +106,13 @@ export function buildRecordDraft(input: RecordInput): IntentFocusRecordDraft {
     warnings: [...input.warnings],
     error: input.error,
     need_rewrite: input.rewrite?.need_rewrite ?? REWRITE_RECORD_DEFAULTS.need_rewrite,
-    rewrite_score: input.rewrite?.rewrite_score ?? REWRITE_RECORD_DEFAULTS.rewrite_score,
+    rewrite_keyword: input.rewrite?.rewrite_keyword ?? REWRITE_RECORD_DEFAULTS.rewrite_keyword,
     rewrite_query: input.rewrite?.rewrite_query ?? REWRITE_RECORD_DEFAULTS.rewrite_query,
     rewrite_truncated: input.rewrite?.rewrite_truncated ?? REWRITE_RECORD_DEFAULTS.rewrite_truncated,
     rewrite_ms: input.rewrite?.rewrite_ms ?? REWRITE_RECORD_DEFAULTS.rewrite_ms,
     rewrite_history_turns:
       input.rewrite?.rewrite_history_turns ?? REWRITE_RECORD_DEFAULTS.rewrite_history_turns,
     rewrite_reason: input.rewrite?.rewrite_reason ?? REWRITE_RECORD_DEFAULTS.rewrite_reason,
-    ...(input.planScore !== undefined ? { plan_score: input.planScore } : {}),
-    ...(input.planRoundMs !== undefined ? { plan_round_ms: input.planRoundMs } : {}),
   };
 }
 

@@ -4,7 +4,6 @@ import path from 'node:path';
 import { EventStream } from '@earendil-works/pi-ai';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
-import { vi } from 'vitest';
 
 import { matchKeys } from '../../../src/domain/ontology-doc.js';
 import { createOntologyFactsLoader } from '../../../src/domain/plan/ontology-facts.js';
@@ -14,7 +13,7 @@ import { createFunctionRecord } from '../../../src/domain/rule-gate/record.js';
 import { createScopeGuard } from '../../../src/domain/scope-guard/index.js';
 import { createToolSuspension } from '../../../src/domain/tool-suspension.js';
 import { runAgentLoopEvents } from '../../../src/infra/agent-loop.js';
-import { createPlanOrchestrator } from '../../../src/infra/plan-orchestrator.js';
+import { createPlanOrchestrator, type PlanLlm } from '../../../src/infra/plan-orchestrator.js';
 import { ruleGateTools } from '../../../src/infra/tool-rule-gate.js';
 import { guardTools } from '../../../src/infra/tool-scope-guard.js';
 import type { LlmEvent } from '../../../src/types.js';
@@ -73,6 +72,10 @@ export interface PlanRunOptions {
   securities?: string[];
   /** 兜底跳数上限（防止用例自身写出死循环） */
   maxHops?: number;
+  /** 历史消息：第二轮起的规划请求必须能带上 assistant 历史 */
+  history?: ReadonlyArray<{ role: 'user' | 'assistant'; content: string }>;
+  /** 外部规划端口（缺省为 `planOutputs` 脚本）；用于接真实 LLM 适配层 */
+  planLlm?: PlanLlm;
 }
 
 export interface PlanRunResult {
@@ -160,19 +163,28 @@ export async function runPlanned(options: PlanRunOptions): Promise<PlanRunResult
   const scripts = [...options.planOutputs];
   let planCalls = 0;
   const planMessages: string[] = [];
-  const plan = vi.fn(async (request: { messages: Array<{ content: string }> }) => {
+  const scripted = async (request: { messages: Array<{ content: string }> }) => {
     planCalls += 1;
     planMessages.push(request.messages.at(-1)?.content ?? '');
     const next = scripts.shift();
     if (next === undefined) throw new Error('规划脚本已用尽（用例脚本不足）');
     return next;
-  });
+  };
+  const external = options.planLlm;
+  const plan: PlanLlm =
+    external === undefined
+      ? (scripted as PlanLlm)
+      : async (request) => {
+          planCalls += 1;
+          planMessages.push(request.messages.at(-1)?.content ?? '');
+          return external(request);
+        };
 
   const orchestrator = createPlanOrchestrator({
     goal: '补采购',
     userInput: options.userInput ?? '帮我补齐缺料采购',
     focusPrompt: options.focusPrompt ?? '［聚焦结果］CreatePurchaseRecord / SubmitPurchase / checkStock',
-    history: [],
+    history: options.history ?? [],
     tools: guarded,
     ontology: loader.getIndex(),
     facts: loader.get(),

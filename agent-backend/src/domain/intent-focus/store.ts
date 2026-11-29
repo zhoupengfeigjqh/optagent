@@ -59,7 +59,8 @@ export interface ConceptFocusRecord {
 
 export interface RewriteFocusRecord {
   need_rewrite: boolean | null;
-  rewrite_score: number | null;
+  /** 命中的改写关键词（配置项原文）；未命中 / 未判定为 `null` */
+  rewrite_keyword: string | null;
   rewrite_query: string;
   rewrite_truncated: boolean;
   /** 改写耗时（毫秒）；未执行为 `null` */
@@ -77,7 +78,7 @@ export interface RewriteFocusRecord {
  */
 export const REWRITE_RECORD_DEFAULTS: Readonly<RewriteFocusRecord> = Object.freeze({
   need_rewrite: null,
-  rewrite_score: null,
+  rewrite_keyword: null,
   rewrite_query: '',
   rewrite_truncated: false,
   rewrite_ms: null,
@@ -111,15 +112,6 @@ export interface IntentFocusRecord extends RewriteFocusRecord {
   prompt_truncated: boolean;
   warnings: string[];
   error: string | null;
-  /**
-   * 028：规划门禁分数（0~1）。
-   *
-   * `null` = 没判（门禁关闭 / 数字人未开规划 / 判定失败或超时）。
-   * 仅用于事后标定阈值与解释"这轮为什么没走规划"。
-   */
-  plan_score?: number | null;
-  /** 028：门禁判定耗时（毫秒）；未判定为 `null` */
-  plan_round_ms?: number | null;
 }
 
 export type IntentFocusRecordDraft = Omit<

@@ -59,7 +59,17 @@ term_normalize: false
 
 并放置至少一个技能：`.../skills/{skill}/SKILL.md`（否则会命中 `no_skills` 短路，判定 / 改写不会发生）。
 
-### 2.1 指代轮次（应发生判定 + 改写）
+### 2.1 指代轮次（第二轮起，命中关键词才改写）
+
+先发一轮**不含关键词**的问题建立历史（首轮不判也不改写）：
+
+```bash
+curl -sN -X POST http://127.0.0.1:3000/api/threads/{threadId}/messages \
+  -H 'content-type: application/json' \
+  -d '{"content":"帮我创建一笔原材料采购单"}' | head -c 200
+```
+
+再发含关键词（缺省词表含 `上述`）的指代输入：
 
 ```bash
 curl -sN -X POST http://127.0.0.1:3000/api/threads/{threadId}/messages \
@@ -69,19 +79,18 @@ curl -sN -X POST http://127.0.0.1:3000/api/threads/{threadId}/messages \
 
 **期望**：
 - SSE 正常流式输出，无错误事件；
-- `.../threads/{threadId}/intent-focus.jsonl` 最后一行含 `need_rewrite: true`、非空 `rewrite_query`（≤100 字）、`rewrite_ms` 有值；
+- 第二条记录含 `need_rewrite: true`、`rewrite_keyword: "上述"`、非空 `rewrite_query`（≤100 字）、`rewrite_ms` 有值；
 - `history.jsonl` 的 user 行仍是 `"请根据上述结果分析"`（改写未落历史）；
-- 日志出现 `intent-focus.rewrite.done`（含 `rewrite_chars`）。
+- 日志出现 `intent-focus.rewrite.done`（含 `keyword` / `rewrite_chars`）；
+- 判定素材不会出现在 Laya 的 `state` 里（本环节已无远程判定）。
 
-### 2.2 独立问句（应不改写）
+### 2.2 首轮与未命中（应不改写）
 
-```bash
-curl -sN -X POST http://127.0.0.1:3000/api/threads/{threadId}/messages \
-  -H 'content-type: application/json' \
-  -d '{"content":"查询原材料库存的可用量"}' | head -c 200
-```
-
-**期望**：最后一行记录 `need_rewrite: false`、`rewrite_query: ""`；无改写耗时。
+| 场景 | 期望 |
+|---|---|
+| 新建会话第一条消息就含关键词 | 记录 `need_rewrite: null`、`rewrite_reason: "first_turn"`、零改写调用 |
+| 第二轮发送「查询原材料库存的可用量」（无关键词） | 记录 `need_rewrite: false`、`rewrite_keyword: null`、`rewrite_reason: "no_keyword"` |
+| `intent_focus.rewrite_keywords: []` | 记录 `need_rewrite: false`、`rewrite_reason: "no_keywords"` |
 
 ### 2.3 关闭输入重写（应零判定零改写）
 
@@ -143,8 +152,9 @@ docker compose ps            # 全部 healthy / running
 
 | 现象 | 先看什么 | 常见原因 |
 |---|---|---|
-| 记录里 `need_rewrite: null` 且 `rewrite_reason: judge_failed` | `intent-focus.rewrite.degraded` 日志的 `reason` / `detail` | Laya 不可达 / 超时 / 配置块缺失 |
-| 记录 `need_rewrite: true` 但 `rewrite_query: ""` | `rewrite_reason` | `llm_failed`（模型 key / 超时）、`empty_output`、`budget_exhausted` |
+| 命中关键词却总是不改写 | 记录里 `rewrite_reason` | `first_turn`（会话首轮）、`history_failed`（历史不可读）、`budget_exhausted`（前序判定吃光预算） |
+| 该改写却没改写 | 启动摘要的 `rewrite_keywords` 条数 | 词表配成 `[]`（显式关闭）或词表里没有这个说法 |
+| 记录 `need_rewrite: true` 但 `rewrite_query: ""` | `rewrite_reason` | `llm_failed`（模型 key / 超时）、`empty_output`、`no_change`（与原文相同）、`budget_exhausted` |
 | 完全没有 `rewrite_*` 字段 | SOUL frontmatter | 未部署 / `input_rewrite` 未写键 / 意图聚焦关闭 |
 | 改写发生了但聚焦结果没变 | `intent-focus.jsonl` 的 `skills[].score` | 改写后仍低于阈值（属于正常结果，不是故障） |
 | 术语替换不再发生 | `SOUL.md` 是否有 `term_normalize: true`；部署说明 | 新开关默认关闭，需要管理员显式开启并重新部署 |
@@ -174,7 +184,6 @@ docker compose ps            # 全部 healthy / running
 |---|---|---|
 | 三侧门禁 | `cd agent-backend && npm run gate`；`cd admin-backend && npm test`；`cd admin-frontend && npm test` | 后端 1697 passed / 127 files（typecheck + lint + coverage + build 全过）；管理服务 717 passed / 57 files（单测 + 集成）；管理前端 683 passed / 57 files；三侧 `package.json` 与 lockfile 均无变化 |
 | 新增模块覆盖率 | `npm run test:coverage` | `rewrite-prompt.ts` 100%；`rewrite.ts` stmts 94.33 / branch 91.89；`rewrite-llm.ts` stmts 95.45 / branch 84.61（均 ≥ 80%，已登记进 `vitest.config.ts` 阈值清单） |
-| 指代判定标注集 | `node scripts/eval-need-rewrite.mjs --dry-run` | 32 条（代指 / 独立问句 / 短句 / 长粘贴各 8 条）；命题与实现同源校验通过；类别覆盖达标 |
-| 真实 Laya 评测（SC-001） | `LAYA_BASE_URL=... node scripts/eval-need-rewrite.mjs` | **未执行**：本次实施环境无可用 Laya 服务与 key，需现场按 §2 起服务后补跑并把准确率 / 误判率回填本表 |
+| 词表标注集回归（SC-001） | `node scripts/eval-need-rewrite.mjs --config config.yaml` | 32 条（代指 / 独立问句 / 短句 / 长粘贴各 8 条）；参考词表（63 条，`tests/fixtures/rewrite-keywords.reference.json`）实测 准确率 **93.8%**、误判 **4.2%**、召回 **87.5%**（纯离线，不需要任何服务与 key；CI 里由 `tests/unit/rewrite-rule.spec.ts` 同口径钉住） |
 | 手工端到端（§2.1~§2.4） | 本地起 backend + 真实模型 | **未执行**：同上（无真实 Laya / 模型 key）；自动化端到端已覆盖同路径（`tests/integration/chat-rewrite*.spec.ts`，含降级与预算） |
 | P90 采样（SC-005） | 20 轮指代输入取 `rewrite_ms` | **未执行**：依赖真实模型链路，随上两项一并补跑 |

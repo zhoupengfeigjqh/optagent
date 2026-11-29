@@ -1,4 +1,3 @@
-import type { SystemOneQuestion } from '../../infra/laya-client.js';
 
 /**
  * 单批题数上限。
@@ -26,10 +25,6 @@ export type IntentFocusDisposition = 'focused' | 'empty' | 'skipped' | 'degraded
 export interface PreparedState {
   state: string;
   truncated: boolean;
-}
-
-export interface QuestionBatch {
-  questions: Record<string, SystemOneQuestion>;
 }
 
 /**

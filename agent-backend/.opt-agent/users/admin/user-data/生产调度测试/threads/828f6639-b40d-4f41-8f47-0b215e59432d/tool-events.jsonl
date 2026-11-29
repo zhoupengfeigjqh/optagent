@@ -1,0 +1,2 @@
+{"call_id":"call_00_SbzOR4LuJKs1fATGyQt75254","message_id":"m_mx1xi16h_f1a2","name":"onto_common_functions__getWeekday","label":"星期几","status":"running","started_at":"2026-11-29T14:22:43.149Z","args_digest":{"date":"2026-11-29"}}
+{"call_id":"call_00_SbzOR4LuJKs1fATGyQt75254","message_id":"m_mx1xi16h_f1a2","name":"onto_common_functions__getWeekday","label":"星期几","status":"success","started_at":"2026-11-29T14:22:43.149Z","duration_ms":17,"size":94,"inline_content":"{\n  \"success\": true,\n  \"data\": {\n    \"weekday\": 7,\n    \"name\": \"周日\"\n  },\n  \"error\": null\n}"}

@@ -4,7 +4,12 @@ import path from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { ConfigError, loadConfig, summarizeConfig, unknownEnvKeys } from '../../src/config';
+import {
+  ConfigError,
+  loadConfig,
+  summarizeConfig,
+  unknownEnvKeys,
+} from '../../src/config';
 
 /** 临时 config.yaml：自带字面量 api_key，使测试不依赖任何环境变量 */
 const workDir = mkdtempSync(path.join(tmpdir(), 'optagent-config-'));
@@ -134,10 +139,8 @@ describe('loadConfig - 013 意图聚焦判定模型', () => {
       ontologyFunctionThreshold: 0.8,
       maxSkills: 32,
       maxCapabilities: 96,
-      rewriteThreshold: 0.8,
+      rewriteKeywords: [],
       rewriteTimeoutMs: 5000,
-      // 028：门禁缺键 = 关闭（不写 planThreshold），超时取缺省 5s
-      planTimeoutMs: 5000,
     });
   });
 
@@ -309,32 +312,74 @@ describe('loadConfig - 027 输入改写参数', () => {
 
   const minimal = '  base_url: http://laya:8000\n  api_key: laya-dev-key\n';
 
-  it('缺省：阈值 0.8、改写超时 5000ms', () => {
+  it('缺省：关键词表为空（代码无内置表，只认 config.yaml）、改写超时 5000ms', () => {
     const config = loadConfig({ env: okEnv, configPath: writeConfig(minimal) });
 
-    expect(config.intentFocus?.rewriteThreshold).toBe(0.8);
+    // 缺键 = 空表 = 不改写：词表属于部署口径，写进代码会与 yaml 互相漂移
+    expect(config.intentFocus?.rewriteKeywords).toEqual([]);
     expect(config.intentFocus?.rewriteTimeoutMs).toBe(5000);
   });
 
-  it('可配置且逐项生效（受 timeout_ms 上限约束）', () => {
+  it('关键词可配置且逐项生效（受 timeout_ms 上限约束）', () => {
     const config = loadConfig({
       env: okEnv,
       configPath: writeConfig(
-        `${minimal}  timeout_ms: 8000\n  rewrite_threshold: 0.65\n  rewrite_timeout_ms: 3000\n`,
+        `${minimal}  timeout_ms: 8000\n  rewrite_timeout_ms: 3000\n` +
+          '  rewrite_keywords:\n    - 上述\n    - "  上文  "\n    - 上述\n',
       ),
     });
 
-    expect(config.intentFocus?.rewriteThreshold).toBe(0.65);
+    // 逐项 trim + 忽略大小写去重；顺序保持配置顺序
+    expect(config.intentFocus?.rewriteKeywords).toEqual(['上述', '上文']);
     expect(config.intentFocus?.rewriteTimeoutMs).toBe(3000);
   });
 
-  it('阈值越界（>1 / <0）拒绝启动，文案指名 YAML 路径', () => {
-    expect(messageOf(`${minimal}  rewrite_threshold: 1.5\n`)).toContain(
-      'intent_focus.rewrite_threshold',
+  it('关键词支持 YAML flow 写法（单行数组），与块写法等价', () => {
+    const config = loadConfig({
+      env: okEnv,
+      configPath: writeConfig(
+        `${minimal}  rewrite_keywords: ['上述', '上文', "该结果"]\n`,
+      ),
+    });
+
+    expect(config.intentFocus?.rewriteKeywords).toEqual(['上述', '上文', '该结果']);
+  });
+
+  it('flow 写法跨行也支持（长词表不必挤成一行）', () => {
+    const config = loadConfig({
+      env: okEnv,
+      configPath: writeConfig(`${minimal}  rewrite_keywords: ['上述',\n                      '上文',\n                      '刚才']\n`),
+    });
+
+    expect(config.intentFocus?.rewriteKeywords).toEqual(['上述', '上文', '刚才']);
+  });
+
+  it('关键词写空数组 = 显式关闭（与缺键区分）', () => {
+    const config = loadConfig({ env: okEnv, configPath: writeConfig(`${minimal}  rewrite_keywords: []\n`) });
+
+    expect(config.intentFocus?.rewriteKeywords).toEqual([]);
+  });
+
+  it('关键词类型错 / 空串 / 超长 / 条数超限一律拒绝启动，文案指名 YAML 路径', () => {
+    expect(messageOf(`${minimal}  rewrite_keywords: 上述\n`)).toContain(
+      'intent_focus.rewrite_keywords',
     );
-    expect(messageOf(`${minimal}  rewrite_threshold: -0.1\n`)).toContain(
-      'intent_focus.rewrite_threshold',
+    expect(messageOf(`${minimal}  rewrite_keywords:\n    - ""\n`)).toContain(
+      'intent_focus.rewrite_keywords',
     );
+    expect(messageOf(`${minimal}  rewrite_keywords:\n    - ${'字'.repeat(21)}\n`)).toContain(
+      'intent_focus.rewrite_keywords',
+    );
+    const tooMany = Array.from({ length: 201 }, (_, index) => `    - k${index}`).join('\n');
+    expect(messageOf(`${minimal}  rewrite_keywords:\n${tooMany}\n`)).toContain('最多 200 条');
+  });
+
+  it('rewrite_threshold 已下线：给了就拒绝启动，并指向 rewrite_keywords', () => {
+    const message = messageOf(`${minimal}  rewrite_threshold: 0.8\n`);
+
+    expect(message).toContain('intent_focus.rewrite_threshold');
+    expect(message).toContain('已下线');
+    expect(message).toContain('rewrite_keywords');
   });
 
   it('改写超时越界 / 非整数拒绝启动，并给出区间与当前值', () => {
@@ -357,13 +402,16 @@ describe('loadConfig - 027 输入改写参数', () => {
     expect(message).toContain('timeout_ms');
   });
 
-  it('改写阈值只认 YAML：遗留的 INTENT_FOCUS_REWRITE_THRESHOLD 不再生效', () => {
+  it('关键词只认 YAML：遗留的 INTENT_FOCUS_REWRITE_THRESHOLD 环境变量不再有任何作用', () => {
     const config = loadConfig({
       env: { ...okEnv, INTENT_FOCUS_REWRITE_THRESHOLD: '0.9' },
-      configPath: writeConfig(`${minimal}  rewrite_threshold: 0.5\n`),
+      configPath: writeConfig(`${minimal}  rewrite_keywords:\n    - 上述\n`),
     });
 
-    expect(config.intentFocus?.rewriteThreshold).toBe(0.5);
+    expect(config.intentFocus?.rewriteKeywords).toEqual(['上述']);
+    expect(unknownEnvKeys({ INTENT_FOCUS_REWRITE_THRESHOLD: '0.9' })).toContain(
+      'INTENT_FOCUS_REWRITE_THRESHOLD',
+    );
   });
 
   it('整块 intent_focus 缺失时不影响启动（改写随整块一起不可用）', () => {
@@ -378,12 +426,11 @@ describe('loadConfig - 027 输入改写参数', () => {
 });
 
 /**
- * 028：规划门禁参数。
+ * 028：Laya 规划门禁已下线（2026-11-29）。
  *
- * 语义是"缺键 = 门禁关闭"，不是"缺键取默认值"——不能让存量部署在升级后
- * 突然因为一个没配的阈值开始拦截规划。
+ * 旧键保留在 schema 只为给出可执行的迁移报错，不再进入有效配置。
  */
-describe('loadConfig - 028 规划门禁参数', () => {
+describe('loadConfig - 规划门禁已下线', () => {
   let seq = 0;
 
   function writeConfig(block: string): string {
@@ -397,9 +444,9 @@ describe('loadConfig - 028 规划门禁参数', () => {
     return file;
   }
 
-  function messageOf(block: string, env: Record<string, string | undefined> = okEnv): string {
+  function messageOf(block: string): string {
     try {
-      loadConfig({ env, configPath: writeConfig(block) });
+      loadConfig({ env: okEnv, configPath: writeConfig(block) });
     } catch (error) {
       expect(error).toBeInstanceOf(ConfigError);
       return (error as Error).message;
@@ -409,52 +456,28 @@ describe('loadConfig - 028 规划门禁参数', () => {
 
   const minimal = '  base_url: http://laya:8000\n  api_key: laya-dev-key\n';
 
-  it('缺键：门禁关闭（planThreshold 未定义），超时取缺省 5000ms', () => {
+  it('缺键：正常启动，有效配置不再含门禁字段', () => {
     const config = loadConfig({ env: okEnv, configPath: writeConfig(minimal) });
 
-    expect(config.intentFocus?.planThreshold).toBeUndefined();
-    expect(config.intentFocus?.planTimeoutMs).toBe(5000);
+    expect(config.intentFocus).not.toHaveProperty('planThreshold');
+    expect(config.intentFocus).not.toHaveProperty('planTimeoutMs');
   });
 
-  it('可配置且逐项生效', () => {
-    const config = loadConfig({
-      env: okEnv,
-      configPath: writeConfig(`${minimal}  plan_threshold: 0.4\n  plan_timeout_ms: 1500\n`),
-    });
-
-    expect(config.intentFocus?.planThreshold).toBe(0.4);
-    expect(config.intentFocus?.planTimeoutMs).toBe(1500);
+  it('plan_threshold 拒绝启动并提示迁移', () => {
+    expect(messageOf(`${minimal}  plan_threshold: 0.4\n`)).toContain('已下线');
   });
 
-  it('阈值越界（>1 / <0）拒绝启动，文案指名 YAML 路径', () => {
-    expect(messageOf(`${minimal}  plan_threshold: 1.5\n`)).toContain('intent_focus.plan_threshold');
-    expect(messageOf(`${minimal}  plan_threshold: -0.1\n`)).toContain(
-      'intent_focus.plan_threshold',
-    );
+  it('plan_timeout_ms 拒绝启动并提示迁移', () => {
+    expect(messageOf(`${minimal}  plan_timeout_ms: 1500\n`)).toContain('已下线');
   });
 
-  it('门禁超时越界 / 非整数 / 大于整轮预算时拒绝启动', () => {
-    expect(messageOf(`${minimal}  plan_timeout_ms: 299\n`)).toContain(
-      'intent_focus.plan_timeout_ms',
-    );
-    expect(messageOf(`${minimal}  plan_timeout_ms: 10001\n`)).toContain(
-      'intent_focus.plan_timeout_ms',
-    );
-    expect(messageOf(`${minimal}  plan_timeout_ms: 300.5\n`)).toContain(
-      'intent_focus.plan_timeout_ms',
-    );
-    expect(messageOf(`${minimal}  timeout_ms: 1000\n  plan_timeout_ms: 2000\n`)).toContain(
-      'intent_focus.plan_timeout_ms',
-    );
-  });
-
-  it('门禁阈值只认 YAML：遗留的 INTENT_FOCUS_PLAN_THRESHOLD 不再生效', () => {
+  it('遗留 INTENT_FOCUS_PLAN_THRESHOLD 不再生效', () => {
     const config = loadConfig({
       env: { ...okEnv, INTENT_FOCUS_PLAN_THRESHOLD: '0.7' },
-      configPath: writeConfig(`${minimal}  plan_threshold: 0.3\n`),
+      configPath: writeConfig(minimal),
     });
 
-    expect(config.intentFocus?.planThreshold).toBe(0.3);
+    expect(config.intentFocus).not.toHaveProperty('planThreshold');
   });
 });
 

@@ -99,6 +99,13 @@ describe('buildPlanPrompt', () => {
     expect(system).toContain('不得绕开可用工具清单自行规划行为');
   });
 
+  it('段 1 第四条：计算统计类步骤优先用函数工具（2026-11-29）', () => {
+    const { system } = buildPlanPrompt({ ...BASE, history: [], userInput: 'x' });
+    expect(system).toContain('涉及计算统计的步骤');
+    expect(system).toContain('优先考虑使用可用工具清单中的函数工具');
+    expect(system).toContain('不要规划为多次查询后自行汇总');
+  });
+
   it('段 6：多个独立对象（即使动作相同）各占一步，且禁止清单外行为（2026-11-28）', () => {
     const { system } = buildPlanPrompt({ ...BASE, history: [], userInput: 'x' });
     expect(system).toContain('即使动作相同');

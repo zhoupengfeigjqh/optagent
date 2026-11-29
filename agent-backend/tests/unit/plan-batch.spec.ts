@@ -99,4 +99,10 @@ describe('assistantText', () => {
     expect(assistantText({ content: null })).toBe('');
     expect(assistantText({})).toBe('');
   });
+
+  it('内容数组里的 null / 非对象块被跳过，不影响文本聚合', () => {
+    expect(
+      assistantText({ content: [null, 'x', 42, { type: 'text', text: '有效段' }] }),
+    ).toBe('有效段');
+  });
 });

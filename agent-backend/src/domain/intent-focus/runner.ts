@@ -19,8 +19,9 @@ import {
   buildCapabilityQuestions,
   buildSkillCandidates,
   buildSkillQuestions,
+  selectedOntologyIds,
 } from './candidates.js';
-import { BatchDecider, MIN_BATCH_TIMEOUT_MS, type DecideClient } from './batch-decider.js';
+import { BatchDecider, type DecideClient } from './batch-decider.js';
 import { resolveConceptQueries } from './concept-queries.js';
 import { clampDepth, expandNeighborhood } from './expansion.js';
 import { loadOntologyIndex } from './ontology-loader.js';
@@ -31,7 +32,6 @@ import {
   type PromptOntology,
   type PromptSkill,
 } from './prompt.js';
-import { PLAN_GATE_ID, PLAN_GATE_QUESTION } from './plan-gate.js';
 import type { ConceptEntry } from './record.js';
 import { FocusRecordWriter } from './run-record.js';
 import { selectCapabilities, selectSkills } from './selection.js';
@@ -41,7 +41,6 @@ import type {
   ExpansionResult,
   FocusToolTip,
   OntologyDefinition,
-  OntologyIndex,
   SkillCandidate,
   SkillDecision,
 } from './types.js';
@@ -60,29 +59,19 @@ export interface IntentFocusResult {
   prompt: string;
   toolTips: FocusToolTip[];
   /**
-   * 028：规划门禁分数（0~1）。
+   * 028（2026-11-29）：本轮是否具备规划资格（本体 skill + 本体行为或函数）。
    *
-   * `null` = 没判（门禁关闭 / 数字人未开规划 / 判定失败或超时）。
-   * 消费方按 fail-open 处理：`null` 一律走规划。
+   * `false` = 无可依附的起点，消费方 MUST 跳过规划；缺席 = 允许（未接入该规则的调用方）。
+   * 只认直接命中：上游/下游发散是参考背景，不是本轮可执行的行为。
    */
-  planScore: number | null;
-  /**
-   * 028（2026-11-27）：本轮是否聚焦到可规划的本体能力（行为或函数）。
-   *
-   * 规划以聚焦行为/函数为起点，因此 `false` = 无可依附的起点，消费方 MUST 跳过规划；
-   * 缺席 = 允许（未接入该判据的调用方沿用原行为）。
-   *
-   * 只认**直接命中**：上游/下游发散是参考背景，不是本轮可执行的行为。
-   */
-  hasCapability?: boolean;
+  planEligible?: boolean;
 }
 
 /** 统一空态：开关关闭 / 跳过 / 未配置 / 降级 / 无可用能力 */
 const EMPTY_RESULT: IntentFocusResult = {
   prompt: '',
   toolTips: [],
-  planScore: null,
-  hasCapability: false,
+  planEligible: false,
 };
 
 export interface IntentFocusInput {
@@ -130,12 +119,6 @@ export interface IntentFocusRunnerDeps {
    * 因此这里只读 `input_rewrite` 一个键即可。
    */
   isRewriteEnabled?: (userId: string, agentName: string) => boolean;
-  /**
-   * 028：数字人是否开启任务规划（逐次现读）。
-   *
-   * 只有开启时才花一次判定：没开规划的数字人不应为门禁多付一次 laya 调用。
-   */
-  isTaskPlanning?: (userId: string, agentName: string) => boolean;
   readHistory?: ReadHistory;
   /** 027：一次性文本生成端口；缺省 = 改写不可用（本轮按原文聚焦） */
   rewriteLlm?: RewriteLlm;
@@ -320,7 +303,6 @@ export class IntentFocusRunner implements IntentFocusPort {
       {
         config,
         enabled: this.deps.isRewriteEnabled?.(input.userId, input.agentName) === true,
-        ...(this.deps.client ? { client: this.deps.client } : {}),
         ...(this.deps.rewriteLlm ? { rewriteLlm: this.deps.rewriteLlm } : {}),
         ...(this.deps.readHistory ? { readHistory: this.deps.readHistory } : {}),
         ...(this.deps.logger ? { logger: this.deps.logger } : {}),
@@ -421,7 +403,8 @@ export class IntentFocusRunner implements IntentFocusPort {
       MAX_QUESTIONS_PER_BATCH,
     );
 
-    const selectedOntologies = collectSelectedOntologies(index, selectedCandidates);
+    const selectedIds = selectedOntologyIds(selectedCandidates);
+    const selectedOntologies = index.all.filter((ontology) => selectedIds.has(ontology.ontologyId));
 
     let capabilitySelection: CapabilitySelection = EMPTY_SELECTION;
     let capabilityFailures: string[] = [];
@@ -508,16 +491,10 @@ export class IntentFocusRunner implements IntentFocusPort {
     const roundMs = this.now() - startedAt;
     const allWarnings = [...warnings, ...expansion.warnings];
 
+    const hasOntologySkill = selectedCandidates.some((candidate) => candidate.isOntologySkill);
     const hasCapability =
       capabilitySelection.behaviors.length > 0 || capabilitySelection.functions.length > 0;
-
-    // 028：规划门禁（仅当数字人开了 task_planning 且配置了 plan_threshold）
-    //
-    // 2026-11-27：本轮没有聚焦到任何本体行为/函数就**不判门禁**——规划必须从聚焦行为
-    // 或函数起算，已确定不规划时再花一次 laya 调用没有意义。
-    const gate = hasCapability
-      ? await this.judgePlanGateScore(input, config, focusState, deadline)
-      : { score: null, roundMs: null };
+    const planEligible = hasOntologySkill && hasCapability;
 
     await this.recorder.write(target, state, inputTruncated, {
       ...decideDisposition({
@@ -553,9 +530,6 @@ export class IntentFocusRunner implements IntentFocusPort {
       promptTruncated: composed.truncated,
       warnings: allWarnings,
       rewrite: rewriteFields,
-      // 028：门禁分数落档，用于事后标定阈值（0.4 只是起点）
-      plan_score: gate.score,
-      plan_round_ms: gate.roundMs,
       error: [...skillDecided.failures, ...capabilityFailures].join('; ') || null,
     });
 
@@ -586,58 +560,8 @@ export class IntentFocusRunner implements IntentFocusPort {
     return {
       prompt: composed.prompt,
       toolTips: buildToolTips(capabilitySelection, expansion.downstream.behaviors),
-      planScore: gate.score,
-      hasCapability,
+      planEligible,
     };
-  }
-
-  /**
-   * 028：规划门禁判定。
-   *
-   * 三个前置：配置了 `plan_threshold`、数字人开了 `task_planning`、预算还够一次最小调用。
-   * 任一不满足 → 不调用、分数为 `null`（消费方 fail-open 走规划）。
-   * 判定失败/超时同样返回 `null`：门禁是优化项，不能把复杂任务降级掉。
-   */
-  private async judgePlanGateScore(
-    input: IntentFocusInput,
-    config: IntentFocusConfig,
-    state: string,
-    deadline: number,
-  ): Promise<{ score: number | null; roundMs: number | null }> {
-    const { planThreshold } = config;
-    const client = this.deps.client;
-    if (planThreshold === undefined || client === undefined) {
-      return { score: null, roundMs: null };
-    }
-    if (this.deps.isTaskPlanning?.(input.userId, input.agentName) !== true) {
-      return { score: null, roundMs: null };
-    }
-    const remaining = deadline - this.now();
-    if (remaining < MIN_BATCH_TIMEOUT_MS) {
-      return { score: null, roundMs: null };
-    }
-    const timeoutMs = Math.max(
-      MIN_BATCH_TIMEOUT_MS,
-      Math.min(config.planTimeoutMs, remaining - 100),
-    );
-    const started = this.now();
-    const result = await client.decide(state, { [PLAN_GATE_ID]: PLAN_GATE_QUESTION }, timeoutMs);
-    const roundMs = this.now() - started;
-    if (!result.ok) {
-      this.deps.logger?.warn(
-        {
-          event: 'plan.gate.degraded',
-          reason: result.reason,
-          round_ms: roundMs,
-          agent_name: input.agentName,
-          thread_id: input.threadId,
-        },
-        '规划门禁判定失败，按 fail-open 继续走规划',
-      );
-      return { score: null, roundMs };
-    }
-    const score = result.scores[PLAN_GATE_ID];
-    return { score: typeof score === 'number' ? score : null, roundMs };
   }
 
   private async fail(
@@ -758,23 +682,6 @@ function buildToolTips(
       ontology_name: behavior.ontologyName,
     })),
   ];
-}
-
-/**
- * 已入选技能引用的本体（本体文件枚举序）。
- *
- * 顺序决定发散输出序，因此 MUST 沿用 `index.all` 的枚举序，不能用 Set 的插入序。
- */
-function collectSelectedOntologies(
-  index: OntologyIndex,
-  selectedCandidates: readonly SkillCandidate[],
-): OntologyDefinition[] {
-  const ids = new Set<string>();
-  for (const candidate of selectedCandidates) {
-    if (!candidate.isOntologySkill) continue;
-    for (const ontology of candidate.matchedOntologies) ids.add(ontology.ontologyId);
-  }
-  return index.all.filter((ontology) => ids.has(ontology.ontologyId));
 }
 
 /**

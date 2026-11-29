@@ -26,7 +26,8 @@ export async function callPlanWithTimeout(
   if (signal.aborted) controller.abort();
   else signal.addEventListener('abort', abort, { once: true });
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  // 执行器同步执行，`timer` 在 `try` 之前必已赋值
+  let timer!: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       controller.abort();
@@ -36,7 +37,7 @@ export async function callPlanWithTimeout(
   try {
     return await Promise.race([plan({ ...request, signal: controller.signal }), timeout]);
   } finally {
-    if (timer !== undefined) clearTimeout(timer);
+    clearTimeout(timer);
     signal.removeEventListener('abort', abort);
   }
 }

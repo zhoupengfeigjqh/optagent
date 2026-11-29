@@ -117,6 +117,13 @@ describe('checkPlan', () => {
     expect(fields).toContain('content');
   });
 
+  it('C5：coreAction 为空白 → 同时报 C0（不可用）与「不能为空」', () => {
+    const result = check([step({ coreAction: '   ', coreActionLabel: '   ' })]);
+    const details = result.failures.map((failure) => failure.detail);
+    expect(result.failures.some((failure) => failure.code === 'C0')).toBe(true);
+    expect(details).toContain('coreAction 不能为空');
+  });
+
   it('归一化预检失败会并入结果', () => {
     const result = check([step()], [
       { code: 'C0', seqId: 2, field: 'coreAction', detail: '预检失败' },

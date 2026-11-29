@@ -6,6 +6,7 @@
  * - 总长 ≤ `SNAPSHOT_MAX_CHARS`，超限**整行丢弃**，不留半截；
  * - 终态标签对齐到同一列，`doing` 行带指向标记。
  */
+import { charLength } from './check.js';
 import { SNAPSHOT_MAX_CHARS, SUMMARY_KEEP, type PlanStep } from './types.js';
 
 export const SNAPSHOT_MARKER = '［执行进度］';
@@ -83,6 +84,3 @@ function lastRemovableIndex(lines: readonly string[]): number {
   return -1;
 }
 
-function charLength(text: string): number {
-  return Array.from(text).length;
-}

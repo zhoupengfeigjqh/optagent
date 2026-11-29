@@ -1,0 +1,4 @@
+{"role":"user","content":"你好","id":"m_mx1xrt15_gend","ts":"2026-11-29T14:30:18.041Z","agent_name":"生产调度测试"}
+{"id":"m_mx1xrnit_apif","role":"assistant","content":"你好！我是库存和原材料专家，可以帮你处理以下事项：\n\n- 📦 **查询库存**：原材料可用库存、累计库存、待入库情况\n- 📋 **查询原材料**：名称、编号、单位、安全库存等基本信息\n- 🚚 **查询供应商**：供应商信息及供货能力（可供原材料、交货周期等）\n- 📄 **查询采购单**：采购明细、到位信息、关联客户订单\n- ✍️ **创建采购单**：新建原材料采购记录（会先做单位、到位时间、供应商、关联订单等校验）\n- ♻️ 其他：入库、取消采购单、未到位数量统计等\n\n请告诉我你的需求，例如：“查一下高强度钢板的库存”或“给宝钢下一笔 50 吨钢板的采购单”，我来帮你处理。","ts":"2026-11-29T14:30:18.041Z","status":"completed","usage":{"input_tokens":9033,"output_tokens":185},"duration_ms":7140,"agent_name":"生产调度测试"}
+{"role":"user","content":"今天日期","id":"m_mx1xryld_rq08","ts":"2026-11-29T14:30:25.249Z","agent_name":"生产调度测试"}
+{"id":"m_mx1xrxaa_b7tg","role":"assistant","content":"今天是 **2026-11-29**（周日）。\n\n有什么库存或采购方面需要我帮忙的吗？","ts":"2026-11-29T14:30:25.249Z","status":"completed","usage":{"input_tokens":9344,"output_tokens":77},"duration_ms":1695,"agent_name":"生产调度测试"}

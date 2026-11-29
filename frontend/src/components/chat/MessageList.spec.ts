@@ -407,11 +407,11 @@ describe('MessageList —— 读屏播报（2026-10-16）', () => {
  * 兜住，后者必须只对**失败轮**成立——中断轮没有任何别的提示位。
  */
 describe('MessageList —— 本轮状态的可见性（2026-11-26）', () => {
-  it('streaming 且正文为空 → 气泡照常存在并承载「思考中」', () => {
+  it('streaming 且正文为空 → 气泡照常存在并承载「正在思考…」', () => {
     const wrapper = mount(MessageList, { props: { streaming: STREAMING_VIEW } })
 
     expect(wrapper.find('.empty-state').exists()).toBe(false)
-    expect(wrapper.find('.typing-indicator').text()).toBe('思考中')
+    expect(wrapper.find('.typing-indicator').text()).toBe('正在思考…')
   })
 
   it('中断轮正文为空 → 仍保留气泡，给出「已停止生成」而不是一片空白', () => {

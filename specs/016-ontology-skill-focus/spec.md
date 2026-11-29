@@ -286,7 +286,7 @@ A 与 B 入选时，提示中 A 只有技能条目、B 有技能说明与本体�
 |---|---|---|
 | **FR-020** | 对每个**入选本体技能**关联的本体 MUST 提取 `behaviors[]` 的 `name`、`title`、`description` 与 `concept`，以及 `functions[]` 的 `name`、`title`、`description` 与 `related_concepts[]`（2026-11-20 恢复函数聚焦）；`title` 缺失时解析期用 `name` 兜底，`description` 缺失记空串；聚焦阶数 > 0 时 MUST 另提取 `concepts[]`（`name` / `title`）与 `relations[]`（`name` / `title` / `source` / `target` / `relation_type` / `cardinality`）用于一阶发散与五元组展示（019；`title` 缺失回退 `name`）；MUST NOT 读取 `rules[]`、`functions[].params`、`functions[].response`、行为参数正文或代码文件 | 提取断言：行为字段仅 name / title / description / op_type / concept，函数字段仅 name / title / description / related_concepts；阶数为 0 时 `concepts` / `relations` 不参与遍历；非本体技能触发次数为 0；含 `rules` 的本体产出不变 |
 | **FR-021** | 行为 MUST 使用 **`noul` 模式**（每个候选一条真值命题，MUST NOT 使用 `choice`），**逐候选**提交 Laya 判定，保留分数**严格大于**本体阈值的条目；等于或小于阈值即丢弃 | 阈值边界用例：等于阈值的条目被丢弃；请求中每题类型为 `noul` |
-| **FR-022** | 行为判定素材 MUST 为用户输入 + 候选展示文本；展示文本 MUST 按 **`description` → `title` → `name`** 降级取值（取第一个非空者，统一截断 40 字）；`op_type` MUST NOT 参与题面（仅可用于留档与排查）；MUST NOT 使用参数正文或代码。函数题面 MUST 遵循同一降级与截断口径，措辞为 `需要函数「…」` | 题面断言：有描述取描述、描述空取标题、两者皆空取 name；不含 `op_type`、参数正文或代码；函数题面与行为题面同规则 |
+| **FR-022** | 行为判定素材 MUST 为用户输入 + 候选展示文本；展示文本按**类别**取降级序列（取第一个非空者，统一截断 40 字）：**行为 `description` → `title` → `name`**，**函数 `title` → `description` → `name`**（2026-11-29 起，函数描述是实现说明、标题才是"算得出什么"）；措辞分别为 `需要行为「…」` / `需要函数「…」`；`op_type` MUST NOT 参与题面（仅可用于留档与排查）；MUST NOT 使用参数正文或代码 | 题面断言：行为有描述取描述、描述空取标题；函数有标题取标题、标题空取描述；两者皆空取 name；不含 `op_type`、参数正文或代码 |
 | **FR-023** | 同一本体在本轮内 MUST 只解析一次、只评分一次；多个技能共享该本体时复用结果；行为与函数 MUST 进同一批候选、同一轮判定（MUST NOT 另起判定阶段） | 计数断言：解析次数与评分批次数不随技能数增长；含函数的本体批次数与仅含行为时一致 |
 | **FR-024** | 结果 MUST 按**类别**分离保存：行为一集、函数一集；每项至少含 `name`、`title`、分数、来源本体；函数项另含 `related_concepts`；两类 MUST NOT 混入彼此的集合 | 结构断言：结果为 `{ behaviors, functions }` 两个数组；同一入选项不会同时出现在两侧 |
 | **FR-025** | 行为顺序 MUST 稳定：分数降序、同分按本体原序 | 顺序断言 |
@@ -695,3 +695,14 @@ A 与 B 入选时，提示中 A 只有技能条目、B 有技能说明与本体�
     越界样本 `30001`）；本文件 FR-056 / FR-062 / SC-008 / 性能预算。
   - 附带修复：`prepareState` 截断改为按**码点**切（`Array.from`），避免 emoji 被切成半个代理对
     （`agent-backend/src/domain/intent-focus/state.ts` + `intent-focus-state.spec.ts`）。
+- 2026-11-29（用户拍板：**行为与函数题面走不同降级顺序**）：
+  - **行为**：`description` → `title` → `name`（不变）；**函数**：`title` → `description` → `name`
+    （新增差异），两类均截断 40 字，`op_type`、参数正文与代码仍不进题面。改写 FR-022 与
+    `data-model.md §2.5 / §3.3`。
+  - 依据：用真实本体（`生产调度/原材料采购和库存`，8 行为 + 6 函数）做 42 句对照实验，
+    函数题面用 `title` 的 top1 命中 9/12 优于 `description` 的 6/12；行为反之（14/25 vs 11/25）。
+    函数 `description` 是实现说明（含字段名、长句且在 40 字处被截断），用户话术更接近 `title`。
+  - 改动面：`src/domain/intent-focus/candidates.ts` 的 `capabilityLabel`（按 `kind` 选降级序列）
+    + `tests/unit/intent-focus-candidates.spec.ts`（含 title/description 互换的兜底用例）。
+  - 不做项：阈值（`ontology_behavior_threshold` / `ontology_function_threshold`）与批次上限不变；
+    本机实测 title 变体分数整体偏低，若后续出现函数漏选，再单独校准阈值。

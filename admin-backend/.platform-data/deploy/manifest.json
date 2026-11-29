@@ -3,10 +3,9 @@
     {
       "user_id": "admin",
       "agent_names": [
-        "生产调度测试",
-        "生鲜识别辅助"
+        "生产调度测试"
       ],
-      "last_deployed_at": "2026-11-28T10:09:28.688Z"
+      "last_deployed_at": "2026-11-29T14:40:41.537Z"
     }
   ]
 }

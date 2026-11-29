@@ -23,7 +23,7 @@ const open = ref(false)
   <details v-if="text.trim() !== ''" class="thinking-block" :open="open">
     <summary class="thinking-block__summary" @click.prevent="open = !open">
       <span class="thinking-block__title">思考过程</span>
-      <span v-if="streaming" class="thinking-block__hint">生成中</span>
+      <span v-if="streaming" class="thinking-block__hint">推理中</span>
     </summary>
     <div class="thinking-block__body">{{ text }}</div>
   </details>

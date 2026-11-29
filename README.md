@@ -548,8 +548,6 @@ intent_focus:
   max_capabilities: 96               # 3 批 × 32，规格硬界
   rewrite_threshold: 0.8
   rewrite_timeout_ms: 10000
-  plan_threshold: 0.4
-  plan_timeout_ms: 5000
 ```
 
 - 整块缺失 = 功能不可用（不判定、不追加提示，启动不受影响）；块存在但字段缺失/越界 = **启动失败**（防半配置）。

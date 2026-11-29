@@ -165,7 +165,7 @@ rules: [...]      # 2026-11-06 起忽略
 | `state` | 当前用户输入，`prepareState` 后 ≤200 字符；取尾部、对齐句首 |
 | `questions` | 每个候选一条；技能 `s1..sN`，行为 `c1..cN` |
 | 题型 | **只允许 `noul`**；禁止 `choice` |
-| `instructions` | 中文；技能为 `需要技能「description」`；行为为 `需要行为「description（空则 title，再空则 name）」`；标签 ≤40 字 |
+| `instructions` | 中文；技能为 `需要技能「description」`；行为为 `需要行为「description（空则 title，再空则 name）」`；函数为 `需要函数「title（空则 description，再空则 name）」`（2026-11-29 起两类降级顺序不同）；标签 ≤40 字 |
 | `criteria` | 固定 `{ true: '需要', false: '不需要' }` |
 | 批量 | ≤32 题 / 批；技能 1 批（≤32）；能力 ≤96（≤3 批） |
 | 超时 | 总预算 10000ms；按批数均分；单批下限 300ms |

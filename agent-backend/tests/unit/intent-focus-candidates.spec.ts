@@ -7,10 +7,31 @@ import {
   buildSkillQuestions,
 } from '../../src/domain/intent-focus/candidates.js';
 import type {
+  CapabilityCandidate,
   OntologyDefinition,
   OntologyIndex,
   SkillHeaderLike,
 } from '../../src/domain/intent-focus/types.js';
+
+function candidate(
+  qid: string,
+  kind: CapabilityCandidate['kind'],
+  overrides: Partial<CapabilityCandidate> = {},
+): CapabilityCandidate {
+  return {
+    qid,
+    kind,
+    name: qid,
+    title: '',
+    description: '',
+    ontologyId: '1',
+    ontologyName: null,
+    concept: null,
+    relatedConcepts: [],
+    index: 0,
+    ...overrides,
+  };
+}
 
 function header(overrides: Partial<SkillHeaderLike['metadata']> & { name?: string } = {}): SkillHeaderLike {
   return {
@@ -146,29 +167,28 @@ describe('buildCapabilityCandidates', () => {
     expect(result.candidates[2]!.concept).toBeNull();
   });
 
-  it('题面按 description → title → name 降级，不含 op_type', () => {
+  it('题面按类别降级：行为 description 优先，函数 title 优先，不含 op_type', () => {
     const result = buildCapabilityCandidates(skills, index([ontology()]), 96);
     const questions = buildCapabilityQuestions(result.candidates);
     expect(questions.c1!.instructions).toBe('需要行为「创建一笔新的原材料采购记录」');
     expect(questions.c2!.instructions).toBe('需要行为「查询原材料采购单信息」');
-    // 函数同规则降级，但措辞是「需要函数」
-    expect(questions.c3!.instructions).toBe('需要函数「按采购单汇总未到位数量」');
+    // 函数描述是实现说明，标题才是"算得出什么"
+    expect(questions.c3!.instructions).toBe('需要函数「原材料未到位数」');
     expect(JSON.stringify(questions)).not.toContain('command');
-    const onlyName = buildCapabilityQuestions([
-      {
-        qid: 'x1',
-        kind: 'behavior',
-        name: 'DoThing',
-        title: '',
-        description: '',
-        ontologyId: '1',
-        ontologyName: null,
-        concept: null,
-        relatedConcepts: [],
-        index: 0,
-      },
+  });
+
+  it('降级兜底：行为取标题、函数取描述，两者皆空取 name', () => {
+    const questions = buildCapabilityQuestions([
+      candidate('b1', 'behavior'),
+      candidate('f1', 'function', { title: '未到位数', description: '按采购单汇总' }),
+      candidate('f2', 'function', { title: '', description: '按采购单汇总' }),
+      candidate('f3', 'function', { title: '   ', description: '' }),
     ]);
-    expect(onlyName.x1!.instructions).toBe('需要行为「DoThing」');
+
+    expect(questions.b1!.instructions).toBe('需要行为「b1」');
+    expect(questions.f1!.instructions).toBe('需要函数「未到位数」');
+    expect(questions.f2!.instructions).toBe('需要函数「按采购单汇总」');
+    expect(questions.f3!.instructions).toBe('需要函数「f3」');
   });
 
   it('题面文本统一截断到 40 字', () => {

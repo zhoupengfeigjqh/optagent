@@ -197,6 +197,25 @@ describe('begin', () => {
     expect(log.events.some((item) => item.event === 'plan.abandoned')).toBe(true);
   });
 
+  it('规划调用异常 → 每次重试都留因，重试耗尽时带上最后一条原因', async () => {
+    const plan = vi.fn(async () => {
+      throw new TypeError('assistantMsg.content.flatMap is not a function');
+    });
+    const log = logger();
+    const { orchestrator } = build([], { plan, logger: log });
+
+    expect(await orchestrator.begin()).toBe(false);
+    expect(plan).toHaveBeenCalledTimes(3);
+    expect(log.events.filter((item) => item.event === 'plan.call.failed')).toHaveLength(3);
+    expect(log.events).toContainEqual(
+      expect.objectContaining({
+        event: 'plan.abandoned',
+        reason: 'retry_exhausted',
+        last_error: 'assistantMsg.content.flatMap is not a function',
+      }),
+    );
+  });
+
   it('规划调用超时 → 直接放弃，不重试（2026-11-26）', async () => {
     const plan = vi.fn(async () => {
       throw new PlanCallTimeoutError(PLAN_TIMEOUT_MS);
@@ -490,5 +509,120 @@ describe('留档回调 record', () => {
     expect(await orchestrator.begin()).toBe(true);
     await runTurn(orchestrator, { calls: [{ id: 'c1', name: 'rawmcp__QueryInventory' }] });
     await expect(runTurn(orchestrator)).resolves.toBe(true);
+  });
+});
+
+describe('链路补齐：校验失败 / 重规划失败 / 中止 / 幂等', () => {
+  it('硬校验失败（coreAction 不在可用清单）→ 记 plan.rejected 后重试，耗尽即回退', async () => {
+    const bad = JSON.stringify([
+      {
+        seqId: 1,
+        taskName: '查询库存',
+        content: '查询库存',
+        coreAction: 'NotMountedTool',
+        type: 'query',
+      },
+    ]);
+    const { orchestrator, plan, log } = build([bad, bad, bad]);
+
+    expect(await orchestrator.begin()).toBe(false);
+    expect(plan).toHaveBeenCalledTimes(3);
+    expect(log.events.some((item) => item.event === 'plan.rejected')).toBe(true);
+    expect(orchestrator.finishReason()).toBe('unavailable');
+  });
+
+  it('模型声明的 type 与后端推导不一致 → 只告警，以后端为准', async () => {
+    const mismatch = JSON.stringify([
+      {
+        seqId: 1,
+        taskName: '查询库存',
+        content: '查询库存',
+        coreAction: 'QueryInventory',
+        type: 'command',
+      },
+    ]);
+    const { orchestrator, log } = build([mismatch]);
+
+    expect(await orchestrator.begin()).toBe(true);
+    expect(log.events).toContainEqual(
+      expect.objectContaining({
+        event: 'plan.type.mismatch',
+        declared: 'command',
+        derived: 'query',
+      }),
+    );
+  });
+
+  it('滚动规划调用失败耗尽 → plan_exhausted 并软收尾（挂起工具）', async () => {
+    const { orchestrator, suspend, log } = build([ONE_STEP]);
+    expect(await orchestrator.begin()).toBe(true);
+
+    await runTurn(orchestrator, { calls: [{ id: 'c1', name: 'rawmcp__QueryInventory' }] });
+    expect(await runTurn(orchestrator)).toBe(true);
+
+    expect(orchestrator.finishReason()).toBe('plan_exhausted');
+    expect(suspend).toHaveBeenCalledTimes(1);
+    expect(log.events.some((item) => item.event === 'plan.call.failed')).toBe(true);
+  });
+
+  it('失败重规划调用失败耗尽 → plan_exhausted 并软收尾', async () => {
+    const { orchestrator, suspend } = build([ONE_STEP]);
+    expect(await orchestrator.begin()).toBe(true);
+
+    const stopped = await runTurn(orchestrator, {
+      calls: [{ id: 'c1', name: 'rawmcp__QueryInventory', isError: true, code: 'ONTOLOGY_RULE_DENIED' }],
+    });
+
+    expect(stopped).toBe(true);
+    expect(orchestrator.finishReason()).toBe('plan_exhausted');
+    expect(suspend).toHaveBeenCalledTimes(1);
+  });
+
+  it('规划调用途中用户中止 → finishReason=aborted 且不挂起工具', async () => {
+    const controller = new AbortController();
+    const plan = vi.fn(async (request: { signal: AbortSignal }) => {
+      controller.abort();
+      throw new Error(`本轮已中止（${request.signal.aborted ? 'aborted' : 'active'}）`);
+    });
+    const { orchestrator, suspend } = build([], { plan, signal: controller.signal });
+
+    expect(await orchestrator.begin()).toBe(false);
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(orchestrator.finishReason()).toBe('aborted');
+    expect(suspend).not.toHaveBeenCalled();
+  });
+
+  it('同一 toolCallId 重放只记一次（attempts 不被加两次）', async () => {
+    const { orchestrator, log } = build([ONE_STEP, '[]']);
+    expect(await orchestrator.begin()).toBe(true);
+
+    const call = {
+      toolCall: { id: 'c1', name: 'rawmcp__QueryInventory', arguments: {} },
+      isError: false,
+      result: { content: [{ type: 'text', text: 'ok' }], details: {} },
+      context: { systemPrompt: 'S', messages: [], tools: [] },
+    };
+    await orchestrator.hooks.afterToolCall(call as never);
+    await orchestrator.hooks.afterToolCall(call as never);
+    await runTurn(orchestrator);
+    await runTurn(orchestrator);
+
+    expect(log.events).toContainEqual(
+      expect.objectContaining({ event: 'plan.step.done', seq_id: 1, attempts: 1 }),
+    );
+  });
+
+  it('收尾后工具回调与追问全部空转', async () => {
+    const { orchestrator } = build(['[]']);
+    expect(await orchestrator.begin()).toBe(false);
+    expect(orchestrator.finishReason()).toBe('completed');
+
+    await orchestrator.hooks.afterToolCall({
+      toolCall: { id: 'c9', name: 'rawmcp__QueryInventory', arguments: {} },
+      isError: false,
+      result: { content: [], details: {} },
+      context: { systemPrompt: 'S', messages: [], tools: [] },
+    } as never);
+    expect(await orchestrator.hooks.getFollowUpMessages()).toEqual([]);
   });
 });

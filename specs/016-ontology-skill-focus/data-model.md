@@ -84,7 +84,7 @@
 |---|---|---|---|
 | `name` | string | 是 | 函数标识 |
 | `title` | string | 是 | 中文标题；缺失时回退 `name` |
-| `description` | string | 是 | 函数描述；缺失为空串；题面降级顺序同行为 |
+| `description` | string | 是 | 函数描述（通常是实现说明，含字段名）；缺失为空串；题面降级顺序为 `title → description → name`（与行为相反，2026-11-29 起） |
 | `relatedConcepts` | string[] | 是 | `related_concepts` 归一化后的概念名；缺失为空数组 |
 
 **约束**：只解析这四个字段；`params` / `response` MUST NOT 被读取或透传（`FR-020`）。
@@ -128,7 +128,7 @@
 | `kind` | `'behavior' \| 'function'` | 候选类别（2026-11-20 恢复）：决定阈值与题面措辞 |
 | `name` | string | 行为 / 函数名 |
 | `title` | string | 展示标题（解析期已用 `name` 兜底） |
-| `description` | string | 行为 / 函数描述；题面首选（空则降级 `title`，再降级 `name`），≤40 字截断 |
+| `description` | string | 行为 / 函数描述；行为题面首选（空则降级 `title`，再降级 `name`），函数题面在 `title` 之后，≤40 字截断 |
 | `ontologyId` | string | 来源本体 ID |
 | `ontologyName` | string \| null | 来源本体名 |
 | `relatedConcepts` | string[] | 仅函数非空：函数依赖的概念名 |

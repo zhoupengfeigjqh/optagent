@@ -14,8 +14,6 @@ exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭�
   "input": "帮我创建一笔原材料采购单",
   "input_truncated": false,
   "model": "laya-multilingual",
-  "plan_round_ms": null,
-  "plan_score": null,
   "prompt": "［聚焦参考］以下为背景知识，不是工具清单；工具调用仍以工具清单为准。
 技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）",
   "prompt_truncated": false,

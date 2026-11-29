@@ -7,7 +7,7 @@ import type { PooledInstance } from '../domain/agent-pool.js';
 import type { LlmRetryOptions } from '../config.js';
 import { computeConfigFingerprint } from '../domain/config-fingerprint.js';
 import { FileAccess } from '../domain/file-access.js';
-import { planCapabilityBlocks, planGateBlocks } from '../domain/intent-focus/plan-gate.js';
+import { planCapabilityBlocks } from '../domain/intent-focus/plan-gate.js';
 import type { PlanLimits, PlanProgress } from '../domain/plan/types.js';
 import { isIntentFocusEnabled, isTaskPlanningEnabled } from '../domain/soul.js';
 import { createOntologyFactsLoader } from '../domain/plan/ontology-facts.js';
@@ -73,12 +73,6 @@ export interface AgentFactoryDeps {
   llmRetry?: LlmRetryOptions;
   /** read_file 截断上限（KB） */
   truncateKb?: number;
-  /**
-   * 028：规划门禁阈值（来自 `intent_focus.plan_threshold`）。
-   *
-   * 缺省 = 门禁关闭（开启规划即发起规划调用）；分数低于该值时本轮跳过规划。
-   */
-  planThreshold?: number;
   /** 028：规划上限（`config.yaml` 的 `plan` 块）；缺省走 `DEFAULT_PLAN_LIMITS` */
   planLimits?: PlanLimits;
   /**
@@ -361,8 +355,7 @@ export class AgentInstanceFactory {
     if (tailMax !== undefined) {
       systemPrompt = `${systemPrompt}\n\n${buildTailInstruction(focusToolTips, tailMax)}`;
     }
-    // 028：规划开关本轮只读一次——直聊早退分支也要说清"为什么没规划"，
-    // 且避免同一轮两次读 SOUL 造成开关口径分裂。
+    // 028：intent_focus 本轮已在 ruleGateEnabled 读过，透传避免同轮两次读 SOUL 造成口径分裂。
     const planWarn = {
       warn: (msg: string): void => {
         logger.warn({ alert: true, agent_name: inst.key.agentName }, msg);
@@ -373,6 +366,7 @@ export class AgentInstanceFactory {
       inst.key.userId,
       inst.key.agentName,
       planWarn,
+      ruleGateEnabled,
     );
     if (guarded.length === 0 || !(llm instanceof PiAiLlmProvider)) {
       // 早退也要留痕：否则"开了规划却没反应"只能靠"日志里没有 plan.started"来推断
@@ -424,22 +418,11 @@ export class AgentInstanceFactory {
     } else if ((req.focusPrompt ?? '').trim() === '') {
       logger.info({ event: 'plan.skipped', reason: 'empty_focus' }, '本轮无意图聚焦结果，跳过规划');
     } else if (planCapabilityBlocks(req.planEligible)) {
-      // 028（2026-11-27）：规划必须从聚焦行为/函数起算；只命中技能、没有命中任何本体行为
-      // 或函数时，规划没有可展开的 coreAction，直接跳过（门禁判定已在聚焦阶段一并省掉）。
+      // 028（2026-11-29）：规划必须从本体 skill 聚焦出的行为/函数起算；缺任一项都没有
+      // 可展开的 coreAction，直接跳过。
       logger.info(
         { event: 'plan.skipped', reason: 'no_focus_capability' },
-        '本轮未聚焦到本体行为/函数，跳过规划阶段',
-      );
-    } else if (planGateBlocks(req.planScore, this.deps.planThreshold)) {
-      // 028：门禁拦截（分数缺席 = 没判/判失败 → fail-open，继续走规划）
-      logger.info(
-        {
-          event: 'plan.skipped',
-          reason: 'below_threshold',
-          plan_score: req.planScore,
-          threshold: this.deps.planThreshold,
-        },
-        '规划门禁判定为单步任务，跳过规划阶段',
+        '本轮未同时聚焦到本体 skill 与本体行为/函数，跳过规划阶段',
       );
     } else {
       try {

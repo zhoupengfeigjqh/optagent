@@ -41,7 +41,7 @@ const CONFIG: IntentFocusConfig = {
   ontologyFunctionThreshold: 0.6,
   maxSkills: 32,
   maxCapabilities: 96,
-  rewriteThreshold: 0.8,
+  rewriteKeywords: ['上述', '它'],
   rewriteTimeoutMs: 5000,
 };
 
@@ -770,7 +770,7 @@ describe('027 输入重写：零调用组合与存量产物快照', () => {
     expect(store.readAll(USER, AGENT, 'th_1')[0]).toMatchObject({
       disposition: 'focused',
       need_rewrite: null,
-      rewrite_score: null,
+      rewrite_keyword: null,
       rewrite_query: '',
       rewrite_reason: null,
     });
@@ -792,7 +792,7 @@ describe('027 输入重写：零调用组合与存量产物快照', () => {
       message_id: _messageId,
       round_ms: _roundMs,
       need_rewrite: _needRewrite,
-      rewrite_score: _rewriteScore,
+      rewrite_keyword: _rewriteKeyword,
       rewrite_query: _rewriteQuery,
       rewrite_truncated: _rewriteTruncated,
       rewrite_ms: _rewriteMs,

@@ -45,10 +45,10 @@ function running(over: Partial<ToolCallView> = {}): ToolCallView {
 }
 
 describe('MessageBubble —— 工具执行期的等待提示', () => {
-  it('首个 token 未到（正文为空、无工具）→ 显示「思考中」', () => {
+  it('首个 token 未到（正文为空、无工具）→ 显示「正在思考…」', () => {
     const wrapper = mountStreaming('', [])
 
-    expect(wrapper.find('.typing-indicator').text()).toBe('思考中')
+    expect(wrapper.find('.typing-indicator').text()).toBe('正在思考…')
   })
 
   it('正文已非空 + 有 running 工具 → 点名工具，而不是静默', () => {
@@ -56,7 +56,7 @@ describe('MessageBubble —— 工具执行期的等待提示', () => {
       running({ label: '生鲜订单解析' }),
     ])
 
-    expect(wrapper.find('.typing-indicator').text()).toBe('正在执行 生鲜订单解析…')
+    expect(wrapper.find('.typing-indicator').text()).toBe('正在执行「生鲜订单解析」…')
   })
 
   it('多个工具并行 → 用数量表达，不堆名字', () => {
@@ -74,47 +74,47 @@ describe('MessageBubble —— 工具执行期的等待提示', () => {
       running({ call_id: 'c2', label: '生鲜订单解析' }),
     ])
 
-    expect(wrapper.find('.typing-indicator').text()).toBe('正在执行 生鲜订单解析…')
+    expect(wrapper.find('.typing-indicator').text()).toBe('正在执行「生鲜订单解析」…')
   })
 
   it('没有人读名称（label）时回退原始工具名', () => {
     const wrapper = mountStreaming('正在处理。', [running()])
 
     expect(wrapper.find('.typing-indicator').text()).toBe(
-      '正在执行 fresh__fresh_order_parse…',
+      '正在执行「fresh__fresh_order_parse」…',
     )
   })
 
-  it('工具全部结束、正文在输出 → 仍显示「正在生成…」（本轮没结束就不留空档）', () => {
+  it('工具全部结束、正文在输出 → 仍显示「正在生成回答…」（本轮没结束就不留空档）', () => {
     const wrapper = mountStreaming('已解析完成，共 3 行。', [
       running({ status: 'success', label: '生鲜订单解析' }),
     ])
 
-    expect(wrapper.find('.typing-indicator').text()).toBe('正在生成…')
+    expect(wrapper.find('.typing-indicator').text()).toBe('正在生成回答…')
   })
 
-  it('正文为空但工具已结束 → 仍显示「思考中」（模型在准备下一段）', () => {
+  it('正文为空但工具已结束 → 仍显示「正在思考…」（模型在准备下一段）', () => {
     const wrapper = mountStreaming('', [running({ status: 'success', label: '生鲜订单解析' })])
 
-    expect(wrapper.find('.typing-indicator').text()).toBe('思考中')
+    expect(wrapper.find('.typing-indicator').text()).toBe('正在思考…')
   })
 
-  it('静默段（TR-66）：正文非空且 >2.5s 无事件 → 「模型正在思考…」', () => {
+  it('静默段（TR-66）：正文非空且 >2.5s 无事件 → 「响应较慢，仍在等待…」', () => {
     const wrapper = mountStreaming('好的，我先看一下这张订单。', [], true)
 
-    expect(wrapper.find('.typing-indicator').text()).toBe('模型正在思考…')
+    expect(wrapper.find('.typing-indicator').text()).toBe('响应较慢，仍在等待…')
   })
 
   it('工具执行中同时处于静默段 → 仍点名工具（工具态优先于泛化文案）', () => {
     const wrapper = mountStreaming('正在处理。', [running({ label: '生鲜订单解析' })], true)
 
-    expect(wrapper.find('.typing-indicator').text()).toBe('正在执行 生鲜订单解析…')
+    expect(wrapper.find('.typing-indicator').text()).toBe('正在执行「生鲜订单解析」…')
   })
 
-  it('静默已回落（stalled=false）且正文非空 → 回落为「正在生成…」，不消失', () => {
+  it('静默已回落（stalled=false）且正文非空 → 回落为「正在生成回答…」，不消失', () => {
     const wrapper = mountStreaming('已解析完成，共 3 行。', [], false)
 
-    expect(wrapper.find('.typing-indicator').text()).toBe('正在生成…')
+    expect(wrapper.find('.typing-indicator').text()).toBe('正在生成回答…')
   })
 
   it('本轮 streaming 期间恒有提示：工具全结束、正文未增长、未超静默阈值也不留空窗', () => {

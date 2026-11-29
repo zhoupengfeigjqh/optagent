@@ -192,7 +192,7 @@
 
 | # | 组成 | 来源 | 约束 |
 |---|---|---|---|
-| 1 | 规划专用 system prompt | 新模块 `plan/prompt.ts` | 六段结构：角色 / 聚焦起点 / **本体关系** / **可用函数** / 命令前置约束 / 输出格式；**角色段 MUST 写明三条硬要求**（① 优先从聚焦的技能/行为/函数出发；② 每步 `coreAction` MUST 在可用工具清单中有唯一对应；③ MUST NOT 绕开可用工具清单自行规划行为）；**输出格式段 MUST 要求「多个彼此独立的对象即使动作相同也各占一步、禁止合并」**（2026-11-28）；MUST NOT 复用主对话 system prompt |
+| 1 | 规划专用 system prompt | 新模块 `plan/prompt.ts` | 六段结构：角色 / 聚焦起点 / **本体关系** / **可用函数** / 命令前置约束 / 输出格式；**角色段 MUST 写明四条硬要求**（① 优先从聚焦的技能/行为/函数出发；② 每步 `coreAction` MUST 在可用工具清单中有唯一对应；③ MUST NOT 绕开可用工具清单自行规划行为；④ 涉及计算统计的步骤（求和、分组聚合、最大、最小、过滤筛选等）MUST 优先选用清单中的函数工具，MUST NOT 规划为多次查询后自行汇总，清单确无对应函数时才退化为查询步骤，2026-11-29）；**输出格式段 MUST 要求「多个彼此独立的对象即使动作相同也各占一步、禁止合并」**（2026-11-28）；MUST NOT 复用主对话 system prompt |
 | 2 | 意图聚焦结果 | `run-consume` 产出的 `focus.prompt`（已在 `systemExtra`） | MUST 以**显式标题**标注为「本轮规划的首选起点」（如「［意图聚焦结果｜本轮规划的首选起点］」），段末 MUST 声明「coreAction 不得超出可用工具清单，清单里也没有时省略该步并说明缺口」；**该段已含选中技能名、本体名与 `ontology_id`，MUST NOT 再单独下发技能文件（全文或章节列表）**；**直通**——聚焦侧已按阶数剪到 4000 / 5000 / 6000，本段 MUST NOT 再做业务截断（旧口径「≤2000 字按行截断」会从末尾切掉「图路径」，2026-11-26 修订），仅保留 8000 字防御性硬顶 |
 | 3 | 本体关系 | 本体索引（`ontology.yaml` 的 `relations[]` / `concepts[]` / `behaviors[]`） | MUST 按**本体名称 + `ontology_id`** 分段；每段 MUST 含两部分：① `source —关系名→ target` 三元组列表（只取这三项，不带基数与关联字段）；② 每个概念的关联行为（**command 与 query 分列**）。概念无行为时必须标「（无可用行为）」；行为在 `ontology.yaml` 存在但不在 `availableNames` 时必须标「（未挂载）」，**MUST NOT 因此省略** |
 | 4 | 可用函数 | 本体索引 `functions[]` + `availableNames` 中的非行为工具 | MUST 分两组：**本体函数**（`name｜title｜关联概念`）、**非本体函数**（`name｜title｜内置/外部`）；**MUST NOT 在本段列本体行为**（已在第 3 段）；不可达的函数 MUST NOT 列出 |
@@ -319,13 +319,11 @@ type       string  command | query | function（仅作比对，后端重算）
   - 发点唯一：`terminate()` 内、软收尾之前，一轮最多一条。跳过规划、首轮 `[]`、装配失败等**空轮 MUST NOT 写入**。
   - **有界**：单线程保留最近 **100** 条，超限即重写（临时文件 + 原子改名）；同线程写入 MUST 串行，避免交错。
   - 写入失败 MUST 只告警（`plan.record.failed`），MUST NOT 抛出、MUST NOT 影响本轮对话。
-- **FR-037（规划门禁，2026-11-26）**：数字人开启 `task_planning` 时，MUST 在发起规划调用前，用**意图聚焦同一条 laya 通道**判定一次"这轮是否涉及多个对象或多个任务，即是不是一步就能完成"；分数 ≥ `intent_focus.plan_threshold` 才发起规划。
-  - 配置：`plan_threshold`（0~1；**缺键 = 门禁关闭**，行为与门禁前一致）、`plan_timeout_ms`（缺省 5000，不得大于 `timeout_ms`）；环境变量 `INTENT_FOCUS_PLAN_THRESHOLD` 可覆盖阈值。
-  - 零成本前置：数字人未开 `task_planning` MUST NOT 判定（不产生额外 laya 调用）；`focus` 未产出提示词时本就不走规划。
-  - **fail-open**：判定超时 / HTTP 失败 / 分数缺失 MUST 继续走规划，MUST NOT 把复杂任务降级为直聊；失败 MUST 记 `plan.gate.degraded`。
-  - 判据口径（2026-11-28 用户拍板翻转）：多个对象（两个及以上彼此独立的事物）**即使动作相同也算多个对象**，或多个任务（两个及以上动作，或存在先后步骤），一律判为"不是一步能完成"→ 走多步规划；**原"同一动作查询多个对象算一个任务"的口径已废**（每个对象独立执行、独立核对，接受多一次往返的代价）。单批上限仍 3 步，超过 3 个对象由滚动规划续批；规划提示词同步要求"一个对象占一步、禁止把多个对象合并到同一步"。
-  - 可观测：`intent-focus.jsonl` MUST 记录 `plan_score` / `plan_round_ms`；因门禁跳过规划 MUST 记 `plan.skipped reason=below_threshold`（含 `plan_score` 与 `threshold`）。
-  - **聚焦能力前置（2026-11-27）**：规划必须从聚焦行为或函数起算，因此本轮 MUST 至少**直接命中**一个本体行为或本体函数才允许规划（上/下游发散只算参考，不算起点）。只命中技能（含非本体技能）而行为/函数全部未入选时 MUST 跳过规划并记 `plan.skipped reason=no_focus_capability`，且 MUST NOT 再发起门禁判定（已确定不规划就不白花一次 laya 调用）。该判据**不适用 fail-open**：`hasCapability === false` 是事实而非判定失败；判据缺席（未接入该判据的调用方）按"允许规划"处理。
+- **FR-037（规划资格，2026-11-29 改为纯规则）**：数字人开启 `task_planning` 且意图聚焦产出提示词时，MUST 同时满足「本轮选中至少一个本体 skill」与「直接命中至少一个本体行为或本体函数」才发起规划；任一不满足 MUST 跳过规划并记 `plan.skipped reason=no_focus_capability`。
+  - 规划以本体 skill 聚焦出的行为/函数为起点；上/下游发散只算参考，不算起点。本体行为与本体函数同属合法起点（2026-11-29 用户确认）。
+  - **不再使用 Laya 判定**"是不是一步就能完成 / 多对象多任务"；删除 `plan_threshold` / `plan_timeout_ms` 配置及 `plan_score` / `plan_round_ms` 落档，`below_threshold` 与 `plan.gate.degraded` 一并废止。
+  - 判据缺席（未接入本规则的调用方）按允许规划处理。这是事实判据而非判定失败，**不适用 fail-open**；意图聚焦自身的全批失败降级口径不变。
+  - 可观测：跳过规划只记 `plan.skipped reason=no_focus_capability`，MUST NOT 再产生门禁相关日志或落档字段。
 
 ---
 
@@ -392,6 +390,8 @@ type       string  command | query | function（仅作比对，后端重算）
 | 2026-11-27 | v0.22 | 规划资格收紧：无聚焦行为/函数不规划 | 用户要求：规划必须从聚焦行为或函数起算。**修订 FR-037** 新增聚焦能力前置——本轮至少直接命中一个本体行为或本体函数才允许规划；只命中技能（含非本体技能）而行为/函数全部未入选时 MUST 跳过规划并记 `plan.skipped(no_focus_capability)`，且 MUST NOT 再发起门禁判定（不白花一次 laya 调用）。该判据**不适用 fail-open**（`false` 是事实而非判定失败；缺席按允许处理）。落点：`intent-focus/runner.ts` 新增结果字段 `hasCapability`（无能力时跳过 `judgePlanGate`）、`plan-gate.ts` 新增纯函数 `planCapabilityBlocks`、`run-manager.ts` 新增 `AgentRunRequest.planEligible`、`run-consume.ts` 透传、`agent-factory.ts` 新增分流分支。测试：`plan-gate.spec.ts` +2 例、`intent-focus-runner.spec.ts` +2 例（含"只命中技能 → 不判门禁"），`agent-backend` `npm run gate` 全绿 |
 | 2026-11-28 | v0.23 | 提示词三点硬要求 + 门禁口径翻转 | 用户拍板：① **段 1（角色）** 改写为三条硬要求——优先从意图聚焦的技能/行为/函数出发、每步 `coreAction` MUST 在可用工具清单中有唯一对应、MUST NOT 绕开清单自行规划行为；**段 6（输出格式）** 新增「多个彼此独立的对象即使动作相同也各占一步、禁止合并」「不得规划清单外的行为/服务/接口」，并说明超过 3 个对象先排前 3 步、剩余由滚动规划续批。② **FR-037 门禁口径翻转**：「同一动作查询多个对象算一个任务」改为「即使动作相同，只要对象不同也算多个对象 → 走多步规划」，`plan-gate.ts` 题面与 `criteria` 同步，废除原"批量查询算一个任务"口径。测试：`plan-gate.spec.ts` +1 例（断言"即使动作完全相同"且 `not.toContain('算一个任务')`）、`plan-prompt.spec.ts` +2 例（段 1 三条要求 / 段 6 单对象单步）。已知取舍：多对象任务会真实产生多轮执行往返（原设计的"负优化"权衡被用户明确推翻）。③ 段 2 措辞由「唯一起点」改为「首选起点」并与段 1「优先」对齐，段末声明 `coreAction` 不得越出可用工具清单；同步 `spec.md` FR-003 第 2 行与 `data-model.md` 示例。 |
 | 2026-11-28 | v0.24 | 滚动规划授权提前结束 | 用户要求并采纳推荐措辞：`renderContinueInput` 的 roll 分支由「若仍有必要的后续步骤，输出 1~3 步；若任务已完成，输出 []」收紧为「仅当仍有必要的后续步骤时才输出 1~3 步；目标已完全达成时直接输出 []，不要为了凑步骤而新增无意义的动作」——既反向授权"够了就停"以对抗 LLM 惯性续排，又守住"必要步骤必须排"、避免过早终止（与 v0.23 的"多对象即多步"口径不冲突）。`failure` 分支与初始规划不受影响。测试：`plan-batch.spec.ts` 补断言。 |
+| 2026-11-29 | v0.25 | 下线 Laya 规划门禁，改纯规则资格 | 用户确认只拆分 Laya 判断规划这部分：① 删除 `intent_focus.plan_threshold` / `plan_timeout_ms`、`plan_score` / `plan_round_ms` 落档与 `plan.gate.degraded` / `below_threshold` 日志；② 规划资格改为「意图聚焦已产出提示词 + 选中本体 skill + 直接命中本体行为或函数（含本体函数）」；③ 单对象任务不再因"一步完成"被门禁跳过，属明确接受的行为变化。落点：`plan-gate.ts` 只保留纯规则分流、`runner.ts` 去额外 Laya 调用与分数产出、`run-consume`/`run-manager`/`agent-factory`/`server`/`server-attachments` 删分数与阈值透传、`config.ts` 与 yaml/example/README/.env.example 同步清理；测试重写 `plan-gate.spec.ts` 并清理 runner/config 旧门禁用例 |
+| 2026-11-29 | v0.26 | 段 1 新增「计算统计优先用函数工具」 | 用户要求：凡涉及计算相关的（求和、分组聚合、最大、最小、过滤等），规划时优先考虑使用相关函数工具。**段 1 由三条硬要求扩为四条**，新增第 ④ 条「涉及计算统计的步骤 MUST 优先选用可用工具清单中的函数工具，MUST NOT 规划为多次查询后自行汇总；清单里确无对应函数时才退化为查询步骤」——保留退化分支，避免无函数工具时虚构或空转（与第 ③ 条「不得规划清单外能力」一致）。本次只改规划提示词角色段，主对话系统提示词、第 3/4 段渲染逻辑均不变。测试：`plan-prompt.spec.ts` +1 例（段 1 第四条）。 |
 | 2026-11-26 | v0.15 | 计划留档（`plan.jsonl`） | 新增 **FR-036**：每轮真正产出过步骤的计划追加一条过程事实到线程目录的 `plan.jsonl`，**只写不读、不参与上下文组装**、与 `history.jsonl` 物理分离；发点唯一（`terminate()`，软收尾之前），空轮不写；单线程保留最近 **100** 条（超限写临时文件 + 原子改名重写），同线程串行写；写入失败只告警（`plan.record.failed`），不影响对话。落点：新增 `src/domain/plan/store.ts`（`PlanStore`），`src/infra/plan-orchestrator.ts` 新增可选 `record` 回调，`src/infra/agent-factory.ts` 以工厂级 `PlanStore` 接线 |
 
 ---
@@ -401,7 +401,7 @@ type       string  command | query | function（仅作比对，后端重算）
 | 能力 | 落点 |
 |---|---|
 | 计划留档（`plan.jsonl`，FR-036） | `agent-backend/src/domain/plan/store.ts`（`PlanStore`，唯一落盘点） |
-| 规划资格（无聚焦行为/函数不规划，FR-037） | `agent-backend/src/domain/intent-focus/runner.ts`（`hasCapability`）+ `agent-backend/src/infra/agent-factory.ts`（`planCapabilityBlocks` 分流） |
+| 规划资格（本体 skill + 本体行为/函数聚焦，FR-037） | `agent-backend/src/domain/intent-focus/runner.ts`（`planEligible`）+ `agent-backend/src/infra/agent-factory.ts`（`planCapabilityBlocks` 分流） |
 | 全局工具串行（前置，已上线） | `agent-backend/src/infra/agent-loop.ts:176-194` |
 | 工具装配与 `availableNames` | `agent-backend/src/infra/agent-factory.ts:207-393` |
 | 规则闸门快照（`behaviorIndex`：`Map<归一裸名, bucket>`，命中判定 + `command` 布尔） | `agent-backend/src/domain/rule-gate/catalog.ts:89-116` |

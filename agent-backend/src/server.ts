@@ -159,10 +159,6 @@ export async function buildServer(options: BuildServerOptions = {}) {
     // 2026-10-15：请求级模型覆盖的临时 provider 用同一份重试口径（与默认模型单例同源）
     llmRetry: config.llmRetry,
     truncateKb: config.readTruncateKb,
-    // 028：规划门禁阈值（intent_focus.plan_threshold；未配置 = 门禁关闭）
-    ...(config.intentFocus?.planThreshold !== undefined
-      ? { planThreshold: config.intentFocus.planThreshold }
-      : {}),
     // 2026-11-16：write_file 的落盘上限与预览上限同源（超限在写入前拒绝，
     writeMaxBytes: config.previewMaxMb * 1024 * 1024,
     publicBaseUrl: config.publicBaseUrl,
@@ -270,8 +266,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
     summary,
     toolEvents,
     nextActions: attachments.nextActions,
-    // 007 修订：开关与条数逐次现读（SOUL.md frontmatter）；开启时条数上限同时驱动
     llmInfo: () => ({ provider: 'deepseek', model: config.defaultModel.model }),
+    // 007 修订：开关与条数逐次现读（SOUL.md frontmatter）；开启时条数上限同时驱动
     nextActionsConfig: attachments.nextActionsConfig,
     // 013：意图聚焦判定口（未配置判定模型时缺省不注入 = 功能不可用）
     ...(attachments.intentFocus ? { intentFocus: attachments.intentFocus } : {}),

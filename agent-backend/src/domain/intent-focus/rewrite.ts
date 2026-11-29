@@ -1,17 +1,14 @@
 import type { IntentFocusConfig } from '../../config.js';
 import type { ModelSelection } from '../../types.js';
-import type { DecideClient } from './batch-decider.js';
 import type { RewriteFocusRecord } from './store.js';
 import {
-  NEED_REWRITE_QID,
   REWRITE_SYSTEM_PROMPT,
-  buildNeedRewriteQuestion,
   buildRewriteMessages,
   normalizeRewrite,
   pickRecentTurns,
-  shouldRewrite,
   type RewriteHistoryMessage,
 } from './rewrite-prompt.js';
+import { matchRewriteKeyword } from './rewrite-rule.js';
 import { prepareState } from './state.js';
 
 /**
@@ -43,30 +40,34 @@ export type ReadHistory = (
   threadId: string,
 ) => ReadonlyArray<RewriteHistoryMessage>;
 
+/**
+ * 说明性原因（`null` = 改写成功且素材完整）。
+ *
+ * 2026-11-29：Laya 判定下线后，`judge_failed` / `below_threshold` 一并消失，
+ * 取而代之的是「未判定」的两种情形（首轮 / 历史读失败）与「判定为否」的一种（未命中关键词）。
+ */
 export type RewriteReason =
-  | 'judge_failed'
-  | 'below_threshold'
+  | 'first_turn'
+  | 'history_failed'
+  | 'no_keywords'
+  | 'no_keyword'
+  | 'budget_exhausted'
   | 'llm_failed'
   | 'empty_output'
-  | 'budget_exhausted'
-  | 'no_history';
+  | 'no_change';
 
 export interface RewriteOutcome {
   state: string;
   truncated: boolean;
   origin: 'rewrite' | 'original';
+  /** `null` = 未判定（开关关 / 首轮 / 无技能短路）；`false` = 判为不需要改写 */
   needRewrite: boolean | null;
-  score: number | null;
+  /** 命中的关键词（配置项原文，不是用户输入片段）；未命中为 `null` */
+  keyword: string | null;
   rewrite: string;
   rewriteTruncated: boolean;
   rewriteMs: number | null;
   historyTurns: number;
-  /**
-   * 说明性原因：`null` = 未执行或"改写成功且素材完整"。
-   *
-   * `below_threshold` / `no_history` 都**不是失败**——与"失败"的区别在于
-   * 是否有降级日志事件；记录里靠 `need_rewrite` 与 `rewrite_query` 判定实际结果。
-   */
   reason: RewriteReason | null;
 }
 
@@ -78,8 +79,6 @@ export interface RewriteStageLogger {
 export interface RewriteStageDeps {
   config: IntentFocusConfig;
   enabled: boolean;
-  /** Laya 判定客户端；缺省 = 判定不可用（按判定失败降级） */
-  client?: DecideClient;
   /** 缺省 = 改写不可用（本轮按原文聚焦，零副作用） */
   rewriteLlm?: RewriteLlm;
   readHistory?: ReadHistory;
@@ -109,7 +108,7 @@ export async function runRewriteStage(
     truncated: prepared.truncated,
     origin: 'original',
     needRewrite: null,
-    score: null,
+    keyword: null,
     rewrite: '',
     rewriteTruncated: false,
     rewriteMs: null,
@@ -117,57 +116,58 @@ export async function runRewriteStage(
     reason: null,
   });
 
-  if (!deps.enabled) {
+  if (!deps.enabled || !deps.rewriteLlm) {
     logSkipped(deps, input, 'switch_off');
     return original();
   }
 
-  if (!deps.client || !deps.rewriteLlm) {
-    logSkipped(deps, input, 'switch_off');
-    return original();
+  // 1. 首轮不判也不改写：新建会话的第一轮没有上文，任何"消解"都只能靠猜。
+  //    历史读失败按同一口径处理（保守），但原因要能区分，否则排查会误以为是首轮。
+  let turns: ReturnType<typeof pickRecentTurns> = [];
+  let historyFailed = false;
+  if (deps.readHistory) {
+    try {
+      turns = pickRecentTurns(deps.readHistory(input.userId, input.agentName, input.threadId));
+    } catch (err) {
+      historyFailed = true;
+      logDegraded(deps, input, 'history', 'history_failed', errorMessage(err));
+    }
+  }
+  if (turns.length === 0) {
+    const reason: RewriteReason = historyFailed ? 'history_failed' : 'first_turn';
+    logSkipped(deps, input, reason);
+    return { ...original(), reason };
   }
 
-  // 2. 指代判定：单条 noul，超时取"整轮剩余预算"与配置上限的较小者
-  const judgeTimeoutMs = Math.min(
-    deps.config.timeoutMs,
-    Math.max(MIN_REWRITE_BUDGET_MS, input.deadline - now()),
-  );
-  let decided: Awaited<ReturnType<DecideClient['decide']>>;
-  try {
-    decided = await deps.client.decide(
-      prepared.state,
-      { [NEED_REWRITE_QID]: buildNeedRewriteQuestion() },
-      judgeTimeoutMs,
-    );
-  } catch (err) {
-    decided = { ok: false, reason: 'network', message: errorMessage(err) };
+  // 2. 关键词命中即改写（唯一判据，无远程调用）
+  const keywords = deps.config.rewriteKeywords;
+  if (keywords.length === 0) {
+    logSkipped(deps, input, 'no_keywords');
+    return { ...original(), needRewrite: false, historyTurns: turns.length, reason: 'no_keywords' };
   }
-
-  const score = decided.ok ? decided.scores[NEED_REWRITE_QID] : undefined;
-  if (!decided.ok || typeof score !== 'number' || !Number.isFinite(score)) {
-    logDegraded(deps, input, 'judge', 'judge_failed', decided.ok ? '响应缺少该题分数' : decided.message);
-    return { ...original(), reason: 'judge_failed' };
-  }
-
-  if (!shouldRewrite(score, deps.config.rewriteThreshold)) {
-    logDone(deps, input, { score, needRewrite: false, historyTurns: 0, chars: 0, truncated: false, ms: null });
-    return { ...original(), needRewrite: false, score, reason: 'below_threshold' };
+  const keyword = matchRewriteKeyword(prepared.state, keywords);
+  if (keyword === null) {
+    logDone(deps, input, {
+      keyword: null,
+      needRewrite: false,
+      historyTurns: turns.length,
+      chars: 0,
+      truncated: false,
+      ms: null,
+    });
+    return { ...original(), needRewrite: false, historyTurns: turns.length, reason: 'no_keyword' };
   }
 
   const remaining = input.deadline - now();
   if (remaining < MIN_REWRITE_BUDGET_MS) {
     logSkipped(deps, input, 'budget_exhausted');
-    return { ...original(), needRewrite: true, score, reason: 'budget_exhausted' };
-  }
-
-  let turns = [] as ReturnType<typeof pickRecentTurns>;
-  if (deps.readHistory) {
-    try {
-      turns = pickRecentTurns(deps.readHistory(input.userId, input.agentName, input.threadId));
-    } catch (err) {
-      logDegraded(deps, input, 'rewrite', 'history_failed', errorMessage(err));
-      turns = [];
-    }
+    return {
+      ...original(),
+      needRewrite: true,
+      keyword,
+      historyTurns: turns.length,
+      reason: 'budget_exhausted',
+    };
   }
 
   const timeoutMs = Math.max(
@@ -190,7 +190,7 @@ export async function runRewriteStage(
     return {
       ...original(),
       needRewrite: true,
-      score,
+      keyword,
       rewriteMs: ms,
       historyTurns: turns.length,
       reason: 'llm_failed',
@@ -204,16 +204,31 @@ export async function runRewriteStage(
     return {
       ...original(),
       needRewrite: true,
-      score,
+      keyword,
       rewriteMs: ms,
       historyTurns: turns.length,
       reason: 'empty_output',
     };
   }
 
-  const reason: RewriteReason | null = turns.length === 0 ? 'no_history' : null;
+  // 3. 与原话逐字等价视为无效改写：采用它只是白拼一次素材，回退原文更直观。
+  //    （2026-11-29 删除 drift 守卫：编造实体的风险由"用户可读原话 + 聚焦只用于选技能"承担，
+  //      换来"命中即改写、改写即采用"的确定口径。）
+  const originalText = input.userInput.trim();
+  if (normalized.text === originalText || normalized.text === prepared.state.trim()) {
+    logDegraded(deps, input, 'rewrite', 'no_change', '改写结果与原话一致');
+    return {
+      ...original(),
+      needRewrite: true,
+      keyword,
+      rewriteMs: ms,
+      historyTurns: turns.length,
+      reason: 'no_change',
+    };
+  }
+
   logDone(deps, input, {
-    score,
+    keyword,
     needRewrite: true,
     historyTurns: turns.length,
     chars: Array.from(normalized.text).length,
@@ -225,12 +240,12 @@ export async function runRewriteStage(
     truncated: false,
     origin: 'rewrite',
     needRewrite: true,
-    score,
+    keyword,
     rewrite: normalized.text,
     rewriteTruncated: normalized.truncated,
     rewriteMs: ms,
     historyTurns: turns.length,
-    reason,
+    reason: null,
   };
 }
 
@@ -243,7 +258,7 @@ export async function runRewriteStage(
 export function toRewriteRecordFields(outcome: RewriteOutcome): Required<RewriteFocusRecord> {
   return {
     need_rewrite: outcome.needRewrite,
-    rewrite_score: outcome.score,
+    rewrite_keyword: outcome.keyword,
     rewrite_query: outcome.rewrite,
     rewrite_truncated: outcome.rewriteTruncated,
     rewrite_ms: outcome.rewriteMs,
@@ -258,7 +273,7 @@ function logDone(
   deps: RewriteStageDeps,
   input: RewriteStageInput,
   fields: {
-    score: number;
+    keyword: string | null;
     needRewrite: boolean;
     historyTurns: number;
     chars: number;
@@ -272,23 +287,30 @@ function logDone(
       thread_id: input.threadId,
       agent_name: input.agentName,
       need_rewrite: fields.needRewrite,
-      score: fields.score,
+      keyword: fields.keyword,
       history_turns: fields.historyTurns,
       rewrite_chars: fields.chars,
       rewrite_truncated: fields.truncated,
       rewrite_ms: fields.ms,
     },
     fields.needRewrite
-      ? `指代改写完成：${fields.chars} 字（历史 ${fields.historyTurns} 轮）`
-      : '指代判定为否，本轮不改写',
+      ? `关键词「${fields.keyword}」命中，改写完成：${fields.chars} 字（历史 ${fields.historyTurns} 轮）`
+      : '未命中改写关键词，本轮不改写',
   );
 }
 
 function logSkipped(
   deps: RewriteStageDeps,
   input: RewriteStageInput,
-  reason: 'switch_off' | 'budget_exhausted',
+  reason: 'switch_off' | 'budget_exhausted' | 'first_turn' | 'history_failed' | 'no_keywords',
 ): void {
+  const messages: Record<typeof reason, string> = {
+    switch_off: '输入重写未开启，本轮跳过',
+    budget_exhausted: '剩余预算不足，放弃改写',
+    first_turn: '会话首轮无上下文，跳过改写判定',
+    history_failed: '历史不可读，按首轮口径跳过改写',
+    no_keywords: '未配置改写关键词（intent_focus.rewrite_keywords 为空），输入重写不生效',
+  };
   deps.logger?.info(
     {
       event: 'intent-focus.rewrite.skipped',
@@ -296,14 +318,14 @@ function logSkipped(
       agent_name: input.agentName,
       reason,
     },
-    reason === 'switch_off' ? '输入重写未开启，本轮跳过' : '剩余预算不足，放弃改写',
+    messages[reason],
   );
 }
 
 function logDegraded(
   deps: RewriteStageDeps,
   input: RewriteStageInput,
-  stage: 'judge' | 'rewrite',
+  stage: 'history' | 'rewrite',
   reason: string,
   detail: string,
 ): void {
@@ -317,7 +339,7 @@ function logDegraded(
       thread_id: input.threadId,
       agent_name: input.agentName,
     },
-    `指代改写（${stage}）降级，本轮按原文聚焦：${reason}`,
+    `输入改写（${stage}）降级，本轮按原文聚焦：${reason}`,
   );
 }
 

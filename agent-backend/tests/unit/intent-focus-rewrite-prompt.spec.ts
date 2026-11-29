@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NEED_REWRITE_QID,
   REWRITE_MAX_CHARS,
-  buildNeedRewriteQuestion,
   buildRewriteMessages,
   normalizeRewrite,
   pickRecentTurns,
-  shouldRewrite,
   type RewriteHistoryMessage,
 } from '../../src/domain/intent-focus/rewrite-prompt.js';
 
@@ -15,47 +12,6 @@ const msg = (
   content: string,
   status?: 'completed' | 'failed',
 ): RewriteHistoryMessage => ({ role, content, ...(status ? { status } : {}) });
-
-describe('buildNeedRewriteQuestion', () => {
-  it('恒为 1 条 noul 命题，题面简短并带真假判据', () => {
-    const question = buildNeedRewriteQuestion();
-
-    expect(question.type).toBe('noul');
-    expect(Array.from(question.instructions).length).toBeLessThanOrEqual(25);
-    expect(question.criteria?.true).toContain('代指');
-    expect(question.criteria?.false).toContain('自足');
-  });
-
-  it('题号是固定字面量（记录与桩都按它取分）', () => {
-    expect(NEED_REWRITE_QID).toBe('need_rewrite');
-  });
-});
-
-describe('shouldRewrite —— 严格大于阈值', () => {
-  it('高于阈值 → 改写', () => {
-    expect(shouldRewrite(0.81, 0.8)).toBe(true);
-  });
-
-  it('等于阈值 → 不改写（边界口径由本用例钉住）', () => {
-    expect(shouldRewrite(0.8, 0.8)).toBe(false);
-  });
-
-  it('低于阈值 → 不改写', () => {
-    expect(shouldRewrite(0.79, 0.8)).toBe(false);
-  });
-
-  it('null / undefined / NaN / Infinity → 不改写（判定不可用时不冒险）', () => {
-    expect(shouldRewrite(null, 0.8)).toBe(false);
-    expect(shouldRewrite(undefined, 0.8)).toBe(false);
-    expect(shouldRewrite(Number.NaN, 0.8)).toBe(false);
-    expect(shouldRewrite(Number.POSITIVE_INFINITY, 0.8)).toBe(false);
-  });
-
-  it('阈值为 0 时任何正分都改写（配置边界）', () => {
-    expect(shouldRewrite(0.01, 0)).toBe(true);
-    expect(shouldRewrite(0, 0)).toBe(false);
-  });
-});
 
 describe('pickRecentTurns —— 最近 2 组完整问答轮', () => {
   it('无历史 → 空数组', () => {

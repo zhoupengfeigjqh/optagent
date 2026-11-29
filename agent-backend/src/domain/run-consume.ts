@@ -99,9 +99,7 @@ export async function consumeTurn(
     let systemExtra = prompt.systemExtra;
     let focusToolTips: readonly FocusToolTip[] = [];
     let focusPrompt: string | undefined;
-    /** 028：规划门禁分数；`null` = 没判（门禁关闭/未开规划/判定失败）→ fail-open 走规划 */
-    let focusPlanScore: number | null = null;
-    /** 028（2026-11-27）：未聚焦到本体行为/函数 → 规划无可依附的起点，装配层跳过 */
+    /** 028（2026-11-29）：本体 skill + 本体行为/函数未同时聚焦 → 装配层跳过规划 */
     let focusPlanEligible = true;
     if (intentFocus) {
       try {
@@ -117,8 +115,7 @@ export async function consumeTurn(
           signal: run.controller.signal,
         });
         focusToolTips = focus.toolTips;
-        focusPlanScore = focus.planScore ?? null;
-        focusPlanEligible = focus.hasCapability !== false;
+        focusPlanEligible = focus.planEligible !== false;
         if (focus.prompt !== '') {
           focusPrompt = focus.prompt;
           systemExtra = systemExtra ? `${systemExtra}\n\n${focus.prompt}` : focus.prompt;
@@ -159,7 +156,6 @@ export async function consumeTurn(
       ...(naConfig ? { nextActionsMax: naConfig.max } : {}),
       ...(focusToolTips.length > 0 ? { focusToolTips } : {}),
       ...(focusPrompt !== undefined ? { focusPrompt } : {}),
-      ...(focusPlanScore !== null ? { planScore: focusPlanScore } : {}),
       ...(focusPlanEligible ? {} : { planEligible: false }),
     })) {
       switch (ev.type) {

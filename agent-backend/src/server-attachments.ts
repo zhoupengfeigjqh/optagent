@@ -9,7 +9,6 @@ import {
   isInputRewriteEnabled,
   isIntentFocusEnabled,
   isNextActionsEnabled,
-  isTaskPlanningEnabled,
   nextActionHintsCount,
 } from './domain/soul.js';
 import type { LlmProvider } from './infra/llm/llm-provider.js';
@@ -78,9 +77,6 @@ export function buildAttachments(deps: ServerAttachmentsDeps): ServerAttachments
     getDepth: (userId, agentName) => intentFocusDepth(root, userId, agentName, focusSwitchWarn),
     isRewriteEnabled: (userId, agentName) =>
       isInputRewriteEnabled(root, userId, agentName, focusSwitchWarn),
-    // 028：只有开了任务规划的数字人才值得多花一次门禁判定
-    isTaskPlanning: (userId, agentName) =>
-      isTaskPlanningEnabled(root, userId, agentName, focusSwitchWarn),
     // 027：改写素材只读 history.jsonl 正文；历史读取失败在阶段内部降级为"只有当前输入"
     ...(deps.readHistory ? { readHistory: deps.readHistory } : {}),
     rewriteLlm: createRewriteLlm({

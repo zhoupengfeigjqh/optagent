@@ -1,62 +1,52 @@
 #!/usr/bin/env node
+/**
+ * 027（2026-11-29）：输入改写触发规则的离线评测。
+ *
+ * Laya 判定下线后，"这轮要不要改写"完全由 `intent_focus.rewrite_keywords` 决定，
+ * 因此评测不再需要任何服务：读一份 config.yaml 的词表 + 标注集，直接算准确率。
+ * 用途是**上线前验证候选词表**（改词表不需要改代码，但需要先看这张表）。
+ *
+ * 口径与 `src/domain/intent-focus/rewrite-rule.ts` 一致：
+ * 中文按子串、英文按词边界、大小写不敏感、按配置顺序取第一条。
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { parse as parseYaml } from 'yaml';
 
 const FIXTURE = path.join('tests', 'fixtures', 'rewrite-labeled-set.json');
-const PROMPT_SOURCE = path.join('src', 'domain', 'intent-focus', 'rewrite-prompt.ts');
-const QID = 'need_rewrite';
-const STATE_MAX_CHARS = 200;
 const CATEGORIES = ['anaphora', 'standalone', 'short', 'long_paste'];
 const MIN_PER_CATEGORY = 6;
 const MIN_TOTAL = 30;
+const MIN_ACCURACY = 0.9;
+const MAX_FALSE_POSITIVE = 0.1;
+const MIN_RECALL = 0.85;
 
-const dryRun = process.argv.includes('--dry-run');
-const baseUrl = (process.env.LAYA_BASE_URL ?? '').replace(/\/+$/, '');
-const apiKey = process.env.LAYA_API_KEY ?? '';
-const model = process.env.LAYA_MODEL ?? 'laya-multilingual';
-const threshold = Number(process.env.REWRITE_THRESHOLD ?? 0.8);
+const ASCII_ONLY = /^[\x20-\x7e]+$/;
 
 function die(message, code = 1) {
   console.error(`\n[失败] ${message}`);
   process.exit(code);
 }
 
-/** 与 `prepareState` 同口径：只取尾部 200 字（长粘贴的评测必须与线上一致） */
-function tailState(text) {
-  const chars = Array.from(text.trim());
-  return chars.length <= STATE_MAX_CHARS
-    ? chars.join('')
-    : chars.slice(chars.length - STATE_MAX_CHARS).join('');
+function argValue(name) {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? undefined : process.argv[index + 1];
 }
 
-/**
- * 从 TS 源码里取命题题面，并校验脚本内联的那份与它逐字一致。
- *
- * 为什么做这一步：评测脚本必须与线上问的是**同一个问题**，否则测出来的
- * 准确率与线上无关。TS 不能直接 import，因此在启动时做一次"同源校验"，
- * 任何一侧改文案都会立刻在评测里炸出来。
- */
-function readQuestionFromSource() {
-  if (!fs.existsSync(PROMPT_SOURCE)) die(`找不到命题源文件：${PROMPT_SOURCE}`);
-  const source = fs.readFileSync(PROMPT_SOURCE, 'utf8');
-  const matched = /instructions:\s*'([^']+)'/.exec(source);
-  if (!matched) die('未能从 rewrite-prompt.ts 解析出 instructions（源文件结构已变？）');
-  return matched[1];
+function loadKeywords() {
+  const configPath = argValue('--config') ?? (fs.existsSync('config.yaml') ? 'config.yaml' : '');
+  if (!configPath) {
+    die('未找到词表：请用 --config <config.yaml> 指向含 intent_focus.rewrite_keywords 的配置', 2);
+  }
+  if (!fs.existsSync(configPath)) die(`找不到配置文件：${configPath}`, 2);
+  const parsed = parseYaml(fs.readFileSync(configPath, 'utf8'));
+  const keywords = parsed?.intent_focus?.rewrite_keywords;
+  if (!Array.isArray(keywords) || keywords.length === 0) {
+    die(`${configPath} 里没有可用的 intent_focus.rewrite_keywords（空表 = 永不改写）`, 2);
+  }
+  return { configPath, keywords: keywords.map((item) => String(item).trim()).filter(Boolean) };
 }
-
-function question() {
-  return {
-    type: 'noul',
-    instructions: INSTRUCTIONS,
-    criteria: {
-      true: '含明确代指词（如上文、上述、这个、它、该结果）',
-      false: '语义自足，不依赖上文即可理解',
-    },
-  };
-}
-
-const INSTRUCTIONS = '该输入含有明确代指，需结合上文才能理解';
 
 function loadFixture() {
   if (!fs.existsSync(FIXTURE)) die(`找不到标注集：${FIXTURE}`);
@@ -74,98 +64,75 @@ function loadFixture() {
   return items;
 }
 
-async function judge(state) {
-  const res = await fetch(`${baseUrl}/v1/systemone`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ state, model, questions: { [QID]: question() } }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) throw new Error(`判定服务返回 ${res.status}`);
-  const payload = await res.json();
-  const noul = payload?.answers?.[QID]?.noul;
-  if (typeof noul !== 'number' || !Number.isFinite(noul)) {
-    throw new Error(`响应缺少 ${QID} 的 noul 分数`);
-  }
-  return noul;
+function wordBoundaryPattern(keyword) {
+  const escaped = keyword.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`);
 }
 
-async function main() {
-  const sourceInstructions = readQuestionFromSource();
-  if (sourceInstructions !== INSTRUCTIONS) {
-    die(
-      `命题与实现不同源：\n  脚本：${INSTRUCTIONS}\n  源码：${sourceInstructions}\n` +
-        '请先同步 scripts/eval-need-rewrite.mjs 的 INSTRUCTIONS。',
-    );
-  }
-
-  const items = loadFixture();
-  console.log(`标注集 ${items.length} 条，阈值 ${threshold}，模型 ${model}`);
-  console.log('命题同源校验：通过');
-
-  if (dryRun) {
-    const byCategory = Object.fromEntries(
-      CATEGORIES.map((c) => [c, items.filter((i) => i.category === c).length]),
-    );
-    console.log('类别分布：', byCategory);
-    console.log('\n[--dry-run] 未联网，以下为标注集内容：');
-    for (const item of items) {
-      console.log(
-        `${item.id}\t${item.category}\t${item.expect_need_rewrite ? 'T' : 'F'}\t${item.text.slice(0, 40)}`,
-      );
+function matchKeyword(state, keywords) {
+  const haystack = state.toLowerCase();
+  for (const keyword of keywords) {
+    if (ASCII_ONLY.test(keyword)) {
+      if (wordBoundaryPattern(keyword).test(haystack)) return keyword;
+      continue;
     }
-    return;
+    if (state.includes(keyword)) return keyword;
   }
+  return null;
+}
 
-  if (!baseUrl) die('缺少 LAYA_BASE_URL（例如 http://127.0.0.1:8103）', 2);
+function main() {
+  const { configPath, keywords } = loadKeywords();
+  const items = loadFixture();
+  console.log(`配置 ${configPath}：${keywords.length} 条关键词；标注集 ${items.length} 条`);
 
-  const rows = [];
-  for (const item of items) {
-    const score = await judge(tailState(item.text));
-    const predicted = score > threshold;
-    rows.push({ ...item, score, predicted, correct: predicted === item.expect_need_rewrite });
-    const mark = predicted === item.expect_need_rewrite ? '✓' : '✗';
-    console.log(`${mark} ${item.id}\t${item.score.toFixed(3)}\t${predicted ? '改写' : '不改'}\t${item.text.slice(0, 32)}`);
+  const rows = items.map((item) => {
+    const matched = matchKeyword(item.text, keywords);
+    const predicted = matched !== null;
+    return { ...item, matched, predicted, correct: predicted === item.expect_need_rewrite };
+  });
+
+  for (const row of rows) {
+    const mark = row.correct ? '✓' : '✗';
+    const hit = row.matched ? `命中「${row.matched}」` : '未命中';
+    console.log(`${mark} ${row.id}\t${row.category}\t${hit}\t${row.text.slice(0, 32)}`);
   }
 
   const total = rows.length;
-  const correct = rows.filter((r) => r.correct).length;
+  const correct = rows.filter((row) => row.correct).length;
   const accuracy = correct / total;
-
-  const negatives = rows.filter((r) => r.expect_need_rewrite === false);
-  const falsePositives = negatives.filter((r) => r.predicted === true);
+  const negatives = rows.filter((row) => row.expect_need_rewrite === false);
+  const falsePositives = negatives.filter((row) => row.predicted);
   const fpRate = negatives.length === 0 ? 0 : falsePositives.length / negatives.length;
-
-  const positives = rows.filter((r) => r.expect_need_rewrite === true);
-  const falseNegatives = positives.filter((r) => r.predicted === false);
-  const fnRate = positives.length === 0 ? 0 : falseNegatives.length / positives.length;
+  const positives = rows.filter((row) => row.expect_need_rewrite === true);
+  const falseNegatives = positives.filter((row) => !row.predicted);
+  const recall = positives.length === 0 ? 0 : (positives.length - falseNegatives.length) / positives.length;
 
   console.log('\n=== 结果 ===');
   console.log(`总准确率      ${(accuracy * 100).toFixed(1)}%  (${correct}/${total})`);
   console.log(`独立问句误判率 ${(fpRate * 100).toFixed(1)}%  (${falsePositives.length}/${negatives.length})`);
-  console.log(`代指漏判率    ${(fnRate * 100).toFixed(1)}%  (${falseNegatives.length}/${positives.length})`);
+  console.log(`代指召回率    ${(recall * 100).toFixed(1)}%  (${positives.length - falseNegatives.length}/${positives.length})`);
   for (const category of CATEGORIES) {
-    const subset = rows.filter((r) => r.category === category);
-    const ok = subset.filter((r) => r.correct).length;
+    const subset = rows.filter((row) => row.category === category);
+    const ok = subset.filter((row) => row.correct).length;
     console.log(`  ${category.padEnd(12)} ${ok}/${subset.length}`);
   }
   if (falsePositives.length > 0) {
-    console.log('\n误判明细（期望不改写、却被判为需要改写）：');
-    for (const row of falsePositives) console.log(`  ${row.id}\t${row.score.toFixed(3)}\t${row.text}`);
+    console.log('\n误判明细（期望不改写、却被词表命中）：');
+    for (const row of falsePositives) console.log(`  ${row.id}\t「${row.matched}」\t${row.text}`);
   }
   if (falseNegatives.length > 0) {
-    console.log('\n漏判明细（期望改写、却判为不需要）：');
-    for (const row of falseNegatives) console.log(`  ${row.id}\t${row.score.toFixed(3)}\t${row.text}`);
+    console.log('\n漏判明细（期望改写、却没命中任何关键词）：');
+    for (const row of falseNegatives) console.log(`  ${row.id}\t${row.text}`);
   }
 
-  if (accuracy < 0.9 || fpRate > 0.1) {
-    console.error('\n[未达标] SC-001 要求：准确率 ≥ 90% 且误判率 ≤ 10%');
+  if (accuracy < MIN_ACCURACY || fpRate > MAX_FALSE_POSITIVE || recall < MIN_RECALL) {
+    console.error(
+      `\n[未达标] SC-001 要求：准确率 ≥ ${MIN_ACCURACY * 100}%、误判率 ≤ ${MAX_FALSE_POSITIVE * 100}%、召回率 ≥ ${MIN_RECALL * 100}%`,
+    );
     process.exit(1);
   }
-  console.log('\n[达标] 准确率 ≥ 90%、误判率 ≤ 10%');
+  console.log('\n[达标] 词表可用于线上（阈值见 rewrite-rule.spec.ts 的同一口径）');
 }
 
-main().catch((err) => {
-  console.error('\n[异常]', err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+main();

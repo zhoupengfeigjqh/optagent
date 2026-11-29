@@ -1,0 +1,2 @@
+{"call_id":"call_00_nbaSdHoCt31vAf9amxS44796","message_id":"m_mx1xrxaa_b7tg","name":"onto_common_functions__getCurrentDate","label":"当前日期","status":"running","started_at":"2026-11-29T14:30:24.607Z"}
+{"call_id":"call_00_nbaSdHoCt31vAf9amxS44796","message_id":"m_mx1xrxaa_b7tg","name":"onto_common_functions__getCurrentDate","label":"当前日期","status":"success","started_at":"2026-11-29T14:30:24.607Z","duration_ms":19,"size":80,"inline_content":"{\n  \"success\": true,\n  \"data\": {\n    \"date\": \"2026-11-29\"\n  },\n  \"error\": null\n}"}

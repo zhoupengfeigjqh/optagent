@@ -64,6 +64,28 @@ describe('renderSnapshot', () => {
     expect(text).toContain('← 你现在在这一步');
   });
 
+  it('超限先丢已完成结论，再丢非当前步', () => {
+    const text = renderSnapshot({
+      goal: 'A'.repeat(SNAPSHOT_MAX_CHARS - 100),
+      steps: [step({ status: 'running' }), step({ seqId: 2, taskName: '待执行步骤' })],
+      doneSummary: Array.from({ length: 5 }, (_, index) => `结论${index}${'x'.repeat(18)}`),
+    });
+
+    expect(Array.from(text).length).toBeLessThanOrEqual(SNAPSHOT_MAX_CHARS);
+    expect(text).toContain('← 你现在在这一步');
+  });
+
+  it('只剩当前步时不再裁剪（宁可超限也不动当前步）', () => {
+    const text = renderSnapshot({
+      goal: 'A'.repeat(SNAPSHOT_MAX_CHARS),
+      steps: [step({ status: 'running' })],
+      doneSummary: [],
+    });
+
+    expect(text).toContain('1. [running]');
+    expect(text).toContain('← 你现在在这一步');
+  });
+
   it('isSnapshotText 可识别快照', () => {
     const text = renderSnapshot({ goal: '目标', steps: [step()], doneSummary: [] });
     expect(isSnapshotText(text)).toBe(true);

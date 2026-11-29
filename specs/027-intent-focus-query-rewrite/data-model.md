@@ -78,18 +78,19 @@ next_action_hints_count: 3
 
 ## 3. 运行期实体
 
-### 3.1 `NeedRewriteDecision`（指代判断结论）
+### 3.1 `RewriteDecision`（改写触发结论，2026-11-29 起为关键词命中）
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `needed` | `boolean \| null` | `null` = 未执行（开关关 / 跳过 / 短路 / 未配置 / 降级） |
-| `score` | `number \| null` | 单条 `noul` 分数；未执行或失败为 `null` |
-| `state` | `string` | 实际提交的判定素材（尾部 200 字，替换生效时为替换后文本） |
+| `needed` | `boolean \| null` | `null` = 未判定（开关关 / 首轮 / 无技能短路 / 未配置）；`false` = 词表未命中 |
+| `keyword` | `string \| null` | 命中的配置词（非用户原文）；未命中为 `null` |
+| `state` | `string` | 判定素材（尾部 200 字，替换生效时为替换后文本），关键词只在该窗口匹配 |
 | `truncated` | `boolean` | 素材是否被 200 字截断 |
-| `reason` | `string \| null` | `below_threshold` / `judge_failed` / `switch_off` / `budget_exhausted` |
-| `ms` | `number \| null` | 判定耗时 |
+| `reason` | `string \| null` | `first_turn` / `history_failed` / `no_keywords` / `no_keyword` / `budget_exhausted` / `switch_off` |
+| `ms` | `number \| null` | 判定耗时（本地匹配，恒 ≈0；保留以对齐既有记录形状） |
 
-**不变量**：`needed === true` 当且仅当 `score > rewrite_threshold`（严格大于）。
+**不变量**：`needed === true` 当且仅当 `matchRewriteKeyword(state, rewrite_keywords) !== null`；
+不存在分数与阈值（`rewrite_threshold` 已下线）。
 
 ### 3.2 `RewriteQuery`（改写结果）
 
@@ -98,9 +99,12 @@ next_action_hints_count: 3
 | `text` | `string` | ≤100 字符（码点）；归一化后的纯文本；空串 = 未改写 |
 | `truncated` | `boolean` | 是否因超 100 字被截断 |
 | `source` | `'model' \| 'fallback_original'` | 来源；回退时 `text` 为空串 |
-| `historyTurns` | `number` | 实际参与的历史轮次数（0~2） |
+| `historyTurns` | `number` | 实际参与的历史轮次数（0~2；首轮不进入改写，故成功改写时恒 ≥1） |
 | `ms` | `number \| null` | 改写耗时（含判定结束到改写完成） |
-| `reason` | `string \| null` | `llm_failed` / `empty_output` / `budget_exhausted` / `no_history` |
+| `reason` | `string \| null` | `llm_failed` / `empty_output` / `no_change` / `budget_exhausted` |
+
+**采信规则**（2026-11-29）：改写结果**非空**即采用；只有与原话或判定素材逐字相同 → `no_change`，回退原文。
+原 `drift` 守卫（拦截上下文里没有的单号 / 4 位数字 / 日期）同日删除——"命中即改写、改写即采用"是唯一口径。
 
 **约束**：
 - `text !== ''` 时，`text` MUST NOT 出现在消息数组、`systemExtra`、历史、卡片、SSE 中；
@@ -142,8 +146,8 @@ next_action_hints_count: 3
 
 | 字段 | 类型 | 缺省 | 说明 |
 |---|---|---|---|
-| `need_rewrite` | `boolean \| null` | `null` | 判定结论；`null` = 未执行 |
-| `rewrite_score` | `number \| null` | `null` | 单条命题分数 |
+| `need_rewrite` | `boolean \| null` | `null` | 判定结论；`null` = 未判定（开关关 / 首轮 / 无技能） |
+| `rewrite_keyword` | `string \| null` | `null` | 命中的配置词（2026-11-29 由 `rewrite_score` 替换） |
 | `rewrite_query` | `string` | `''` | 改写结果（≤100 字） |
 | `rewrite_truncated` | `boolean` | `false` | 改写结果是否被截断 |
 | `rewrite_ms` | `number \| null` | `null` | 改写耗时 |
@@ -163,9 +167,12 @@ next_action_hints_count: 3
 
 - 开关关闭 → **不留档**（与 013 一致）；
 - 跳过 / 未配置 / 无技能 / 无可聚焦技能 → 留档，`need_rewrite = null`、`rewrite_query = ''`、`rewrite_reason = null`（未执行，不是失败）；
-- 判定失败 → 留档 `need_rewrite = null`、`rewrite_reason = 'judge_failed'`；
-- 改写失败 → 留档 `need_rewrite = true`、`rewrite_query = ''`、`rewrite_reason = <原因>`；
-- 成功 → 全部字段按实际值。
+- 首轮（凑不出完整问答轮）→ 留档 `need_rewrite = null`、`rewrite_keyword = null`、`rewrite_reason = 'first_turn'`；
+  历史不可读同口径，但记 `history_failed`；
+- 词表为空 → 留档 `need_rewrite = false`、`rewrite_reason = 'no_keywords'`；
+- 未命中 → 留档 `need_rewrite = false`、`rewrite_keyword = null`、`rewrite_reason = 'no_keyword'`；
+- 命中但未能完成改写 → 留档 `need_rewrite = true`、`rewrite_keyword = <命中词>`、`rewrite_query = ''`、`rewrite_reason = <原因>`；
+- 成功 → 全部字段按实际值，`rewrite_reason = null`。
 
 ### 4.4 兼容性
 
@@ -178,8 +185,11 @@ next_action_hints_count: 3
 
 | 键 | 类型 | 缺省 | 校验 | 说明 |
 |---|---|---|---|---|
-| `rewrite_threshold` | number | `0.8` | `0 ≤ v ≤ 1`，越界启动失败 | 指代判定阈值；可被 `INTENT_FOCUS_REWRITE_THRESHOLD` 覆盖（环境变量优先） |
+| `rewrite_keywords` | string[] | 空表（未配置） | 非空字符串数组、每条 ≤20 字符、≤200 条、按大小写去重；空串 / 类型错 / 超限启动失败 | 改写触发词；**唯一来源是本文件**（代码无内置表），缺键与 `[]` 同为不改写；命中即改写（无阈值）；flow（`['a','b']`）与块（`- a`）写法等价 |
 | `rewrite_timeout_ms` | number | `5000` | 整数 `300 ≤ v ≤ 10_000`，且 `v ≤ timeout_ms` | 单次改写上限；超出阶段预算直接启动失败（半配置不静默收敛） |
+
+**已下线**：`rewrite_threshold`（2026-11-29）。仍出现在 `config.yaml` 里会**拒绝启动**并提示改用 `rewrite_keywords`，
+避免"改了阈值却没生效"的静默困惑。
 
 **整块缺失**：`undefined`（判定与改写均不可用，行为与 013 一致：不聚焦、不判断、不留档）。
 **其它键**：`intent_focus` 块仍为 `.strict()`，拼错键立即启动失败。
@@ -198,10 +208,12 @@ next_action_hints_count: 3
    └─ 有可聚焦技能
         ├─ 输入重写关闭 ─────────────────────▶ 评分（原文）→ 留档（need_rewrite=null）
         └─ 输入重写开启
-             ├─ 判定失败/超时 ───────────────▶ 评分（原文）→ 留档（need_rewrite=null, judge_failed）
-             ├─ score ≤ 阈值 ────────────────▶ 评分（原文）→ 留档（need_rewrite=false）
-             └─ score > 阈值
-                  ├─ 改写失败/超时/空/超预算 ─▶ 评分（原文）→ 留档（need_rewrite=true, reason）
+             ├─ 首轮（无完整问答轮）/ 历史不可读 ─▶ 评分（原文）→ 留档（need_rewrite=null, first_turn / history_failed）
+             ├─ 词表为空 ────────────────────▶ 评分（原文）→ 留档（need_rewrite=false, no_keywords）
+             ├─ 关键词未命中 ─────────────────▶ 评分（原文）→ 留档（need_rewrite=false, no_keyword）
+             └─ 关键词命中
+                  ├─ 剩余 <300ms ────────────▶ 评分（原文）→ 留档（need_rewrite=true, budget_exhausted）
+                  ├─ 改写失败/超时/空/与原话相同 ▶ 评分（原文）→ 留档（need_rewrite=true, reason）
                   └─ 改写成功 ────────────────▶ 评分（改写，≤100 字）→ 留档（need_rewrite=true）
 ```
 

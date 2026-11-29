@@ -103,17 +103,17 @@ const typingLabel = computed(() => {
   const names = runningToolNames.value
   const first = names[0]
   if (names.length === 1 && first !== undefined) {
-    return `正在执行 ${first}…`
+    return `正在执行「${first}」…`
   }
   if (names.length > 1) {
     return `正在执行 ${names.length} 个工具…`
   }
-  // 措辞说"模型"而不是"工具"，因为实测静默主要发生在 LLM 侧，工具执行期有上面的分支。
+  // 静默兜底只说"等待"，不点名工具；实测静默主要发生在 LLM 侧，工具执行期有上面的分支。
   if (props.streaming?.stalled === true) {
-    return '模型正在思考…'
+    return '响应较慢，仍在等待…'
   }
   // 两档都必须有，因为提示本身是**常驻**的（见 `showTyping`），文案不能停在一个会误导的说法上。
-  return props.message.content === '' ? '思考中' : '正在生成…'
+  return props.message.content === '' ? '正在思考…' : '正在生成回答…'
 })
 const showTyping = computed(() => isStreaming.value)
 

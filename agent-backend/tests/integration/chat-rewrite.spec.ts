@@ -24,7 +24,10 @@ import {
 } from './support/rewrite-env.js';
 
 const ORIGINAL = '帮我创建一笔原材料采购单';
+/** 含改写关键词（词表默认 `上述`）：第二轮起命中才改写 */
 const FOLLOW_UP = '请根据上述结果分析';
+/** 不含任何关键词：第二轮也不改写 */
+const NO_KEYWORD = '查询原材料库存';
 const REWRITTEN = '分析上批原材料采购单的到货延迟';
 
 let current: RewriteEnv | null = null;
@@ -45,7 +48,7 @@ function historyRaw(root: string, threadId: string): string {
 }
 
 describe('027 指代改写：端到端（成功路径）', () => {
-  it('第二轮含有指代：改写只用于聚焦，SSE / 正文 / 历史都只有原话', async () => {
+  it('第二轮命中关键词：改写只用于聚焦，SSE / 正文 / 历史都只有原话', async () => {
     const env = await setup({ rewrite: true });
     const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
 
@@ -57,21 +60,18 @@ describe('027 指代改写：端到端（成功路径）', () => {
     expect(second.payload).toContain('本轮回答');
     expect(second.payload).not.toContain(REWRITTEN);
 
-    expect(env.llmLog.rewritePrompts).toHaveLength(2);
-    const material = env.llmLog.rewritePrompts[1]!;
+    // 首轮不判不改写：全链路只有第二轮那一次改写调用
+    expect(env.llmLog.rewritePrompts).toHaveLength(1);
+    const material = env.llmLog.rewritePrompts[0]!;
     expect(material).toContain('【最近对话】');
     expect(material).toContain(`用户：${ORIGINAL}`);
     expect(material).toContain('助手：本轮回答');
     expect(material).toContain(`【当前输入】\n${FOLLOW_UP}`);
 
+    // 指代判定已下线：原文永远不会作为"判定素材"进入 Laya
+    expect(env.laya.states).not.toContain(FOLLOW_UP);
     expect(env.laya.states[0]).toBe(ORIGINAL);
-    const followUpIndex = env.laya.states.indexOf(FOLLOW_UP);
-    expect(followUpIndex).toBeGreaterThan(0);
-    expect(env.laya.states.filter((state) => state === FOLLOW_UP)).toHaveLength(1);
-    expect(env.laya.states.slice(1, followUpIndex).every((state) => state === REWRITTEN)).toBe(true);
-    expect(env.laya.states.slice(followUpIndex + 1).every((state) => state === REWRITTEN)).toBe(
-      true,
-    );
+    expect(env.laya.states.at(-1)).toBe(REWRITTEN);
 
     const raw = historyRaw(env.root, thread.threadId);
     expect(raw).toContain(ORIGINAL);
@@ -80,10 +80,16 @@ describe('027 指代改写：端到端（成功路径）', () => {
 
     const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
     expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({
+      input: ORIGINAL,
+      need_rewrite: null,
+      rewrite_keyword: null,
+      rewrite_reason: 'first_turn',
+    });
     expect(records[1]).toMatchObject({
       input: FOLLOW_UP,
       need_rewrite: true,
-      rewrite_score: 0.95,
+      rewrite_keyword: '上述',
       rewrite_query: REWRITTEN,
       rewrite_truncated: false,
       rewrite_history_turns: 1,
@@ -93,37 +99,38 @@ describe('027 指代改写：端到端（成功路径）', () => {
     expect(records[1]!.rewrite_ms).toBeGreaterThanOrEqual(0);
   });
 
-  it('开关关闭：判定照常，零改写调用、零读历史', async () => {
+  it('开关关闭：零改写调用、零读历史，记录原因是空（未执行）', async () => {
     const env = await setup({ rewrite: false });
     const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
 
+    await send(env.app, thread.threadId, ORIGINAL);
     const res = await send(env.app, thread.threadId, FOLLOW_UP);
 
     expect(res.statusCode).toBe(200);
     expect(env.llmLog.rewritePrompts).toHaveLength(0);
-    expect(env.laya.states).toHaveLength(2);
-    const [record] = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
-    expect(record).toMatchObject({ need_rewrite: null, rewrite_query: '', rewrite_reason: null });
+    const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
+    expect(records[1]).toMatchObject({ need_rewrite: null, rewrite_query: '', rewrite_reason: null });
   });
 
-  it('阈值由配置驱动：0.99 时 0.95 分不改写', async () => {
-    const env = await setup({
-      rewrite: true,
-      laya: { needRewrite: 0.95 },
-      intentFocusLines: ['  rewrite_threshold: 0.99'],
-    });
+  it('第二轮未命中关键词：不改写、need_rewrite=false、reason=no_keyword', async () => {
+    const env = await setup({ rewrite: true });
     const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
 
-    const res = await send(env.app, thread.threadId, FOLLOW_UP);
+    await send(env.app, thread.threadId, ORIGINAL);
+    const res = await send(env.app, thread.threadId, NO_KEYWORD);
 
     expect(res.statusCode).toBe(200);
     expect(env.llmLog.rewritePrompts).toHaveLength(0);
-    const [record] = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
-    expect(record).toMatchObject({
+    // 未命中 → 评分素材就是原文（不再有"先判一次"的额外调用）
+    expect(env.laya.states.at(-1)).toBe(NO_KEYWORD);
+
+    const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
+    expect(records[1]).toMatchObject({
       need_rewrite: false,
-      rewrite_score: 0.95,
+      rewrite_keyword: null,
       rewrite_query: '',
-      rewrite_reason: 'below_threshold',
+      rewrite_ms: null,
+      rewrite_reason: 'no_keyword',
     });
   });
 });
@@ -133,17 +140,40 @@ describe('027 指代改写：采用口径与零回归', () => {
     const env = await setup({ rewrite: true, llm: { rewriteText: '把上批采购单按交期重排一遍' } });
     const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
 
+    await send(env.app, thread.threadId, ORIGINAL);
     const res = await send(env.app, thread.threadId, FOLLOW_UP);
 
     expect(res.statusCode).toBe(200);
-    const [record] = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
-    expect(record).toMatchObject({
+    const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
+    expect(records[1]).toMatchObject({
       need_rewrite: true,
+      rewrite_keyword: '上述',
       rewrite_query: '把上批采购单按交期重排一遍',
       rewrite_truncated: false,
-      rewrite_reason: 'no_history',
+      rewrite_reason: null,
     });
     expect(env.laya.states).toContain('把上批采购单按交期重排一遍');
+  });
+
+  it('改写引用历史里的单号：正常采用（reason 为空）', async () => {
+    const env = await setup({
+      rewrite: true,
+      llm: { rewriteText: '查询 SO-2026-0011 采购单的最新状态' },
+    });
+    const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
+
+    await send(env.app, thread.threadId, '创建一笔采购单 SO-2026-0011');
+    await send(env.app, thread.threadId, FOLLOW_UP);
+
+    const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
+    expect(records[1]).toMatchObject({
+      need_rewrite: true,
+      rewrite_keyword: '上述',
+      rewrite_query: '查询 SO-2026-0011 采购单的最新状态',
+      rewrite_reason: null,
+    });
+    // 改写结果真的进了聚焦素材
+    expect(env.laya.states).toContain('查询 SO-2026-0011 采购单的最新状态');
   });
 
   it('改写超 100 码点：截断后采用并置位 rewrite_truncated', async () => {
@@ -151,78 +181,86 @@ describe('027 指代改写：采用口径与零回归', () => {
     const env = await setup({ rewrite: true, llm: { rewriteText: long } });
     const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
 
+    await send(env.app, thread.threadId, ORIGINAL);
     await send(env.app, thread.threadId, FOLLOW_UP);
 
-    const [record] = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
-    expect(Array.from(record!.rewrite_query)).toHaveLength(100);
-    expect(record!.rewrite_truncated).toBe(true);
-    expect(record!.rewrite_reason).toBe('no_history');
+    const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
+    expect(Array.from(records[1]!.rewrite_query)).toHaveLength(100);
+    expect(records[1]!.rewrite_truncated).toBe(true);
+    expect(records[1]!.rewrite_reason).toBeNull();
   });
 
-  it('独立问句（判定 false）：判定 1 次、改写 0 次、评分素材仍是原文尾部 200 字', async () => {
-    const env = await setup({ rewrite: true, laya: { needRewrite: 0.05 } });
+  it('词表配成空数组（显式关闭）：命中也不改写，reason=no_keywords', async () => {
+    const env = await setup({ rewrite: true, intentFocusLines: ['  rewrite_keywords: []'] });
     const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
 
+    await send(env.app, thread.threadId, ORIGINAL);
     await send(env.app, thread.threadId, FOLLOW_UP);
 
     expect(env.llmLog.rewritePrompts).toHaveLength(0);
-    expect(env.laya.states[0]).toBe(FOLLOW_UP);
-    expect(env.laya.states.every((state) => state === FOLLOW_UP)).toBe(true);
-
-    const [record] = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
-    expect(record).toMatchObject({
+    const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
+    expect(records[1]).toMatchObject({
       need_rewrite: false,
-      rewrite_score: 0.05,
       rewrite_query: '',
-      rewrite_ms: null,
-      rewrite_reason: 'below_threshold',
+      rewrite_reason: 'no_keywords',
     });
   });
 
-  it('零回归：改写关闭 vs 判定 false 两条路径的聚焦产物逐字一致', async () => {
+  it('零回归：改写关闭 vs 关键词未命中，两条路径的聚焦产物逐字一致', async () => {
     const offEnv = await setupRewriteEnv({ rewrite: false });
-    const falseEnv = await setupRewriteEnv({ rewrite: true, laya: { needRewrite: 0.05 } });
+    const missEnv = await setupRewriteEnv({ rewrite: true });
     try {
       const runOnce = async (env: typeof offEnv) => {
         const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
-        await send(env.app, thread.threadId, FOLLOW_UP);
-        return new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId)[0]!;
+        await send(env.app, thread.threadId, ORIGINAL);
+        await send(env.app, thread.threadId, NO_KEYWORD);
+        return new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId)[1]!;
       };
 
       const off = await runOnce(offEnv);
-      const judgedFalse = await runOnce(falseEnv);
+      const missed = await runOnce(missEnv);
 
-      expect(judgedFalse.skills).toEqual(off.skills);
-      expect(judgedFalse.behaviors).toEqual(off.behaviors);
-      expect(judgedFalse.prompt).toBe(off.prompt);
-      expect(judgedFalse.prompt_truncated).toBe(off.prompt_truncated);
-      expect(judgedFalse.truncated).toBe(off.truncated);
-      expect(judgedFalse.disposition).toBe(off.disposition);
-      expect(judgedFalse.batches).toBe(off.batches);
+      expect(missed.skills).toEqual(off.skills);
+      expect(missed.behaviors).toEqual(off.behaviors);
+      expect(missed.prompt).toBe(off.prompt);
+      expect(missed.prompt_truncated).toBe(off.prompt_truncated);
+      expect(missed.truncated).toBe(off.truncated);
+      expect(missed.disposition).toBe(off.disposition);
+      expect(missed.batches).toBe(off.batches);
     } finally {
       await offEnv.close();
-      await falseEnv.close();
+      await missEnv.close();
     }
   });
 
-  it('重新生成同一轮：每轮各自判定与改写，留档两条（不复用上一轮）', async () => {
+  it('重新生成同一轮：每轮各自判定与改写，留档三条（不复用上一轮）', async () => {
     const env = await setup({ rewrite: true });
     const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
 
+    await send(env.app, thread.threadId, ORIGINAL);
     await send(env.app, thread.threadId, FOLLOW_UP);
     await send(env.app, thread.threadId, FOLLOW_UP);
 
     expect(env.llmLog.rewritePrompts).toHaveLength(2);
     const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
-    expect(records).toHaveLength(2);
-    expect(records.every((record) => record.need_rewrite === true)).toBe(true);
-    expect(records.every((record) => record.rewrite_query === REWRITTEN)).toBe(true);
+    expect(records).toHaveLength(3);
+    expect(records.slice(1).every((record) => record.need_rewrite === true)).toBe(true);
+    expect(records.slice(1).every((record) => record.rewrite_query === REWRITTEN)).toBe(true);
     expect(env.llmLog.rewritePrompts[1]).toContain('【最近对话】');
   });
 
-  it('术语替换关闭时：判定素材就是提交原文（运行期不做第二次替换）', async () => {
+  it('术语替换关闭时：改写素材就是提交原文（运行期不做第二次替换）', async () => {
     const env = await setup({ rewrite: true });
-    const tableDir = path.join(env.root, 'users', USER, 'agents', AGENT, 'ontology', '生产调度', '原材料采购和库存');
+    const tableDir = path.join(
+      env.root,
+      'users',
+      USER,
+      'agents',
+      AGENT,
+      'ontology',
+      '生产调度',
+      '原材料采购和库存',
+    );
     fs.writeFileSync(
       path.join(tableDir, 'term_mapping.json'),
       JSON.stringify({ 采购单: '订单' }, null, 2),
@@ -230,9 +268,11 @@ describe('027 指代改写：采用口径与零回归', () => {
     );
     const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
 
+    await send(env.app, thread.threadId, ORIGINAL);
     await send(env.app, thread.threadId, FOLLOW_UP);
 
-    expect(env.laya.states[0]).toBe(FOLLOW_UP);
+    // 无术语替换 → 命中判定素材后原样送进改写消息
+    expect(env.llmLog.rewritePrompts[0]).toContain(`【当前输入】\n${FOLLOW_UP}`);
   });
 });
 
@@ -268,13 +308,13 @@ describe('027 指代改写：请求级模型选择', () => {
           ontologyFunctionThreshold: 0.6,
           maxSkills: 32,
           maxCapabilities: 96,
-          rewriteThreshold: 0.8,
+          rewriteKeywords: ['上述'],
           rewriteTimeoutMs: 5000,
         },
         client: {
           decide: async (_state, questions) => {
             const scores: Record<string, number> = {};
-            for (const qid of Object.keys(questions)) scores[qid] = qid === 'need_rewrite' ? 0.95 : 0.9;
+            for (const qid of Object.keys(questions)) scores[qid] = 0.9;
             return { ok: true, scores, model: 'laya' };
           },
         },
@@ -282,7 +322,10 @@ describe('027 指代改写：请求级模型选择', () => {
         isEnabled: () => true,
         isRewriteEnabled: () => true,
         rewriteLlm,
-        readHistory: () => [],
+        readHistory: () => [
+          { role: 'user', content: '上一轮问题', status: 'completed' },
+          { role: 'assistant', content: '上一轮回答', status: 'completed' },
+        ],
       });
 
       const manager = new RunManager({ history: new HistoryStore(root), usage, intentFocus: runner });

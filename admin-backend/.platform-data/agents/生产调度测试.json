@@ -15,7 +15,7 @@
       "严谨编造数据",
       "严谨未经同意修改数据或删除数据"
     ],
-    "prompt_extra": "",
+    "prompt_extra": "请注意：凡是在执行中涉及计算相关的（如求和、分组聚合、最大、最小或过滤等操作），请优先考虑使用相关工具（内置或者MCP服务提供的工具）进行计算！！",
     "next_action_hints": false,
     "next_action_hints_count": 1,
     "intent_focus": true,
@@ -76,6 +76,6 @@
       ]
     }
   },
-  "updated_at": "2026-11-27T04:08:42.750Z",
-  "code": "DH-SCHED2"
+  "code": "DH-SCHED2",
+  "updated_at": "2026-11-29T14:40:18.396Z"
 }
