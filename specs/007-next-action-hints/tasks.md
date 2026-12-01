@@ -185,6 +185,7 @@ description: "「下一步动作提示卡片」实施任务清单"
 - [x] T071 [P] 交付说明登记已知存量缺陷：`BaseDialog` / `ConfirmDialog` 原生 `<dialog>` 因 Tailwind preflight 覆盖 `dialog { margin: auto }` 而不居中；用户此前明确"先记一下、先不改"，本特性仅新增一处复用，**不修**、不纳入交付判定
 - [x] T072 [P] `specs/007-next-action-hints/tasks.md` 末尾「同步记录」表登记：本次口径变更（生成超时 = 5s 与拉取末次 = 6000ms 的耦合约束、`run-manager.ts` 拆分前后行数、覆盖率地板变动、契约回写落点与日期）
 - [x] T073 规格—计划—任务一致性核查：对 `specs/007-next-action-hints/spec.md`、`plan.md`、`tasks.md` 与 `specs/001-digital-human-platform/contracts/` 执行 `/speckit.analyze`，宪章冲突按 CRITICAL 处理，逐条修正到无遗留
+- [x] T074（与「任务规划」互斥，FR-036，2026-11-30）：`admin-frontend` `SoulEditor.vue` 勾选其一即自动关闭另一个 + 组说明与两处开关说明写明互斥（新增 `SoulEditor.exclusive.spec.ts` +6 例）；`admin-backend` 保存期拒绝两者同开（`VALIDATION_FAILED`，不静默剔除）、读路径把存量同真收敛为任务规划优先、物化只写一个键（`tests/unit/soul-design-exclusive-switches.spec.ts` 12 例 + `tests/integration/agents.spec.ts` 端点 1 例）；`agent-backend` 规划开启时本功能整体不生效——`domain/soul.ts` 新增 `resolveNextActionsConfig`（单次读盘同判两个开关）+ `server-attachments.ts` 接线 + `agent-factory.ts` 规划开启时不追加收尾指令（`tests/unit/soul-exclusive-switches.spec.ts` 8 例）。对偶条文见 `specs/028-task-planning/spec.md` FR-038
 
 ---
 

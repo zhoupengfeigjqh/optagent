@@ -1,18 +1,22 @@
 {
   "items": [
     {
-      "name": "qitao-bom-validation",
-      "display_name": "qitao-bom-validation",
-      "description": "针对订单BOM进行物料齐套校验：按BOM层级展开需求、扣减可用库存、处理替代料与在途，输出缺料清单、齐套率与齐套判定结论。当用户提出\"齐套校验\"\"齐套率\"\"缺料分析\"\"订单能不能开工\"\"物料满足率\"\"BOM备料检查\"等请求时使用。",
+      "name": "fresh-order-parse",
+      "display_name": "生鲜订单识别",
+      "description": "生鲜订单图片解析：调用工具解析订单信息，AI 审查待审核/异常行后输出 Excel。对话只给一句总览与最终推荐表，Excel 只有一张「识别结果」表（序号、商品名称、数量、SKU编码、是否需要审核），覆盖全部识别行。",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 4578
+          "size": 6912
+        },
+        {
+          "path": "references/report-template.html",
+          "size": 6364
         }
       ],
-      "source": "齐套校验逻辑.zip",
-      "installed_at": "2026-11-10T01:23:33.520Z",
-      "updated_at": "2026-11-10T01:23:33.520Z"
+      "source": "fresh-order-parse.zip",
+      "installed_at": "2026-11-13T02:24:36.910Z",
+      "updated_at": "2026-11-18T14:30:27.418Z"
     },
     {
       "name": "raw-material-inventory",
@@ -33,24 +37,6 @@
       },
       "installed_at": "2026-11-04T07:47:34.676Z",
       "updated_at": "2026-11-10T04:43:08.019Z"
-    },
-    {
-      "name": "fresh-order-parse",
-      "display_name": "生鲜订单识别",
-      "description": "生鲜订单图片解析：调用工具解析订单信息，AI 审查待审核/异常行后输出 Excel。对话只给一句总览与最终推荐表，Excel 只有一张「识别结果」表（序号、商品名称、数量、SKU编码、是否需要审核），覆盖全部识别行。",
-      "files": [
-        {
-          "path": "SKILL.md",
-          "size": 6912
-        },
-        {
-          "path": "references/report-template.html",
-          "size": 6364
-        }
-      ],
-      "source": "fresh-order-parse.zip",
-      "installed_at": "2026-11-13T02:24:36.910Z",
-      "updated_at": "2026-11-18T14:30:27.418Z"
     }
   ]
 }

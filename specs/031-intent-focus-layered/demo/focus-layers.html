@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>意图聚焦三层结构 Demo · 031</title>
+    <!--
+      环节①：三层聚焦计算 → 三层表示 → 两处提示词 → 留档（031 意图聚焦分层）
+      纯静态、零依赖，双击即可打开。桩数据 + 桩评分，口径与真实实现一致：
+        - 领域聚焦：全部可聚焦技能判分，> 技能阈值
+        - 行为聚焦：命中本体 skill 所属本体的行为候选判分，> 行为阈值
+        - 函数聚焦：同本体函数候选判分，> 函数阈值（与行为阈值独立）
+        - 对象：来自入选行为关联的本体概念（函数也记录其关联对象）
+        - 三层构建：唯一载体 FocusLayers（领域 / 对象 / 功能）
+        - 渲染：prompt.ts 为纯渲染器；规划提示词消费同一份字符串（SC-005）
+        - 裁剪优先级：路径行 → 取数行为行 → 函数条目 → 直接命中行为行（FR-035）
+        - 留档：layers / clarification 两个可选顶层字段，既有字段一字不改
+    -->
+    <style>
+      :root {
+        --bg: #f7f8fa;
+        --surface: #ffffff;
+        --muted-bg: #eef0f4;
+        --border: #e3e6ec;
+        --border-strong: #c9cfda;
+        --text: #1f2430;
+        --text-2: #5a6474;
+        --text-3: #8b93a3;
+        --primary: #2f6feb;
+        --primary-soft: #e8f0fe;
+        --warn: #b25e09;
+        --warn-soft: #fdf3e3;
+        --ok: #177245;
+        --ok-soft: #e7f6ed;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      h2 { font-size: 15px; margin: 0 0 12px; }
+      .sub { margin: 0 0 20px; color: var(--text-2); font-size: 13px; }
+      .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+      .tab {
+        padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px;
+        background: var(--surface); color: var(--text-2); cursor: pointer; font: inherit;
+      }
+      .tab:hover { background: var(--muted-bg); }
+      .tab[aria-selected='true'] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+      .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+      .card--wide { grid-column: 1 / -1; }
+      .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+      .thresholds { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
+      .thresholds label { display: flex; align-items: center; gap: 6px; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+      th { color: var(--text-3); font-weight: 500; }
+      td.num { text-align: right; font-variant-numeric: tabular-nums; }
+      .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); color: var(--text-2); }
+      .pill--in { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+      .pill--out { color: var(--text-3); }
+      .pill--clar { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+      .tree { font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; margin: 0; }
+      pre.prompt {
+        font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; margin: 0;
+        background: #fbfbfd; border: 1px solid var(--border); border-radius: 8px; padding: 12px; max-height: 320px; overflow: auto;
+      }
+      pre.json {
+        font-family: var(--mono); font-size: 12px; white-space: pre-wrap; margin: 0;
+        background: #fbfbfd; border: 1px solid var(--border); border-radius: 8px; padding: 12px; max-height: 300px; overflow: auto;
+      }
+      .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .note { font-size: 12px; color: var(--text-3); margin: 8px 0 0; }
+      .banner {
+        margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px;
+        border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn);
+      }
+      .banner[hidden] { display: none; }
+      .links a { color: var(--primary); }
+      .links { margin-top: 10px; font-size: 13px; }
+      input[type='number'] { width: 76px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+      @media (max-width: 900px) { .grid, .cols { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+
+  <body>
+    <h1>环节① 意图聚焦：三层计算 → 三层表示 → 两处提示词 → 留档</h1>
+    <p class="sub">
+      特性 031（意图聚焦分层组织与意图澄清）· 纯静态 demo，桩数据 + 桩评分 · 口径与真实实现一致
+    </p>
+
+    <div class="tabs" id="scenarios"></div>
+
+    <div class="grid">
+      <!-- 判分明细 -->
+      <div class="card">
+        <div class="row">
+          <h2 style="margin:0">① 判分明细（阈值判定）</h2>
+        </div>
+        <div class="thresholds" style="margin-bottom:10px">
+          <label>技能阈值 <input type="number" id="tSkill" step="0.05" min="0" max="1" /></label>
+          <label>行为阈值 <input type="number" id="tBehavior" step="0.05" min="0" max="1" /></label>
+          <label>函数阈值 <input type="number" id="tFunction" step="0.05" min="0" max="1" /></label>
+        </div>
+        <table id="scores">
+          <thead>
+            <tr><th>候选</th><th>层</th><th class="num">得分</th><th>判定</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p class="note">行为阈值与函数阈值**各自独立**判定（FR-011）；得分严格大于阈值才入选（&gt;）。</p>
+      </div>
+
+      <!-- 三层结构 -->
+      <div class="card">
+        <h2>② 三层结构（FocusLayers · 唯一载体）</h2>
+        <pre class="tree" id="tree"></pre>
+        <p class="note">
+          对象只来自<strong>入选行为</strong>关联的本体概念；函数条目另记其关联对象（一对多）；
+          行为无关联对象时该行为仍进功能层（FR-008）。
+        </p>
+        <div class="banner" id="clarBanner" hidden>
+          本轮行为与函数<strong>同时为空</strong> → 触发一次意图澄清（挂起弹窗让用户点选聚焦点）→
+          <a href="./clarification-flow.html">查看环节③ 澄清时序 demo →</a>
+        </div>
+      </div>
+
+      <!-- 两处提示词 -->
+      <div class="card card--wide">
+        <div class="row">
+          <h2 style="margin:0">③ 两处提示词的「直接命中」段（同一份三层结果 → SC-005）</h2>
+          <label style="margin-left:auto;font-size:13px;color:var(--text-2)">
+            maxPromptChars <input type="number" id="maxChars" step="50" min="80" />
+          </label>
+        </div>
+        <div class="cols">
+          <div>
+            <p class="note" style="margin:0 0 6px">系统提示词（`intent-focus/prompt.ts` 渲染）</p>
+            <pre class="prompt" id="sysPrompt"></pre>
+          </div>
+          <div>
+            <p class="note" style="margin:0 0 6px">任务规划提示词（`plan/prompt.ts` 的 `renderFocus()` **零改动**，消费同一份字符串）</p>
+            <pre class="prompt" id="planPrompt"></pre>
+          </div>
+        </div>
+        <p class="note" id="trimNote"></p>
+      </div>
+
+      <!-- 留档 -->
+      <div class="card card--wide">
+        <h2>④ 留档（`intent-focus.jsonl` 一行 · 只写不读）</h2>
+        <div class="cols">
+          <div>
+            <p class="note" style="margin:0 0 6px">新增两个<strong>可选顶层字段</strong>：`layers` / `clarification`</p>
+            <pre class="json" id="recordNew"></pre>
+          </div>
+          <div>
+            <p class="note" style="margin:0 0 6px">既有字段（一字不改）</p>
+            <pre class="json" id="recordOld"></pre>
+          </div>
+        </div>
+        <p class="note">
+          既有 `behaviors[]` / `functions[]` / `concepts[]` / `tool_tip_behaviors[]` 的映射保持原样；
+          新字段缺省即不写该键，旧 JSONL 行读回天然兼容（FR-039 只写不读）。
+        </p>
+      </div>
+    </div>
+
+    <div class="links">
+      下一步：<a href="./clarification-flow.html">环节③ 澄清时序（挂起 → 弹窗 → 并入 → 留档）→</a>
+      ｜ 另见 <a href="./clarification-dialog.html">澄清弹窗交互 demo（无障碍 / 错误位 / 倒计时）</a>
+    </div>
+
+    <script>
+      // ---------- 桩本体 ----------
+      const ONTOLOGY = {
+        id: 'order_scheduling',
+        name: '订单调度',
+        concepts: [
+          { name: 'PurchaseOrder', title: '采购订单' },
+          { name: 'SettlementBill', title: '结算单' },
+          { name: 'Stock', title: '库存' },
+        ],
+        behaviors: [
+          { name: 'submit_purchase_order', title: '提交采购订单', op: 'command', concepts: ['PurchaseOrder'] },
+          { name: 'approve_purchase_order', title: '审批采购单', op: 'command', concepts: ['PurchaseOrder'] },
+          { name: 'query_transit_order', title: '查询在途订单', op: 'query', concepts: ['PurchaseOrder'] },
+          { name: 'cancel_purchase_order', title: '取消采购订单', op: 'command', concepts: ['PurchaseOrder'] },
+          { name: 'stock_check', title: '库存校验', op: 'query', concepts: ['Stock'] },
+        ],
+        functions: [
+          { name: 'sum_order_amount', title: '订单金额合计', concepts: ['PurchaseOrder', 'SettlementBill'] },
+          { name: 'convert_unit_price', title: '采购单价换算', concepts: ['PurchaseOrder'] },
+          { name: 'calc_available_stock', title: '库存可用量计算', concepts: ['Stock'] },
+        ],
+      }
+
+      // 非本体 skill：只进领域层，不产生对象与功能条目（FR-005 / FR-036）
+      const NON_ONTOLOGY_SKILL = { name: 'doc_helper', title: '文档助手', score: 0.72 }
+
+      const SCENARIOS = {
+        full: {
+          label: '场景 1 · 三层齐全',
+          scores: {
+            submit_purchase_order: 0.91, approve_purchase_order: 0.63, query_transit_order: 0.55,
+            cancel_purchase_order: 0.22, stock_check: 0.41,
+            sum_order_amount: 0.87, convert_unit_price: 0.58, calc_available_stock: 0.36,
+          },
+          thresholds: { skill: 0.5, behavior: 0.4, function: 0.4 },
+        },
+        domainOnly: {
+          label: '场景 2 · 只命中领域（行为∪函数皆空 → 触发澄清）',
+          scores: {
+            submit_purchase_order: 0.31, approve_purchase_order: 0.28, query_transit_order: 0.24,
+            cancel_purchase_order: 0.12, stock_check: 0.19,
+            sum_order_amount: 0.33, convert_unit_price: 0.26, calc_available_stock: 0.17,
+          },
+          thresholds: { skill: 0.5, behavior: 0.4, function: 0.4 },
+        },
+        behaviorOnly: {
+          label: '场景 3 · 只有行为过阈值（函数不过）',
+          scores: {
+            submit_purchase_order: 0.81, approve_purchase_order: 0.52, query_transit_order: 0.47,
+            cancel_purchase_order: 0.11, stock_check: 0.33,
+            sum_order_amount: 0.29, convert_unit_price: 0.21, calc_available_stock: 0.18,
+          },
+          thresholds: { skill: 0.5, behavior: 0.4, function: 0.4 },
+        },
+      }
+
+      let current = 'full'
+
+      // ---------- 计算（口径与实现一致） ----------
+      function compute(scores, th) {
+        const domains = [{ name: ONTOLOGY.name, ontology: ONTOLOGY.id, isOntology: true, score: 0.9 }]
+        if (NON_ONTOLOGY_SKILL.score > th.skill) {
+          domains.push({ name: NON_ONTOLOGY_SKILL.title, ontology: null, isOntology: false, score: NON_ONTOLOGY_SKILL.score })
+        }
+        const hasOntologyDomain = domains.some((d) => d.isOntology)
+
+        const behaviors = hasOntologyDomain
+          ? ONTOLOGY.behaviors
+              .map((b) => ({ ...b, score: scores[b.name] ?? 0 }))
+              .filter((b) => b.score > th.behavior)
+          : []
+        const functions = hasOntologyDomain
+          ? ONTOLOGY.functions
+              .map((f) => ({ ...f, score: scores[f.name] ?? 0 }))
+              .filter((f) => f.score > th.function)
+          : []
+
+        // 对象：来自入选行为关联的概念
+        const conceptByName = Object.fromEntries(ONTOLOGY.concepts.map((c) => [c.name, c]))
+        const objectSet = new Map()
+        for (const b of behaviors) {
+          for (const cn of b.concepts) {
+            if (!objectSet.has(cn)) objectSet.set(cn, { name: cn, title: conceptByName[cn]?.title ?? cn, domain: ONTOLOGY.name })
+          }
+        }
+        const objects = [...objectSet.values()]
+
+        // 功能集合 = 行为条目 ∪ 函数条目
+        const capabilities = []
+        for (const b of behaviors) {
+          capabilities.push({
+            name: b.name, title: b.title, kind: 'behavior', opType: b.op,
+            objectNames: b.concepts, score: b.score, source: 'auto',
+          })
+        }
+        for (const f of functions) {
+          capabilities.push({
+            name: f.name, title: f.title, kind: 'function', opType: null,
+            objectNames: f.concepts, score: f.score, source: 'auto',
+          })
+        }
+
+        const needsClarification = hasOntologyDomain && behaviors.length === 0 && functions.length === 0
+        return { domains, objects, capabilities, behaviors, functions, needsClarification }
+      }
+
+      // ---------- 候选构造（环节②用；口径：全局 top5 + top5，≤10） ----------
+      function buildClarificationCandidates(res) {
+        const pick = (arr) =>
+          [...arr].sort((a, b) => b.score - a.score).slice(0, 5)
+        const opts = []
+        for (const b of pick(res.behaviors)) {
+          opts.push({ id: `b:${ONTOLOGY.id}::${b.name}`, label: b.title, kind: 'behavior', score: b.score })
+        }
+        for (const f of pick(res.functions)) {
+          opts.push({ id: `f:${ONTOLOGY.id}::${f.name}`, label: f.title, kind: 'function', score: f.score })
+        }
+        return opts
+      }
+
+      // ---------- 三层渲染（纯渲染器：不再做归属映射） ----------
+      function renderLayers(res) {
+        const lines = []
+        for (const d of res.domains) {
+          lines.push(`- 领域：${d.name}`)
+          const objs = res.objects.filter((o) => o.domain === d.name)
+          for (const o of objs) {
+            lines.push(`  - 对象：${o.title}`)
+            for (const c of res.capabilities) {
+              if (!c.objectNames.includes(o.name)) continue
+              if (c.kind === 'behavior') {
+                lines.push(`    - 行为：${c.title}（${c.opType === 'command' ? '写' : '读'}）`)
+              } else {
+                lines.push(`    - 函数：${c.title}`)
+              }
+            }
+          }
+          for (const c of res.capabilities) {
+            if (c.objectNames.length > 0) continue
+            if (c.kind === 'behavior') lines.push(`    - 行为：${c.title}（${c.opType === 'command' ? '写' : '读'}）`)
+            else lines.push(`    - 函数：${c.title}`)
+          }
+        }
+        return lines.join('\n')
+      }
+
+      // ---------- 裁剪（FR-035：路径行 → 取数行为行 → 函数条目 → 直接命中行为行） ----------
+      function renderPrompt(res, maxChars) {
+        let lines = ['【直接命中】']
+        for (const d of res.domains) {
+          lines.push(`- 领域：${d.name}`)
+          for (const o of res.objects.filter((x) => x.domain === d.name)) {
+            lines.push(`  - 对象：${o.title}`)
+            for (const c of res.capabilities.filter((x) => x.objectNames.includes(o.name))) {
+              lines.push(
+                c.kind === 'behavior'
+                  ? `    - 行为：${c.title}（${c.opType === 'command' ? '写' : '读'}）`
+                  : `    - 函数：${c.title}`,
+              )
+            }
+          }
+          for (const c of res.capabilities.filter((x) => x.objectNames.length === 0)) {
+            lines.push(
+              c.kind === 'behavior'
+                ? `    - 行为：${c.title}（${c.opType === 'command' ? '写' : '读'}）`
+                : `    - 函数：${c.title}`,
+            )
+          }
+        }
+        lines.push('【图路径】（上下游发散，独立成段，不并入对象层 / 功能层）')
+        lines.push('- 采购订单 → 结算单 → 库存')
+
+        let out = lines.slice()
+        let truncated = false
+        // 演示裁剪：按优先级从后往前删（直接命中行为行 → 函数条目 → 取数行为行 → 路径行）
+        const order = [
+          (l) => l.startsWith('    - 行为：'), // 直接命中行为行
+          (l) => l.startsWith('    - 函数：'), // 函数条目
+          (l) => l.startsWith('- ') && l.includes('→'), // 取数行为行（演示）
+          (l) => l.startsWith('- ') && l.includes('→'), // 图路径行
+        ]
+        for (const pred of order) {
+          while (out.join('\n').length > maxChars && out.some(pred)) {
+            const idx = out.findIndex(pred)
+            if (idx < 0) break
+            out.splice(idx, 1)
+            truncated = true
+          }
+        }
+        return { text: out.join('\n'), truncated }
+      }
+
+      // ---------- 渲染页面 ----------
+      function render() {
+        const sc = SCENARIOS[current]
+        const th = {
+          skill: parseFloat(document.getElementById('tSkill').value),
+          behavior: parseFloat(document.getElementById('tBehavior').value),
+          function: parseFloat(document.getElementById('tFunction').value),
+        }
+        const maxChars = parseInt(document.getElementById('maxChars').value, 10)
+        const res = compute(sc.scores, th)
+
+        // ① 判分明细
+        const tbody = document.querySelector('#scores tbody')
+        tbody.innerHTML = ''
+        const rows = [
+          { label: `${ONTOLOGY.name}（本体 skill）`, layer: '领域', score: 0.9, hit: 0.9 > th.skill },
+          { label: `${NON_ONTOLOGY_SKILL.title}（非本体）`, layer: '领域', score: NON_ONTOLOGY_SKILL.score, hit: NON_ONTOLOGY_SKILL.score > th.skill },
+        ]
+        for (const b of ONTOLOGY.behaviors) {
+          const s = sc.scores[b.name] ?? 0
+          rows.push({ label: b.title, layer: '行为', score: s, hit: s > th.behavior })
+        }
+        for (const f of ONTOLOGY.functions) {
+          const s = sc.scores[f.name] ?? 0
+          rows.push({ label: f.title, layer: '函数', score: s, hit: s > th.function })
+        }
+        for (const r of rows) {
+          const tr = document.createElement('tr')
+          tr.innerHTML = `<td>${r.label}</td><td><span class="pill">${r.layer}</span></td><td class="num">${r.score.toFixed(2)}</td><td>${
+            r.hit ? '<span class="pill pill--in">入选</span>' : '<span class="pill pill--out">未入选</span>'
+          }</td>`
+          tbody.append(tr)
+        }
+
+        // ② 三层结构
+        const tree = []
+        for (const d of res.domains) {
+          tree.push(`领域 ${d.name}${d.isOntology ? '' : '（非本体 skill）'}`)
+          for (const o of res.objects.filter((x) => x.domain === d.name)) {
+            tree.push(`  └ 对象 ${o.title}（${o.name}）`)
+            for (const c of res.capabilities.filter((x) => x.objectNames.includes(o.name))) {
+              tree.push(`      └ ${c.kind === 'behavior' ? '行为' : '函数'} ${c.title} [${c.kind === 'behavior' ? (c.opType === 'command' ? '写' : '读') : '函数'}] score=${c.score}`)
+            }
+          }
+          for (const c of res.capabilities.filter((x) => x.objectNames.length === 0)) {
+            tree.push(`      └ ${c.kind === 'behavior' ? '行为' : '函数'} ${c.title}（无对象，挂在领域下）`)
+          }
+        }
+        document.getElementById('tree').textContent = tree.join('\n') || '（空）'
+
+        const banner = document.getElementById('clarBanner')
+        banner.hidden = !res.needsClarification
+        if (res.needsClarification) {
+          const cands = buildClarificationCandidates(res)
+          banner.textContent =
+            `本轮行为与函数同时为空 → 触发一次意图澄清。候选 ${cands.length} 条（行为 5 + 函数 5 上限内），` +
+            `界面只呈现中文标题（如「${cands[0] ? cands[0].label : ''}」）。→ `
+          const a = document.createElement('a')
+          a.href = './clarification-flow.html'
+          a.textContent = '查看环节③ 澄清时序 demo →'
+          banner.append(a)
+        }
+
+        // ③ 两处提示词
+        const p = renderPrompt(res, maxChars)
+        document.getElementById('sysPrompt').textContent = p.text
+        document.getElementById('planPrompt').textContent = p.text
+        document.getElementById('trimNote').textContent =
+          `两处「直接命中」段**逐字一致**（同一份三层结果渲染，SC-005）。` +
+          `当前长度 ${p.text.length} / 上限 ${maxChars}${p.truncated ? ' · **已触发裁剪**（路径行 → 取数行为行 → 函数条目 → 直接命中行为行）' : ' · 未触发裁剪'}。`
+
+        // ④ 留档
+        document.getElementById('recordNew').textContent = JSON.stringify(
+          {
+            layers: {
+              domains: res.domains.map((d) => ({ name: d.name, ontology_id: d.ontology, is_ontology: d.isOntology })),
+              objects: res.objects.map((o) => ({ name: o.name, title: o.title, domain: o.domain })),
+              capabilities: res.capabilities.map((c) => ({
+                name: c.name, title: c.title, kind: c.kind, op_type: c.opType, objects: c.objectNames, source: c.source,
+              })),
+            },
+            clarification: res.needsClarification
+              ? { triggered: true, outcome: 'pending', candidate_count: buildClarificationCandidates(res).length, candidates: [], selected: [], wait_ms: 0 }
+              : { triggered: false, outcome: 'none', candidate_count: 0, candidates: [], selected: [], wait_ms: 0 },
+          },
+          null,
+          2,
+        )
+        document.getElementById('recordOld').textContent = JSON.stringify(
+          {
+            behaviors: res.behaviors.map((b) => ({ name: b.name, title: b.title, op_type: b.op, score: b.score })),
+            functions: res.functions.map((f) => ({ name: f.name, title: f.title, score: f.score })),
+            concepts: res.objects.map((o) => o.name),
+            tool_tip_behaviors: [],
+          },
+          null,
+          2,
+        )
+      }
+
+      // ---------- 场景切换 ----------
+      const tabs = document.getElementById('scenarios')
+      for (const [key, sc] of Object.entries(SCENARIOS)) {
+        const b = document.createElement('button')
+        b.className = 'tab'
+        b.textContent = sc.label
+        b.setAttribute('aria-selected', key === current ? 'true' : 'false')
+        b.addEventListener('click', () => {
+          current = key
+          for (const el of tabs.children) el.setAttribute('aria-selected', 'false')
+          b.setAttribute('aria-selected', 'true')
+          document.getElementById('tSkill').value = sc.thresholds.skill
+          document.getElementById('tBehavior').value = sc.thresholds.behavior
+          document.getElementById('tFunction').value = sc.thresholds.function
+          render()
+        })
+        tabs.append(b)
+      }
+
+      for (const id of ['tSkill', 'tBehavior', 'tFunction', 'maxChars']) {
+        document.getElementById(id).addEventListener('input', render)
+      }
+      document.getElementById('maxChars').value = 400
+      const sc0 = SCENARIOS[current]
+      document.getElementById('tSkill').value = sc0.thresholds.skill
+      document.getElementById('tBehavior').value = sc0.thresholds.behavior
+      document.getElementById('tFunction').value = sc0.thresholds.function
+      render()
+    </script>
+  </body>
+</html>

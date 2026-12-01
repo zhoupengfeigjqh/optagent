@@ -186,7 +186,7 @@
 
 ### 开关与触发
 
-- **FR-001**：新增数字人布尔开关 `task_planning`（SOUL frontmatter，缺省关闭）。**开关位置在数字人管理平台的「意图聚焦」配置区内**（复选框「任务规划」+ 固定说明「需同时开启意图聚焦」），**只有勾选后本轮才进入规划**。与 `intent_focus` 为**逻辑与**：任一关闭即零规划调用、零新增日志（除一条 `plan.skipped`）。
+- **FR-001**：新增数字人布尔开关 `task_planning`（SOUL frontmatter，缺省关闭）。**开关位置在数字人管理平台的「意图聚焦」配置区内**（复选框「任务规划」+ 固定说明「需同时开启意图聚焦」），**只有勾选后本轮才进入规划**。与 `intent_focus` 为**逻辑与**：任一关闭即零规划调用、零新增日志（除一条 `plan.skipped`）。与「下一步提示」**互斥**（2026-11-30，见 **FR-038**）。
 - **FR-002**：规划 MUST 在本轮工具装配完成（内置 + MCP + 包装）之后、`runAgentLoopEvents` 启动之前发生。工具清单 MUST 来自本轮 `availableNames`。若本轮意图聚焦结果为**空**（未产出 `focus.prompt`），MUST 跳过规划（记 `plan.skipped`，reason=`empty_focus`）——「以意图聚焦为起点」在无起点时不可满足。
 - **FR-003**：规划调用的输入 MUST 只由下表构成（**六段 system prompt** + 历史 messages + 重试反馈），且 MUST NOT 额外读取其他素材：
 
@@ -324,6 +324,12 @@ type       string  command | query | function（仅作比对，后端重算）
   - **不再使用 Laya 判定**"是不是一步就能完成 / 多对象多任务"；删除 `plan_threshold` / `plan_timeout_ms` 配置及 `plan_score` / `plan_round_ms` 落档，`below_threshold` 与 `plan.gate.degraded` 一并废止。
   - 判据缺席（未接入本规则的调用方）按允许规划处理。这是事实判据而非判定失败，**不适用 fail-open**；意图聚焦自身的全批失败降级口径不变。
   - 可观测：跳过规划只记 `plan.skipped reason=no_focus_capability`，MUST NOT 再产生门禁相关日志或落档字段。
+- **FR-038（与「下一步提示」互斥，2026-11-30）**：`task_planning` 与 `next_action_hints` **互斥**——同一数字人不得同时开启两者（要么都不开，要么只开其一）。
+  - **理由**：两者产物互斥——规划按步收窄可用工具逐步执行，下一步提示让模型在收尾时另给一组建议；同开等于给模型两套互斥指令，且提示候选（聚焦的直接命中 + 下游发散）与规划可见工具集可能不一致。
+  - **管理台**（`admin-frontend`）：两个复选框同处「意图聚焦」配置区，**勾选其一即自动关闭另一个**（不做静默丢弃，被关闭的那一项在界面上即时反映），并在该区说明文字与两处开关说明中写明互斥。
+  - **平台保存**（`admin-backend`）：保存期 MUST **拒绝式**校验两者同开（返回校验失败，MUST NOT 静默剔除其一）；读路径 MUST 把存量同真文档收敛为**任务规划优先**（下一步提示按关闭呈现），使界面不出现非法态；物化 MUST 只写其中一个键。
+  - **运行环境**（`agent-backend`）：规划开启时下一步提示**整体不生效**——不追加收尾指令、不产卡片（以规划优先）；存量已部署 SOUL.md 两个键同存时同样按规划优先处理。
+  - **MUST NOT** 因此改变任一功能在单独开启时的行为（关闭态零增量，SC-006 口径不变）。
 
 ---
 
@@ -361,6 +367,8 @@ type       string  command | query | function（仅作比对，后端重算）
 | `admin-frontend` | **是** | 设计器新增复选框「任务规划」，位置在意图聚焦配置区；说明文案「需同时开启意图聚焦」 |
 | `frontend` | **是（增量，方案 B）** | 消费 `plan_progress` 渲染**单行进度条**（FR-034 / FR-035）：不新增计划面板、不做确认弹窗、不写对话历史。既有工具卡片因串行化而顺序变化，需回归一次 |
 
+> **2026-11-30 追加（FR-038 互斥）**：`admin-frontend`（复选框互斥联动 + 说明文案）、`admin-backend`（保存期拒绝 + 读路径归一 + 物化兜底）、`agent-backend`（规划开启时不下发下一步提示）三侧同改；`frontend` 不涉及（聊天前台无这两个开关的呈现）。
+
 ---
 
 ## 修订记录
@@ -392,6 +400,7 @@ type       string  command | query | function（仅作比对，后端重算）
 | 2026-11-28 | v0.24 | 滚动规划授权提前结束 | 用户要求并采纳推荐措辞：`renderContinueInput` 的 roll 分支由「若仍有必要的后续步骤，输出 1~3 步；若任务已完成，输出 []」收紧为「仅当仍有必要的后续步骤时才输出 1~3 步；目标已完全达成时直接输出 []，不要为了凑步骤而新增无意义的动作」——既反向授权"够了就停"以对抗 LLM 惯性续排，又守住"必要步骤必须排"、避免过早终止（与 v0.23 的"多对象即多步"口径不冲突）。`failure` 分支与初始规划不受影响。测试：`plan-batch.spec.ts` 补断言。 |
 | 2026-11-29 | v0.25 | 下线 Laya 规划门禁，改纯规则资格 | 用户确认只拆分 Laya 判断规划这部分：① 删除 `intent_focus.plan_threshold` / `plan_timeout_ms`、`plan_score` / `plan_round_ms` 落档与 `plan.gate.degraded` / `below_threshold` 日志；② 规划资格改为「意图聚焦已产出提示词 + 选中本体 skill + 直接命中本体行为或函数（含本体函数）」；③ 单对象任务不再因"一步完成"被门禁跳过，属明确接受的行为变化。落点：`plan-gate.ts` 只保留纯规则分流、`runner.ts` 去额外 Laya 调用与分数产出、`run-consume`/`run-manager`/`agent-factory`/`server`/`server-attachments` 删分数与阈值透传、`config.ts` 与 yaml/example/README/.env.example 同步清理；测试重写 `plan-gate.spec.ts` 并清理 runner/config 旧门禁用例 |
 | 2026-11-29 | v0.26 | 段 1 新增「计算统计优先用函数工具」 | 用户要求：凡涉及计算相关的（求和、分组聚合、最大、最小、过滤等），规划时优先考虑使用相关函数工具。**段 1 由三条硬要求扩为四条**，新增第 ④ 条「涉及计算统计的步骤 MUST 优先选用可用工具清单中的函数工具，MUST NOT 规划为多次查询后自行汇总；清单里确无对应函数时才退化为查询步骤」——保留退化分支，避免无函数工具时虚构或空转（与第 ③ 条「不得规划清单外能力」一致）。本次只改规划提示词角色段，主对话系统提示词、第 3/4 段渲染逻辑均不变。测试：`plan-prompt.spec.ts` +1 例（段 1 第四条）。 |
+| 2026-11-30 | v0.27 | 与「下一步提示」互斥 | 用户要求：数字人管理平台上「下一步提示」与「任务规划」**要么都不选，要么只能二选一**。**新增 FR-038**：两者互斥——理由是产物互斥（规划按步收窄工具 / 收尾另给下一步建议），同开会给模型两套互斥指令。落点三侧：① `admin-frontend` `SoulEditor.vue` 勾选其一即自动关闭另一个 + 组说明与两处开关说明写明互斥（`SoulEditor.exclusive.spec.ts` +6 例）；② `admin-backend` `soul-design.ts` 保存期拒绝同开（`VALIDATION_FAILED`）、`renderSoulMd` 只写一个键、`agent-design.ts` 读路径把存量同真收敛为任务规划优先（新增 `soul-design-exclusive-switches.spec.ts` 12 例 + `agents.spec.ts` 端点 1 例）；③ `agent-backend` 新增 `domain/soul.ts` 的 `resolveNextActionsConfig`（单次读盘判两个开关），规划开启时下一步提示整体不生效——不追加收尾指令、不产卡片（新增 `soul-exclusive-switches.spec.ts` 8 例）。同时修正 `SoulEditor.spec.ts` 一条**存量红**（标签文案早已由「是否开启下一步动作提示」改为「下一步提示」，断言未同步）。任一功能单独开启时的行为不变（SC-006 口径不变）。 |
 | 2026-11-26 | v0.15 | 计划留档（`plan.jsonl`） | 新增 **FR-036**：每轮真正产出过步骤的计划追加一条过程事实到线程目录的 `plan.jsonl`，**只写不读、不参与上下文组装**、与 `history.jsonl` 物理分离；发点唯一（`terminate()`，软收尾之前），空轮不写；单线程保留最近 **100** 条（超限写临时文件 + 原子改名重写），同线程串行写；写入失败只告警（`plan.record.failed`），不影响对话。落点：新增 `src/domain/plan/store.ts`（`PlanStore`），`src/infra/plan-orchestrator.ts` 新增可选 `record` 回调，`src/infra/agent-factory.ts` 以工厂级 `PlanStore` 接线 |
 
 ---

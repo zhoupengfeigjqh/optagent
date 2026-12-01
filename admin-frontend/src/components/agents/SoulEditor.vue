@@ -59,6 +59,22 @@ function onIntentFocusChange(event: Event): void {
   else patch({ intent_focus: true })
 }
 
+/**
+ * 「任务规划」与「下一步提示」互斥：前者按步收窄工具逐步执行，后者让模型在收尾时
+ * 另给一组"下一步建议"，同时开启等于给模型两套互斥指令。故勾选其一即自动关闭另一个。
+ */
+function onTaskPlanningChange(event: Event): void {
+  const checked = (event.target as HTMLInputElement).checked
+  if (checked) patch({ task_planning: true, next_action_hints: false })
+  else patch({ task_planning: false })
+}
+
+function onNextActionHintsChange(event: Event): void {
+  const checked = (event.target as HTMLInputElement).checked
+  if (checked) patch({ next_action_hints: true, task_planning: false })
+  else patch({ next_action_hints: false })
+}
+
 const FOCUS_DEPTH_OPTIONS = [
   { value: SOUL_LIMITS.focusDepthMin, label: '0 阶（只聚焦本身）' },
   { value: 1, label: '1 阶（向上一跳 / 向下一跳）' },
@@ -194,6 +210,7 @@ function onFocusDepthChange(event: Event): void {
       <p class="field__hint" data-test="intent-focus-group-hint">
         本区四项都是运行环境开关，且都以「开启意图聚焦」为前提。关闭意图聚焦时：
         输入重写与术语替换的已选值保留（重新开启即恢复），下一步动作提示则会被一并关闭。
+        「任务规划」与「下一步提示」互斥：勾选其一即自动关闭另一个。
       </p>
       <label class="soul-editor__switch">
         <input
@@ -269,13 +286,13 @@ function onFocusDepthChange(event: Event): void {
           data-test="task-planning"
           :checked="soul.task_planning === true"
           :disabled="soul.intent_focus !== true"
-          @change="patch({ task_planning: ($event.target as HTMLInputElement).checked })"
+          @change="onTaskPlanningChange"
         />
         任务规划
       </label>
       <p class="field__hint" data-test="task-planning-hint">
         需同时开启意图聚焦。开启后本轮先产出 1~3 步计划，再逐步收窄可用工具执行；
-        未勾选即该数字人零规划调用。
+        未勾选即该数字人零规划调用。与「下一步提示」互斥：勾选其一会自动关闭另一个。
       </p>
 
       <label class="soul-editor__switch">
@@ -284,10 +301,14 @@ function onFocusDepthChange(event: Event): void {
           data-test="next-action-hints"
           :checked="soul.next_action_hints === true"
           :disabled="soul.intent_focus !== true"
-          @change="patch({ next_action_hints: ($event.target as HTMLInputElement).checked })"
+          @change="onNextActionHintsChange"
         />
-        是否开启下一步动作提示
+        下一步提示
       </label>
+      <p class="field__hint" data-test="next-action-hints-hint">
+        需同时开启意图聚焦。开启后本轮回答收尾时给出可点击的下一步动作建议。
+        与「任务规划」互斥：勾选其一会自动关闭另一个。
+      </p>
       <label
         class="soul-editor__count"
         :class="{ 'soul-editor__count--off': soul.next_action_hints !== true || soul.intent_focus !== true }"

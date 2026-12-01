@@ -45,15 +45,15 @@ describe('SoulEditor —— 下一步动作提示开关（007）', () => {
     return wrapper.find<HTMLInputElement>('[data-test="next-action-hints"]')
   }
 
-  it('渲染为原生 checkbox，文案为「是否开启下一步动作提示」，默认关闭', () => {
+  it('渲染为原生 checkbox，文案为「下一步提示」，默认关闭', () => {
     const wrapper = mountEditor()
 
     const input = checkbox(wrapper)
     expect(input.exists()).toBe(true)
     expect(input.element.type).toBe('checkbox')
     expect(input.element.checked).toBe(false)
+    expect(input.element.closest('label')?.textContent?.trim()).toBe('下一步提示')
     const block = wrapper.find('.soul-editor__intent-focus')
-    expect(block.text()).toContain('是否开启下一步动作提示')
     expect(block.text()).toContain('输入重写')
     expect(block.text()).toContain('术语替换')
   })

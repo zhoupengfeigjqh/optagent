@@ -107,7 +107,7 @@ describe('ProducedBell —— 未读角标', () => {
 
     expect(wrapper.find('.produced-bell__badge').exists()).toBe(false)
     expect(wrapper.find('.produced-bell').attributes('aria-label')).toBe('后台记录')
-    expect(wrapper.find('.produced-bell').attributes('title')).toBe('后台记录，点击查看')
+    expect(wrapper.find('.produced-bell').attributes('title')).toBe('后台记录')
   })
 
   it('有未读：角标显示条数，且按钮的**无障碍名称**里带上条数（不只靠视觉）', () => {

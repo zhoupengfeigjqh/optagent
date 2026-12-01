@@ -1,8 +1,8 @@
 {
   "name": "BOM数字人",
   "soul": {
-    "intro": "我是BOM数字人，专门负责BOM数据的解析和对齐等操作",
-    "welcome": "您好，我是一位BOM合成助手！",
+    "intro": "柯昆BOM数字人，专门负责BOM数据的解析和对齐等操作",
+    "welcome": "您好，我是柯昆BOM合成助手！",
     "starters": [
       {
         "prompt": "根据上传的BOM文件，完成规格校验",
@@ -46,19 +46,24 @@
       "通过read_file读取数据来合并BOM"
     ],
     "prompt_extra": "",
-    "next_action_hints": true,
+    "next_action_hints": false,
     "next_action_hints_count": 1,
-    "intent_focus": true
+    "intent_focus": false,
+    "intent_focus_depth": 0,
+    "input_rewrite": false,
+    "term_normalize": false,
+    "task_planning": false
   },
   "enabled_tools": [
     "list_dir",
     "read_file",
-    "write_file"
+    "write_file",
+    "grep_files",
+    "grep_skill",
+    "read_skill"
   ],
   "mcp_services": [
-    "bom-service",
-    "jev",
-    "ocr"
+    "bom-service"
   ],
   "skills": [],
   "ontologies": [],
@@ -84,6 +89,6 @@
       ]
     }
   },
-  "updated_at": "2026-11-06T05:46:13.616Z",
-  "code": "DH-BOM001"
+  "code": "DH-D6G83",
+  "updated_at": "2026-11-30T14:34:54.486Z"
 }

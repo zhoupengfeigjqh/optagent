@@ -107,6 +107,16 @@ export function normalizeSoulDesign(raw: unknown, options: SoulNormalizeOptions)
   }
   const record = raw as Record<string, unknown>;
   const intentFocus = readBool(record.intent_focus, '意图聚焦开关');
+  const nextActionHints = readBool(record.next_action_hints, '下一步动作提示开关');
+  const taskPlanning = readBool(record.task_planning, '任务规划开关');
+  // 互斥（2026-11-30）：二者的产物互斥（规划按步收窄工具 / 收尾另给下一步建议），
+  // 同开等于给模型两套互斥指令。拒绝式报错，让管理员自己决定留哪一个。
+  if (nextActionHints && taskPlanning) {
+    throw new ApiError(
+      ERROR_CODES.VALIDATION_FAILED,
+      '「任务规划」与「下一步提示」互斥：不可同时开启（要么都不开，要么只开其一）',
+    );
+  }
   return {
     intro: readRequiredText(record.intro, '角色简介', SOUL_LIMITS.intro),
     welcome: readRequiredText(record.welcome, '首屏欢迎语', SOUL_LIMITS.welcome),
@@ -115,13 +125,13 @@ export function normalizeSoulDesign(raw: unknown, options: SoulNormalizeOptions)
     capability_tags: readTextList(record.capability_tags, '能力标签', SOUL_LIMITS.capabilityTagLength),
     forbidden: readTextList(record.forbidden, '绝对禁止', SOUL_LIMITS.listItemLength),
     prompt_extra: readOptionalText(record.prompt_extra, '补充说明', SOUL_LIMITS.promptExtra),
-    next_action_hints: readBool(record.next_action_hints, '下一步动作提示开关') && intentFocus,
+    next_action_hints: nextActionHints && intentFocus,
     next_action_hints_count: readPositiveInt(record.next_action_hints_count),
     intent_focus: intentFocus,
     intent_focus_depth: readFocusDepth(record.intent_focus_depth),
     input_rewrite: readBool(record.input_rewrite, '输入重写开关'),
     term_normalize: readBool(record.term_normalize, '术语替换开关'),
-    task_planning: readBool(record.task_planning, '任务规划开关'),
+    task_planning: taskPlanning,
   };
 }
 
@@ -140,10 +150,14 @@ export function renderSoulMd(soul: SoulDesign): string {
   if (soul.intent_focus === true && soul.term_normalize === true) {
     frontmatter.term_normalize = true;
   }
-  if (soul.intent_focus === true && soul.task_planning === true) {
+  // 互斥兜底：本函数可被绕过保存期校验直接调用（存量文档 / 脚本），
+  // 两者同真时以「任务规划」为准——规划的逐步收窄与收尾建议互斥，不能同时下发。
+  const planningOn = soul.intent_focus === true && soul.task_planning === true;
+  const hintsOn = soul.intent_focus === true && soul.next_action_hints === true && !planningOn;
+  if (planningOn) {
     frontmatter.task_planning = true;
   }
-  if (soul.intent_focus === true && soul.next_action_hints === true) {
+  if (hintsOn) {
     frontmatter.next_action_hints = true;
     frontmatter.next_action_hints_count = soul.next_action_hints_count ?? SOUL_LIMITS.nextActionHintsDefault;
   }

@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>意图澄清时序 Demo · 031</title>
+    <!--
+      环节③：意图澄清全链路时序（挂起 → SSE → 弹窗 → 提交/跳过/超时/中断 → 并入三层 → 留档）
+      纯静态、零依赖，双击即可打开。口径与真实实现一致：
+        - 触发判据：领域含本体 skill 且 行为集合与函数集合同时为空
+        - 候选：已判分条目，全局 top5(行为) + top5(函数)，≤ 10 条，得分降序
+        - 候选展示：只呈现中文标题（英文标识名/类别/对象/本体/得分均不渲染）
+        - 挂起：复用 InteractionGate（默认时限 300s、并发上限 3、settle 幂等）
+        - 计时：挂起期间暂停聚焦预算（deadline += pausedMs），挂起时限独立计时
+        - 留档：clarification { triggered, outcome, candidate_count, candidates, selected, wait_ms }
+    -->
+    <style>
+      :root {
+        --bg: #f7f8fa; --surface: #fff; --muted: #eef0f4; --border: #e3e6ec; --border-2: #c9cfda;
+        --text: #1f2430; --text-2: #5a6474; --text-3: #8b93a3;
+        --primary: #2f6feb; --primary-soft: #e8f0fe; --ok: #177245; --ok-soft: #e7f6ed;
+        --warn: #b25e09; --warn-soft: #fdf3e3; --err: #d92d20; --err-soft: #fdecea;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+        font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      .sub { margin: 0 0 20px; color: var(--text-2); font-size: 13px; }
+      .layout { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+      .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+      .card + .card { margin-top: 16px; }
+      h2 { font-size: 15px; margin: 0 0 10px; }
+      h3 { font-size: 13px; margin: 14px 0 6px; color: var(--text-2); font-weight: 600; }
+      .step { display: flex; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+      .step:hover { background: var(--muted); }
+      .step.is-current { background: var(--primary-soft); }
+      .step__idx { width: 22px; height: 22px; border-radius: 50%; background: var(--border); color: var(--text-2);
+        font-size: 12px; display: flex; align-items: center; justify-content: center; flex: none; }
+      .step.is-done .step__idx { background: var(--ok); color: #fff; }
+      .step.is-current .step__idx { background: var(--primary); color: #fff; }
+      .step__t { font-size: 13px; }
+      .step__d { font-size: 12px; color: var(--text-3); }
+      .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+      .btn { padding: 7px 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+        color: var(--text-2); cursor: pointer; font: inherit; }
+      .btn:hover:not(:disabled) { background: var(--muted); }
+      .btn--primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+      .btn--primary:hover:not(:disabled) { background: #245ac4; }
+      .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); color: var(--text-2); }
+      pre { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; margin: 0; background: #fbfbfd;
+        border: 1px solid var(--border); border-radius: 8px; padding: 12px; max-height: 340px; overflow: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+      th { color: var(--text-3); font-weight: 500; }
+      td.num { text-align: right; font-variant-numeric: tabular-nums; }
+      .note { font-size: 12px; color: var(--text-3); margin: 8px 0 0; }
+      .dlg-demo { border: 1px solid var(--border-2); border-radius: 12px; background: #fff; max-width: 520px; }
+      .dlg-demo__head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+      .dlg-demo__title { font-weight: 600; }
+      .dlg-demo__cd { margin-left: auto; font-size: 12px; color: var(--text-2); background: var(--muted);
+        padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+      .dlg-demo__body { padding: 14px; max-height: 260px; overflow: auto; }
+      .dlg-demo__foot { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--border); }
+      .dlg-demo__hint { margin-right: auto; font-size: 12px; color: var(--text-3); }
+      .cand { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border);
+        border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+      .cand:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+      .cand input { width: 16px; height: 16px; accent-color: var(--primary); }
+      .cand__t { font-weight: 600; }
+      .alert { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--err-soft); color: var(--err); font-size: 12px; }
+      .banner { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; font-size: 13px;
+        border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn); }
+      .banner[hidden] { display: none; }
+      .banner--ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+      .banner--ok[hidden] { display: none; }
+      .kv { display: grid; grid-template-columns: 130px 1fr; gap: 4px 10px; font-size: 13px; }
+      .kv dt { color: var(--text-3); }
+      .kv dd { margin: 0; }
+      @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+
+  <body>
+    <h1>环节③ 意图澄清全链路时序</h1>
+    <p class="sub">特性 031 · 纯静态 demo（桩数据）· 左栏 9 步时间线，右栏为当前步骤的输入 / 输出</p>
+
+    <div class="layout">
+      <div class="card">
+        <h2>时序步骤</h2>
+        <div id="steps"></div>
+        <div class="controls">
+          <button class="btn" id="prev">← 上一步</button>
+          <button class="btn btn--primary" id="next">下一步 →</button>
+        </div>
+        <h3>结局分支（第 5 步后可切换）</h3>
+        <div class="controls">
+          <button class="btn" data-outcome="selected">提交选择</button>
+          <button class="btn" data-outcome="skipped">跳过</button>
+          <button class="btn" data-outcome="expired">超时</button>
+          <button class="btn" data-outcome="aborted">中断</button>
+        </div>
+        <p class="note">分支只影响第 6~9 步的载荷与留档 <code>outcome</code>；前 5 步四结局共用。</p>
+      </div>
+
+      <div>
+        <div class="banner" id="banner"></div>
+        <div class="card" id="panel"></div>
+        <div class="card" id="side"></div>
+      </div>
+    </div>
+
+    <script>
+      // ---------------- 桩数据 ----------------
+      const ONTOLOGY = {
+        id: 'order_scheduling', name: '订单调度',
+        concepts: [{ name: 'PurchaseOrder', title: '采购订单' }, { name: 'SettlementBill', title: '结算单' }],
+      }
+
+      // 已判分候选（得分均低于行为 / 函数阈值 → 本轮不自动命中 → 触发澄清）
+      const SCORED = [
+        { id: 'b:order_scheduling::submit_purchase_order', label: '提交采购订单', kind: 'behavior', score: 0.31, group: '订单调度', tags: ['写行为', '对象：采购订单'], objects: ['PurchaseOrder'] },
+        { id: 'b:order_scheduling::approve_purchase_order', label: '审批采购单', kind: 'behavior', score: 0.29, group: '订单调度', tags: ['写行为', '对象：采购单'], objects: [] },
+        { id: 'b:order_scheduling::query_transit_order', label: '查询在途订单', kind: 'behavior', score: 0.27, group: '订单调度', tags: ['读行为', '对象：采购订单'], objects: ['PurchaseOrder'] },
+        { id: 'b:order_scheduling::cancel_purchase_order', label: '取消采购订单', kind: 'behavior', score: 0.24, group: '订单调度', tags: ['写行为', '对象：采购订单'], objects: ['PurchaseOrder'] },
+        { id: 'b:order_scheduling::confirm_receipt', label: '确认收货', kind: 'behavior', score: 0.22, group: '订单调度', tags: ['写行为', '对象：采购订单'], objects: ['PurchaseOrder'] },
+        { id: 'f:order_scheduling::sum_order_amount', label: '订单金额合计', kind: 'function', score: 0.33, group: '订单调度', tags: ['函数', '对象：采购订单、结算单'], objects: ['PurchaseOrder', 'SettlementBill'] },
+        { id: 'f:order_scheduling::convert_unit_price', label: '采购单价换算', kind: 'function', score: 0.28, group: '订单调度', tags: ['函数', '对象：采购订单'], objects: ['PurchaseOrder'] },
+        { id: 'f:order_scheduling::calc_discount', label: '折扣金额计算', kind: 'function', score: 0.26, group: '订单调度', tags: ['函数', '对象：结算单'], objects: ['SettlementBill'] },
+        { id: 'f:order_scheduling::est_delivery_date', label: '交付日期估算', kind: 'function', score: 0.21, group: '订单调度', tags: ['函数', '对象：采购订单'], objects: ['PurchaseOrder'] },
+        { id: 'f:order_scheduling::match_supplier', label: '供应商匹配', kind: 'function', score: 0.18, group: '订单调度', tags: ['函数', '对象：采购订单'], objects: ['PurchaseOrder'] },
+      ]
+
+      const TIMEOUT_SECONDS = 300
+      const MAX_PENDING = 3
+
+      const state = {
+        step: 0,
+        outcome: 'selected',
+        selected: new Set(['b:order_scheduling::submit_purchase_order', 'f:order_scheduling::sum_order_amount']),
+        waitMs: 4200,
+        showError: false,
+      }
+
+      // 候选构造：行为全局 top5 + 函数全局 top5，≤10，得分降序、同分保持判分原序
+      function candidates() {
+        const b = SCORED.filter((x) => x.kind === 'behavior').sort((x, y) => y.score - x.score).slice(0, 5)
+        const f = SCORED.filter((x) => x.kind === 'function').sort((x, y) => y.score - x.score).slice(0, 5)
+        return [...b, ...f]
+      }
+
+      // ---------------- 步骤定义 ----------------
+      const STEPS = [
+        {
+          t: '判分完成',
+          d: '领域命中本体 skill，行为 / 函数皆空',
+          render: () => `
+            <h2>① 判分完成 → 触发判据成立</h2>
+            <dl class="kv">
+              <dt>领域集合</dt><dd>订单调度（本体 skill，score 0.90）</dd>
+              <dt>行为集合</dt><dd>空（最高分 0.31 ≤ 行为阈值 0.40）</dd>
+              <dt>函数集合</dt><dd>空（最高分 0.33 ≤ 函数阈值 0.40）</dd>
+              <dt>触发判据</dt><dd>有本体领域 ✅ 且 行为 ∩ 函数 = ∅ ✅ → <strong>发起一次澄清</strong></dd>
+            </dl>
+            <h3>本轮已判分候选（未过阈值，因此不进直接命中）</h3>
+            <pre>${JSON.stringify(SCORED.map((x) => ({ id: x.id, label: x.label, kind: x.kind, score: x.score })), null, 2)}</pre>`,
+          side: `<h2>口径说明</h2>
+            <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text-2)">
+              <li>判据等价双表述：<b>行为集合与函数集合同时为空</b> ≡ <b>对象集合与功能集合同时为空</b>（对象只由入选行为 / 函数派生）</li>
+              <li>非本体 skill 命中 → 零发起</li>
+              <li>聚焦关闭 / 既有跳过路径 → 零发起</li>
+              <li>每轮至多发起一次澄清（FR-042）</li>
+            </ul>`,
+        },
+        {
+          t: '候选构造',
+          d: '已判分条目 → 全局 top5 + top5',
+          render: () => {
+            const cands = candidates()
+            return `<h2>② 候选构造（intent-focus/clarification.ts）</h2>
+            <table><thead><tr><th>界面呈现（唯一）</th><th>类别</th><th class="num">得分（仅排序）</th><th>所属本体</th><th>所属对象</th></tr></thead><tbody>
+            ${cands.map((c) => `<tr><td><strong>${c.label}</strong></td><td><span class="pill">${c.kind === 'behavior' ? '行为' : '函数'}</span></td><td class="num">${c.score.toFixed(2)}</td><td>${c.group}</td><td>${c.tags[1] ?? '—'}</td></tr>`).join('')}
+            </tbody></table>
+            <p class="note">共 <b>${cands.length}</b> 条 = 行为 5 + 函数 5（≤10）；按得分降序、同分保持判分原序；
+            <b>界面上只渲染第一列</b>——得分 / 类别 / 本体 / 对象只留在数据层与留档。</p>`
+          },
+          side: `<h2>口径说明</h2>
+            <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text-2)">
+              <li>候选只取<b>已判分</b>条目（得分缺失者不进候选）</li>
+              <li>不按本体分组：全局统一排序后再取 top5 + top5</li>
+              <li>本体未写中文标题时以英文标识名兜底填入标题位</li>
+            </ul>`,
+        },
+        {
+          t: '轮内挂起',
+          d: '复用 InteractionGate（可选负载）',
+          render: () => `<h2>③ 轮内挂起（domain/interaction-gate.ts）</h2>
+            <dl class="kv">
+              <dt>挂起通道</dt><dd>复用既有 <code>InteractionGate</code>，加<b>可选</b> <code>clarification</code> 负载字段（恒缺省时既有链路逐字节不变）</dd>
+              <dt>挂起时限</dt><dd>缺省 <b>${TIMEOUT_SECONDS}s</b>（独立计时，不与聚焦预算共用）</dd>
+              <dt>并发上限</dt><dd>单 run 同时挂起 <b>${MAX_PENDING}</b>（超出 FIFO 排队；澄清每轮至多 1 次，实际不触发排队）</dd>
+              <dt>落定语义</dt><dd><code>submit</code> / <code>reject</code>（跳过）/ <code>expired</code>（超时）/ <code>drain</code>（中断）；<b>settle 幂等</b></dd>
+              <dt>计时口径</dt><dd>挂起期间暂停聚焦预算：<code>deadline += pausedMs</code>（用户思考时间不计入预算）</dd>
+            </dl>
+            <h3>挂起对象（内存，轮末随 run 释放）</h3>
+            <pre>${JSON.stringify({ clarification_id: 'i_m1x2y3_abcd', timeout_seconds: TIMEOUT_SECONDS, options_count: candidates().length, state: 'pending' }, null, 2)}</pre>`,
+          side: `<h2>为什么复用</h2>
+            <p class="note" style="font-size:13px;color:var(--text-2);margin:0">
+              挂起机制（超时 / 并发上限 / 幂等落定 / drain 中断）在 <code>interaction-gate.ts</code> 已是唯一实现；
+              复制一份即违反宪章原则二「同一职责唯一来源」。工具确认与澄清用<b>可选负载字段</b>区分。</p>`,
+        },
+        {
+          t: 'SSE 事件',
+          d: 'run-impl 分流 → 第 5 条事件',
+          render: () => {
+            const payload = {
+              type: 'intent_clarification_request',
+              clarification_id: 'i_m1x2y3_abcd',
+              title: '请问你想聚焦哪方面信息（可多选）',
+              options: candidates().map((c) => ({ id: c.id, label: c.label, description: c.id.split('::')[1], group: c.group, tags: c.tags, score: c.score })),
+              min_select: 1,
+              allow_skip: true,
+              timeout_seconds: TIMEOUT_SECONDS,
+            }
+            return `<h2>④ SSE 事件（新增第 5 条）</h2>
+            <pre>event: intent_clarification_request
+data: ${JSON.stringify(payload)}</pre>
+            <p class="note">既有 <code>interaction_request</code> 事件与 <code>POST /api/threads/:id/interaction</code> 端点<b>零变化</b>；
+            澄清走<b>独立端点</b>（工具参数 schema 与「候选 id 集合」语义错位）。</p>`
+          },
+          side: `<h2>契约要点</h2>
+            <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text-2)">
+              <li>wire 一律 snake_case，逐字段手写映射（仓库无自动转换器）</li>
+              <li><code>options[]</code> 含数据层字段，但前端<b>只渲染 label</b></li>
+              <li><code>timeout_seconds</code> → 前端倒计时；归零按跳过收尾</li>
+            </ul>`,
+        },
+        {
+          t: '澄清弹窗',
+          d: '只呈现中文标题 + 倒计时',
+          render: () => {
+            const cands = candidates()
+            const n = state.selected.size
+            const cd = Math.max(0, TIMEOUT_SECONDS - Math.floor(state.waitMs / 1000))
+            return `<h2>⑤ 前端澄清弹窗（IntentClarifyDialog.vue）</h2>
+            <div class="dlg-demo">
+              <div class="dlg-demo__head">
+                <span class="dlg-demo__title">请问你想聚焦哪方面信息（可多选）</span>
+                <span class="dlg-demo__cd" aria-live="polite">剩余 ${cd} 秒</span>
+              </div>
+              <div class="dlg-demo__body">
+                ${cands.map((c) => `<label class="cand"><input type="checkbox" data-id="${c.id}" ${state.selected.has(c.id) ? 'checked' : ''} /><span class="cand__t">${c.label}</span></label>`).join('')}
+                ${state.showError ? '<p class="alert" role="alert">请至少选择一个聚焦点</p>' : ''}
+              </div>
+              <div class="dlg-demo__foot">
+                <span class="dlg-demo__hint">${n === 0 ? '未选择任何项' : `已选 ${n} 项`}</span>
+                <button class="btn" id="dlgSkip">跳过</button>
+                <button class="btn btn--primary" id="dlgOk" ${n === 0 ? 'disabled' : ''}>确认（${n}）</button>
+              </div>
+            </div>
+            <p class="note">候选行<b>只有中文标题</b>：无英文标识名、无类别 / 读写、无所属对象 / 本体、无得分；
+            倒计时 <code>aria-live="polite"</code>；错误位 <code>role="alert"</code>；「确认」未选时禁用并给出原因；
+            <code>Esc</code> = 跳过且不丢弃已选（SC-008）。</p>`
+          },
+          side: `<h2>交互细则</h2>
+            <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text-2)">
+              <li>至少选一项才能确认；跳过不中断本轮</li>
+              <li>勾选后自动补全关联对象（FR-022），用户无需预先判断</li>
+              <li>选中项<b>绕过阈值</b>并入直接命中，来源标记 <code>clarified</code></li>
+              <li>断连 / 停止 → 挂起立即释放，不留悬挂状态</li>
+            </ul>`,
+        },
+        {
+          t: '提交与校验',
+          d: 'POST /api/threads/:id/clarification',
+          render: () => {
+            const action = state.outcome === 'skipped' ? 'reject' : 'submit'
+            const body = {
+              clarification_id: 'i_m1x2y3_abcd',
+              action,
+              selected: action === 'submit' ? [...state.selected] : [],
+            }
+            return `<h2>⑥ 提交与后端终验</h2>
+            <h3>请求（strict body，未知字段直接拒）</h3>
+            <pre>POST /api/threads/:id/clarification
+${JSON.stringify(body, null, 2)}</pre>
+            <h3>后端校验（domain/clarification.ts 的 validateClarificationSelection）</h3>
+            <pre>${JSON.stringify(
+              state.outcome === 'skipped'
+                ? { valid: true, note: 'reject（跳过）：不带用户选择，一律按「无澄清选择」处理' }
+                : state.selected.size === 0
+                  ? { error: { code: 'CLARIFICATION_INVALID', message: '请至少选择一个聚焦点' }, valid: false, note: '挂起保持可重提' }
+                  : { valid: true, checked: [...state.selected].map((id) => ({ id, existsInOptions: true })) },
+              null,
+              2,
+            )}</pre>
+            <p class="note">错误码：<code>CLARIFICATION_INVALID</code> / <code>CLARIFICATION_NOT_FOUND</code> /
+            <code>CLARIFICATION_EXPIRED</code> / <code>VALIDATION_FAILED</code>；前端对 INVALID 保留弹窗与已选。</p>`
+          },
+          side: `<h2>幂等</h2>
+            <p class="note" style="font-size:13px;color:var(--text-2);margin:0">
+              重复提交同一 <code>clarification_id</code> → gate 的 <code>settle</code> 返回首次结果
+              （<code>already-resolved</code>），<b>不二次并入</b>聚焦点（KFR-004）。</p>`,
+        },
+        {
+          t: '落定与并入',
+          d: '绕过阈值 + 补全关联对象',
+          render: () => {
+            if (state.outcome !== 'selected') {
+              return `<h2>⑦ 落定：按「跳过」处理</h2>
+              <p class="note" style="font-size:13px">结局 <code>${state.outcome}</code> → <code>reject</code> / <code>expired</code> / <code>drain</code>，
+              三者都不带用户选择 → 后端一律按「无澄清选择」处理。</p>
+              <pre>${JSON.stringify({ result: 'settled', outcome: { kind: 'reject', reason: state.outcome === 'skipped' ? 'user' : state.outcome } }, null, 2)}</pre>`
+            }
+            const sel = [...state.selected]
+            const objs = new Set()
+            for (const id of sel) for (const o of (SCORED.find((x) => x.id === id)?.objects ?? [])) objs.add(o)
+            const lines = ['领域：订单调度']
+            for (const o of objs) {
+              lines.push(`  对象：${ONTOLOGY.concepts.find((c) => c.name === o)?.title ?? o}`)
+              for (const id of sel) {
+                const c = SCORED.find((x) => x.id === id)
+                if ((c?.objects ?? []).includes(o)) lines.push(`    ${c.kind === 'behavior' ? '行为' : '函数'}：${c.label} [source=clarified]`)
+              }
+            }
+            return `<h2>⑦ 落定 → 并入三层结果</h2>
+            <pre>${JSON.stringify({ result: 'settled', outcome: { kind: 'submit', args: { selected: sel } } }, null, 2)}</pre>
+            <h3>并入后的直接命中（绕过阈值，关联对象自动补全）</h3>
+            <pre>${lines.join('\n')}</pre>
+            <p class="note">计时：挂起前剩余预算与恢复后一致（挂起期间 <code>deadline += pausedMs</code>，用户思考时间不计入）。</p>`
+          },
+          side: `<h2>口径说明</h2>
+            <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text-2)">
+              <li>被选项<b>绕过</b>行为 / 函数阈值（用户显式指定优先于判分）</li>
+              <li>函数项目的关联对象一并进入对象集合</li>
+              <li>澄清选中的聚焦点计入规划资格（FR-041）</li>
+              <li>失败 / 异常 → 降级「只有领域层继续」，<b>绝不中断本轮</b></li>
+            </ul>`,
+        },
+        {
+          t: '发散与铸提示',
+          d: '直接命中参与发散起点',
+          render: () => {
+            const sel = state.outcome === 'selected' ? [...state.selected] : []
+            const lines = ['【直接命中】', '- 领域：订单调度']
+            for (const o of new Set(sel.flatMap((id) => SCORED.find((x) => x.id === id)?.objects ?? []))) {
+              lines.push(`  - 对象：${ONTOLOGY.concepts.find((c) => c.name === o)?.title ?? o}`)
+            }
+            for (const id of sel) {
+              const c = SCORED.find((x) => x.id === id)
+              lines.push(`    - ${c.kind === 'behavior' ? '行为' : '函数'}：${c.label}`)
+            }
+            lines.push('【图路径】（上下游发散，独立成段）', '- 采购订单 → 结算单')
+            return `<h2>⑧ 发散与铸提示</h2>
+            <pre>${lines.join('\n')}</pre>
+            <p class="note">两处提示词（系统提示词 / 任务规划提示词）消费<b>同一份字符串</b> → 层级顺序与条目逐一对应（SC-005）；
+            图路径段独立成段，不并入对象层 / 功能层（FR-033）。</p>`
+          },
+          side: `<h2>口径说明</h2>
+            <p class="note" style="font-size:13px;color:var(--text-2);margin:0">
+              澄清选中的行为参与发散（作为直接命中行为进入发散起点）；其余发散规则（阶数、双通道、去重）<b>全部不变</b>。</p>`,
+        },
+        {
+          t: '落档',
+          d: 'layers + clarification',
+          render: () => {
+            const cands = candidates()
+            const rec = {
+              clarification: {
+                triggered: true,
+                outcome: state.outcome,
+                candidate_count: cands.length,
+                candidates: cands.map((c) => ({ id: c.id, kind: c.kind, name: c.id.split('::')[1], title: c.label, ontology_id: ONTOLOGY.id, ontology_name: ONTOLOGY.name, object: (c.objects ?? [])[0] ?? null, score: c.score })),
+                selected: state.outcome === 'selected' ? [...state.selected] : [],
+                wait_ms: state.waitMs,
+              },
+            }
+            return `<h2>⑨ 落档（intent-focus.jsonl · 只写不读）</h2>
+            <pre>${JSON.stringify(rec, null, 2)}</pre>
+            <p class="note">既有 <code>behaviors[]</code> / <code>functions[]</code> / <code>concepts[]</code> / <code>tool_tip_behaviors[]</code>
+            映射<b>一字不改</b>；新语义只进 <code>layers</code> 与 <code>clarification</code> 两个可选顶层字段；
+            澄清明细保留类别 / 本体 / 对象 / 得分以便排障（<b>不渲染，但留档</b>）。</p>`
+          },
+          side: `<h2>可观测</h2>
+            <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text-2)">
+              <li>留档字段 <code>clarification</code>（六字段）</li>
+              <li>运行日志 <code>src/logging.ts</code>：<code>intent_focus.clarification.*</code> 六态
+                （发起 / 选择 / 跳过 / 超时 / 中断 / 失败），每条带 req_id / 线程 id / 数字人 id / 结局</li>
+              <li>失败 MUST NOT 静默吞掉</li>
+            </ul>`,
+        },
+      ]
+
+      // ---------------- 渲染 ----------------
+      const stepsEl = document.getElementById('steps')
+      const panel = document.getElementById('panel')
+      const side = document.getElementById('side')
+      const banner = document.getElementById('banner')
+
+      function renderSteps() {
+        stepsEl.innerHTML = ''
+        STEPS.forEach((s, i) => {
+          const div = document.createElement('div')
+          div.className = 'step' + (i === state.step ? ' is-current' : '') + (i < state.step ? ' is-done' : '')
+          div.innerHTML = `<div class="step__idx">${i + 1}</div><div><div class="step__t">${s.t}</div><div class="step__d">${s.d}</div></div>`
+          div.addEventListener('click', () => { state.step = i; render() })
+          stepsEl.append(div)
+        })
+      }
+
+      function render() {
+        renderSteps()
+        const s = STEPS[state.step]
+        panel.innerHTML = s.render()
+        side.innerHTML = s.side ?? ''
+        banner.hidden = true
+        banner.className = 'banner'
+
+        if (state.step === 4) {
+          panel.querySelectorAll('input[type=checkbox]').forEach((box) => {
+            box.addEventListener('change', () => {
+              const id = box.dataset.id
+              if (box.checked) state.selected.add(id)
+              else state.selected.delete(id)
+              render()
+            })
+          })
+          const skip = panel.querySelector('#dlgSkip')
+          if (skip) skip.addEventListener('click', () => { state.outcome = 'skipped'; state.step = 5; render() })
+          const ok = panel.querySelector('#dlgOk')
+          if (ok) ok.addEventListener('click', () => {
+            if (state.selected.size === 0) { state.showError = true; render(); return }
+            state.outcome = 'selected'; state.step = 5; render()
+          })
+        }
+        if (state.step === 1) {
+          banner.hidden = false
+          banner.textContent = '候选 ≤ 10 条：行为全局 top5 + 函数全局 top5；界面只呈现中文标题（得分 / 类别 / 对象 / 本体仅存数据层）。'
+        }
+        if (state.step >= 6) {
+          const ok = state.outcome === 'selected'
+          banner.hidden = false
+          banner.className = ok ? 'banner banner--ok' : 'banner'
+          banner.textContent = ok
+            ? '结局：selected —— 用户选择并入直接命中（绕过阈值），关联对象自动补全，来源标记 clarified。'
+            : `结局：${state.outcome} —— 按「无澄清选择」处理，本轮直接命中只含领域层，对话不中断。`
+        }
+        document.getElementById('prev').disabled = state.step === 0
+        document.getElementById('next').disabled = state.step === STEPS.length - 1
+      }
+
+      document.getElementById('prev').addEventListener('click', () => { if (state.step > 0) { state.step--; render() } })
+      document.getElementById('next').addEventListener('click', () => { if (state.step < STEPS.length - 1) { state.step++; render() } })
+      document.querySelectorAll('[data-outcome]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.outcome = btn.dataset.outcome
+          if (state.outcome !== 'selected') state.selected = new Set()
+          if (state.outcome === 'expired') state.waitMs = TIMEOUT_SECONDS * 1000
+          if (state.step < 5) state.step = 5
+          render()
+        })
+      })
+
+      render()
+    </script>
+  </body>
+</html>

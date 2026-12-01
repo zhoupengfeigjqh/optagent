@@ -350,11 +350,6 @@ export class AgentInstanceFactory {
       ...(req.skill ? { explicitSkill: req.skill } : {}),
     });
     let systemPrompt = extra ? `${basePrompt}\n\n${extra}` : basePrompt;
-    const focusToolTips = req.focusToolTips ?? [];
-    const tailMax = effectiveNextActionsMax(req.nextActionsMax, focusToolTips);
-    if (tailMax !== undefined) {
-      systemPrompt = `${systemPrompt}\n\n${buildTailInstruction(focusToolTips, tailMax)}`;
-    }
     // 028：intent_focus 本轮已在 ruleGateEnabled 读过，透传避免同轮两次读 SOUL 造成口径分裂。
     const planWarn = {
       warn: (msg: string): void => {
@@ -368,6 +363,15 @@ export class AgentInstanceFactory {
       planWarn,
       ruleGateEnabled,
     );
+    const focusToolTips = req.focusToolTips ?? [];
+    // 互斥（2026-11-30）：任务规划开启时不下发下一步提示的收尾指令——
+    // 规划已按步收窄工具，再让模型在收尾时另给一组建议等于两套互斥指令。
+    const tailMax = planEnabled
+      ? undefined
+      : effectiveNextActionsMax(req.nextActionsMax, focusToolTips);
+    if (tailMax !== undefined) {
+      systemPrompt = `${systemPrompt}\n\n${buildTailInstruction(focusToolTips, tailMax)}`;
+    }
     if (guarded.length === 0 || !(llm instanceof PiAiLlmProvider)) {
       // 早退也要留痕：否则"开了规划却没反应"只能靠"日志里没有 plan.started"来推断
       if (planEnabled) {

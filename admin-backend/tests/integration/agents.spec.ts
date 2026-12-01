@@ -152,6 +152,24 @@ describe('POST /api/admin/agents', () => {
     expect(res.json().error.code).toBe('VALIDATION_FAILED');
   });
 
+  it('任务规划与下一步提示同开 → 400 VALIDATION_FAILED（互斥，2026-11-30）', async () => {
+    const res = await fx.app.inject({
+      method: 'POST',
+      url: '/api/admin/agents',
+      payload: {
+        ...validBody,
+        soul: soulDesign(SOUL_MISSION, {
+          intent_focus: true,
+          task_planning: true,
+          next_action_hints: true,
+        }),
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION_FAILED');
+    expect(res.json().error.message).toContain('互斥');
+  });
+
   it('引用清单外的内置工具 / MCP / SKILL → 400 ADM_AGENT_INVALID_REF', async () => {
     const cases = [
       { ...validBody, name: 'a', enabled_tools: ['ghost'] },

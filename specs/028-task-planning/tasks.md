@@ -246,6 +246,15 @@ T000（已完成）
 - 决策追加（2026-11-29，v0.25）：**下线 Laya 规划门禁**，只保留纯规则资格——`plan-gate.ts` 删题面/`planGateBlocks`、`runner.ts` 删 `judgePlanGateScore` 与 `plan_score`/`plan_round_ms` 落档、`run-manager`/`run-consume`/`agent-factory`/`server`/`server-attachments` 删分数与阈值透传、`config.ts` 与 yaml/example/README/.env.example 删 `plan_threshold`/`plan_timeout_ms`；资格改为「意图聚焦提示词 + 本体 skill + 本体行为或函数（含函数）」；测试重写 `plan-gate.spec.ts` 并清理 runner/config 旧门禁用例
 - 决策追加（2026-11-29，v0.26）：**段 1 新增第 ④ 条**——涉及计算统计的步骤（求和、分组聚合、最大、最小、过滤筛选等）优先选用可用工具清单中的函数工具，不得规划为多次查询后自行汇总；清单确无对应函数时才退化为查询步骤（保留退化分支）。只改 `plan/prompt.ts` 的 `ROLE_PROMPT`，系统提示词与第 3/4 段不变；测试 `plan-prompt.spec.ts` +1 例
 
+### Phase 11（与「下一步提示」互斥，FR-038 —— 已交付 2026-11-30）
+
+> 用户 2026-11-30 要求：数字人管理平台上「下一步提示」与「任务规划」要么都不选，要么只能二选一。
+
+- [x] T1101（`admin-backend`：`soul-design.ts` 保存期拒绝两者同开（`VALIDATION_FAILED`，不静默剔除）、`renderSoulMd` 只写一个键（任务规划优先）、`agent-design.ts` 读路径把存量同真收敛为任务规划优先；`tests/unit/soul-design-exclusive-switches.spec.ts` 12 例 + `tests/integration/agents.spec.ts` 端点 1 例）
+- [x] T1102（`admin-frontend` `SoulEditor.vue`：勾选其一即自动关闭另一个 + 组说明与两处开关说明写明互斥；新增 `SoulEditor.exclusive.spec.ts` +6 例（原 `SoulEditor.spec.ts` 已近 500 行上限，按 `McpCallConfigForm.headers.spec.ts` 的拆分惯例独立成文件）。顺带修掉一条**存量红**：标签文案早已由「是否开启下一步动作提示」改为「下一步提示」，断言未同步）
+- [x] T1103（`agent-backend`：`domain/soul.ts` 新增 `resolveNextActionsConfig`（单次读盘同判两个开关），`server-attachments.ts` 接线、`agent-factory.ts` 规划开启时不追加收尾指令；`tests/unit/soul-exclusive-switches.spec.ts` 8 例）
+- 行数复核：`SoulEditor.vue` 461、`soul-design.ts` 337、`agent-design.ts` 420、`domain/soul.ts` 388、`server-attachments.ts` 91，均 ≤500；`agent-factory.ts` **540** 为存量超限（HEAD 536，本次 +4 行，仅调整判据顺序与加一层互斥判断，按「不拆分存量」执行）
+
 ## 规模估算
 
 | 阶段 | 新增/改动文件 | 预计增量行 |

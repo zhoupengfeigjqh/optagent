@@ -8,8 +8,7 @@ import {
   intentFocusDepth,
   isInputRewriteEnabled,
   isIntentFocusEnabled,
-  isNextActionsEnabled,
-  nextActionHintsCount,
+  resolveNextActionsConfig,
 } from './domain/soul.js';
 import type { LlmProvider } from './infra/llm/llm-provider.js';
 import { LayaClient } from './infra/laya-client.js';
@@ -48,10 +47,8 @@ export function buildAttachments(deps: ServerAttachmentsDeps): ServerAttachments
   const nextActionsWarn = createThrottledWarn(logger, 'next-actions.failed');
   const nextActions = new NextActionsStore(root, { logger: nextActionsWarn });
 
-  const nextActionsConfig = (userId: string, agentName: string) => {
-    if (!isNextActionsEnabled(root, userId, agentName, nextActionsWarn)) return null;
-    return { enabled: true, max: nextActionHintsCount(root, userId, agentName, nextActionsWarn) };
-  };
+  const nextActionsConfig = (userId: string, agentName: string) =>
+    resolveNextActionsConfig(root, userId, agentName, nextActionsWarn);
 
   const focusConfig = config.intentFocus;
   const focusSwitchWarn = createThrottledWarn(logger, 'intent-focus.switch.failed');

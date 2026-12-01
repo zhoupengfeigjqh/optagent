@@ -252,14 +252,18 @@ export class AgentDesignService {
     const depth = readStoredFocusDepth(soul.intent_focus_depth);
     const inputRewrite = typeof soul.input_rewrite === 'boolean' ? soul.input_rewrite : false;
     const termNormalize = typeof soul.term_normalize === 'boolean' ? soul.term_normalize : false;
-    const effectiveHints = hints && focus;
+    const planning = typeof soul.task_planning === 'boolean' ? soul.task_planning : false;
+    // 互斥归一（2026-11-30）：存量文档可能两者同真（保存期当时不校验），
+    // 界面上以「任务规划」为准关掉下一步提示，避免出现"两个都开"的非法态。
+    const effectiveHints = hints && focus && !planning;
     if (
       effectiveHints === soul.next_action_hints &&
       count === soul.next_action_hints_count &&
       focus === soul.intent_focus &&
       depth === soul.intent_focus_depth &&
       inputRewrite === soul.input_rewrite &&
-      termNormalize === soul.term_normalize
+      termNormalize === soul.term_normalize &&
+      planning === soul.task_planning
     ) {
       return doc;
     }
@@ -273,6 +277,7 @@ export class AgentDesignService {
         intent_focus_depth: depth,
         input_rewrite: inputRewrite,
         term_normalize: termNormalize,
+        task_planning: planning,
       },
     };
   }

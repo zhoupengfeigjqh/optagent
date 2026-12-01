@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>意图澄清弹窗 Demo · 031</title>
+    <!--
+      意图澄清弹窗（031）可视化 demo —— 纯静态，无外部依赖，双击即可打开。
+      视觉口径与真实实现对齐：
+        - 弹窗基件 = frontend/src/components/common/BaseDialog.vue（原生 <dialog>、居中、圆角、overlay）
+        - 按钮 = frontend/src/components/common/BaseButton.vue（primary / secondary / ghost + disabled）
+        - 色板与间距 = frontend/src/styles/tokens.css
+      口径要点（spec v0.8）：候选行**只呈现中文标题**一条文本——不出现英文标识名、
+      类别 / 读写标签、所属对象、所属本体与得分；有剩余时间倒计时；至少选一项才能确认，也可直接跳过。
+    -->
+    <style>
+      :root {
+        --color-bg: #ffffff;
+        --color-bg-subtle: #f7f8fa;
+        --color-bg-muted: #eef0f4;
+        --color-surface: #ffffff;
+        --color-overlay: rgb(15 20 30 / 45%);
+        --color-border: #e3e6ec;
+        --color-border-strong: #c9cfda;
+        --color-text: #1f2430;
+        --color-text-secondary: #5a6474;
+        --color-text-muted: #8b93a3;
+        --color-text-inverse: #ffffff;
+        --color-primary: #2f6feb;
+        --color-primary-hover: #245ac4;
+        --color-primary-subtle: #e8f0fe;
+        --color-focus-ring: #2f6feb;
+        --color-status-error: #d92d20;
+        --color-status-error-bg: #fdecea;
+        --space-1: 4px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --space-4: 16px;
+        --space-5: 24px;
+        --radius-sm: 4px;
+        --radius-md: 8px;
+        --radius-lg: 12px;
+        --font-size-sm: 13px;
+        --font-size-md: 14px;
+        --font-size-lg: 16px;
+        --line-height-base: 1.6;
+      }
+
+      body {
+        margin: 0;
+        padding: var(--space-6);
+        background: var(--color-bg-subtle);
+        color: var(--color-text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+          'Microsoft YaHei', sans-serif;
+        font-size: var(--font-size-md);
+        line-height: var(--line-height-base);
+      }
+
+      .page {
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      .page h1 {
+        font-size: 20px;
+        margin: 0 0 var(--space-2);
+      }
+      .page__hint {
+        margin: 0 0 var(--space-4);
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-sm);
+      }
+      .page__result {
+        margin-top: var(--space-4);
+        padding: var(--space-4);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        font-size: var(--font-size-sm);
+      }
+      .page__result h2 {
+        margin: 0 0 var(--space-2);
+        font-size: var(--font-size-lg);
+      }
+      .page__result code {
+        background: var(--color-bg-muted);
+        padding: 1px 4px;
+        border-radius: var(--radius-sm);
+      }
+      .page__notes {
+        margin: var(--space-5) 0 0;
+        padding-left: 20px;
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-sm);
+      }
+      .page__toggle {
+        margin-top: var(--space-3);
+        font-size: var(--font-size-sm);
+        color: var(--color-text-secondary);
+      }
+
+      /* ---- 按钮（对齐 BaseButton.vue） ---- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-4);
+        border: 1px solid transparent;
+        border-radius: var(--radius-md);
+        font: inherit;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .btn--primary {
+        background: var(--color-primary);
+        color: var(--color-text-inverse);
+      }
+      .btn--primary:hover:not(:disabled) {
+        background: var(--color-primary-hover);
+      }
+      .btn--secondary {
+        background: var(--color-surface);
+        border-color: var(--color-border);
+        color: var(--color-text);
+      }
+      .btn--ghost {
+        background: transparent;
+        color: var(--color-text-muted);
+      }
+      .btn--ghost:hover:not(:disabled) {
+        background: var(--color-bg-subtle);
+        color: var(--color-text);
+      }
+      .btn:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      /* ---- 弹窗（对齐 BaseDialog.vue） ---- */
+      .base-dialog {
+        margin: auto;
+        width: min(560px, 92vw);
+        max-width: none;
+        padding: 0;
+        border: none;
+        border-radius: var(--radius-lg);
+        background: transparent;
+      }
+      .base-dialog::backdrop {
+        background: var(--color-overlay);
+      }
+      .base-dialog__panel {
+        display: flex;
+        flex-direction: column;
+        max-height: 80vh;
+        border-radius: var(--radius-lg);
+        background: var(--color-surface);
+        box-shadow: 0 16px 40px rgb(15 20 30 / 22%);
+      }
+      .base-dialog__header {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        border-bottom: 1px solid var(--color-border);
+      }
+      .base-dialog__title {
+        min-width: 0;
+        margin: 0;
+        font-size: var(--font-size-lg);
+        font-weight: 600;
+      }
+      .base-dialog__close {
+        display: inline-flex;
+        margin-left: auto;
+        padding: var(--space-1);
+        border: none;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--color-text-muted);
+        font-size: var(--font-size-md);
+        cursor: pointer;
+      }
+      .base-dialog__body {
+        flex: 1;
+        padding: var(--space-4);
+        overflow-y: auto;
+      }
+      .base-dialog__footer {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: var(--space-2);
+        padding: var(--space-4);
+        border-top: 1px solid var(--color-border);
+      }
+
+      /* ---- 倒计时 ---- */
+      .countdown {
+        padding: 2px var(--space-2);
+        border-radius: var(--radius-full, 999px);
+        background: var(--color-bg-muted);
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-sm);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .countdown--urgent {
+        background: var(--color-status-error-bg);
+        color: var(--color-status-error);
+      }
+
+      /* ---- 候选列表 ---- */
+      .meta {
+        margin: 0 0 var(--space-3);
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-sm);
+      }
+      .candidates {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+      .candidate {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-3);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        cursor: pointer;
+      }
+      .candidate:hover {
+        background: var(--color-bg-subtle);
+      }
+      .candidate:has(input:checked) {
+        border-color: var(--color-primary);
+        background: var(--color-primary-subtle);
+      }
+      .candidate input {
+        margin: 0;
+        width: 16px;
+        height: 16px;
+        accent-color: var(--color-primary);
+        flex: none;
+      }
+      .candidate__title {
+        font-weight: 600;
+        color: var(--color-text);
+      }
+
+      .error {
+        margin: var(--space-3) 0 0;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
+        background: var(--color-status-error-bg);
+        color: var(--color-status-error);
+        font-size: var(--font-size-sm);
+      }
+      .footer__hint {
+        margin: 0 auto 0 0;
+        color: var(--color-text-muted);
+        font-size: var(--font-size-sm);
+      }
+
+      /* 灰度演示：验证「去掉全部颜色后信息不丢失」 */
+      body.grayscale {
+        filter: grayscale(1);
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="page">
+      <h1>意图澄清弹窗（031）Demo</h1>
+      <p class="page__hint">
+        模拟场景：本体 skill <b>订单调度</b> 已命中，但<b>行为与函数都没聚焦上</b> →
+        轮内挂起澄清，请用户点选本轮聚焦点。候选行<b>只有中文标题</b>，
+        不显示英文标识名、类别 / 读写、所属对象、所属本体与得分。
+      </p>
+      <button class="btn btn--primary" id="open">打开澄清弹窗</button>
+      <button class="btn btn--secondary" id="fail">模拟后端 400（保留已选）</button>
+      <label class="page__toggle"
+        ><input type="checkbox" id="gray" /> 灰度模式（验证去色后信息不丢失）</label
+      >
+      <div class="page__result" id="result" hidden></div>
+
+      <ul class="page__notes">
+        <li>候选 ≤ 10 条：行为全局 top5 + 函数全局 top5（得分只用于排序，**不展示**）</li>
+        <li>候选行只呈现**中文标题**一条文本；对象 / 所属领域在勾选后由系统自动并入三层结构</li>
+        <li>标题固定「请问你想聚焦哪方面信息（可多选）」；右上角为剩余时间倒计时（独立计时）</li>
+        <li>至少选一项才能确认；「跳过」不中断本轮，按「只有领域层」继续</li>
+        <li>Esc = 跳过，且**不丢弃**已选（下次打开仍在）</li>
+      </ul>
+    </div>
+
+    <dialog class="base-dialog" id="dlg" aria-labelledby="dlg-title">
+      <div class="base-dialog__panel">
+        <header class="base-dialog__header">
+          <h2 class="base-dialog__title" id="dlg-title">请问你想聚焦哪方面信息（可多选）</h2>
+          <span class="countdown" id="countdown" aria-live="polite">剩余 300 秒</span>
+          <button class="base-dialog__close" id="close" aria-label="关闭">✕</button>
+        </header>
+
+        <div class="base-dialog__body">
+          <p class="meta">领域：订单调度（本体 skill）· 已判分候选 10 条（行为 5 / 函数 5）</p>
+          <ul class="candidates" id="candidates"></ul>
+          <p class="error" id="error" role="alert" hidden></p>
+        </div>
+
+        <footer class="base-dialog__footer">
+          <p class="footer__hint" id="hint">未选择任何项</p>
+          <button class="btn btn--ghost" id="skip">跳过</button>
+          <button class="btn btn--primary" id="confirm" disabled>确认（0）</button>
+        </footer>
+      </div>
+    </dialog>
+
+    <script>
+      // 数据层候选 = 已判分条目（行为 5 + 函数 5），已按得分降序排列。
+      // 展示层只用 label（中文标题）；desc / group / tags / kind / score 只留在数据层（留档与排障），不渲染。
+      const OPTIONS = [
+        { id: 'b:order_scheduling::submit_purchase_order', label: '提交采购订单', desc: 'submit_purchase_order', group: '订单调度', tags: ['写行为', '对象：采购订单'], kind: '写行为', score: 0.92 },
+        { id: 'b:order_scheduling::approve_purchase_order', label: '审批采购单', desc: 'approve_purchase_order', group: '订单调度', tags: ['写行为', '对象：采购单'], kind: '写行为', score: 0.78 },
+        { id: 'b:order_scheduling::query_transit_order', label: '查询在途订单', desc: 'query_transit_order', group: '订单调度', tags: ['读行为', '对象：采购订单'], kind: '读行为', score: 0.71 },
+        { id: 'b:inventory::query_stock_level', label: '查询库存水位', desc: 'query_stock_level', group: '库存调度', tags: ['读行为', '对象：库存'], kind: '读行为', score: 0.55 },
+        { id: 'b:order_scheduling::cancel_purchase_order', label: '取消采购订单', desc: 'cancel_purchase_order', group: '订单调度', tags: ['写行为', '对象：采购订单'], kind: '写行为', score: 0.41 },
+        { id: 'f:order_scheduling::sum_order_amount', label: '订单金额合计', desc: 'sum_order_amount', group: '订单调度', tags: ['函数', '对象：采购订单、结算单'], kind: '函数', score: 0.88 },
+        { id: 'f:order_scheduling::convert_unit_price', label: '采购单价换算', desc: 'convert_unit_price', group: '订单调度', tags: ['函数', '对象：采购订单'], kind: '函数', score: 0.66 },
+        { id: 'f:inventory::calc_available_stock', label: '库存可用量计算', desc: 'calc_available_stock', group: '库存调度', tags: ['函数', '对象：库存'], kind: '函数', score: 0.49 },
+        { id: 'f:supplier::score_supplier', label: '供应商绩效评分', desc: 'score_supplier', group: '供应商管理', tags: ['函数', '对象：供应商'], kind: '函数', score: 0.37 },
+        { id: 'f:logistics::estimate_delivery_days', label: '交付周期估算', desc: 'estimate_delivery_days', group: '物流调度', tags: ['函数', '对象：物流单'], kind: '函数', score: 0.24 },
+      ]
+
+      const dlg = document.getElementById('dlg')
+      const list = document.getElementById('candidates')
+      const confirmBtn = document.getElementById('confirm')
+      const hint = document.getElementById('hint')
+      const errorBox = document.getElementById('error')
+      const countdown = document.getElementById('countdown')
+      const result = document.getElementById('result')
+
+      const TIMEOUT = 300
+      let remaining = TIMEOUT
+      let timer = null
+      const selected = new Set()
+
+      function render() {
+        list.innerHTML = ''
+        for (const opt of OPTIONS) {
+          const li = document.createElement('li')
+          const label = document.createElement('label')
+          label.className = 'candidate'
+
+          const box = document.createElement('input')
+          box.type = 'checkbox'
+          box.checked = selected.has(opt.id)
+          box.setAttribute('aria-label', `选择聚焦点：${opt.label}`)
+          box.addEventListener('change', () => {
+            if (box.checked) selected.add(opt.id)
+            else selected.delete(opt.id)
+            syncFooter()
+          })
+
+          const title = document.createElement('span')
+          title.className = 'candidate__title'
+          title.textContent = opt.label // 唯一呈现项：中文标题
+
+          label.append(box, title)
+          li.append(label)
+          list.append(li)
+        }
+      }
+
+      function syncFooter() {
+        const n = selected.size
+        confirmBtn.textContent = `确认（${n}）`
+        confirmBtn.disabled = n === 0
+        confirmBtn.title = n === 0 ? '请至少选择一个聚焦点' : ''
+        hint.textContent =
+          n === 0 ? '未选择任何项' : `已选 ${n} 项：${[...selected].map((id) => OPTIONS.find((o) => o.id === id).label).join('、')}`
+        errorBox.hidden = true
+      }
+
+      function tick() {
+        remaining -= 1
+        countdown.textContent = `剩余 ${remaining} 秒`
+        countdown.classList.toggle('countdown--urgent', remaining <= 30)
+        if (remaining <= 0) {
+          clearInterval(timer)
+          timer = null
+          closeDialog()
+          showResult('超时（倒计时归零）→ 按「跳过」处理：本轮按只有领域层继续', [])
+        }
+      }
+
+      function openDialog() {
+        remaining = TIMEOUT
+        countdown.textContent = `剩余 ${remaining} 秒`
+        countdown.classList.remove('countdown--urgent')
+        errorBox.hidden = true
+        syncFooter()
+        dlg.showModal()
+        if (!timer) timer = setInterval(tick, 1000)
+      }
+
+      function closeDialog() {
+        if (dlg.open) dlg.close()
+        if (timer) {
+          clearInterval(timer)
+          timer = null
+        }
+      }
+
+      function showResult(headline, labels) {
+        result.hidden = false
+        result.innerHTML = ''
+        const h = document.createElement('h2')
+        h.textContent = headline
+        result.append(h)
+        if (labels.length > 0) {
+          const p = document.createElement('p')
+          p.innerHTML = `已并入直接命中（绕过阈值，来源 <code>clarified</code>）：${labels.join('、')}`
+          result.append(p)
+          const p2 = document.createElement('p')
+          p2.innerHTML =
+            '三层结构：<code>订单调度</code> → <code>采购订单</code> / <code>结算单</code> → ' +
+            `<code>${labels.join('</code> / <code>')}</code>`
+          result.append(p2)
+        }
+      }
+
+      document.getElementById('open').addEventListener('click', openDialog)
+      document.getElementById('close').addEventListener('click', () => {
+        closeDialog()
+        showResult('直接关闭 → 按「跳过」处理（已选保留在弹窗内，下次打开仍在）', [])
+      })
+      document.getElementById('skip').addEventListener('click', () => {
+        closeDialog()
+        showResult(
+          `已跳过意图澄清 → 本轮按「只有领域层」继续（已选 ${selected.size} 项保留，未提交）`,
+          [],
+        )
+      })
+      confirmBtn.addEventListener('click', () => {
+        const labels = [...selected].map((id) => OPTIONS.find((o) => o.id === id).label)
+        closeDialog()
+        showResult('已确认选择 → 并入本轮直接命中', labels)
+      })
+      // 模拟后端 400 CLARIFICATION_INVALID：保留弹窗与已选
+      document.getElementById('fail').addEventListener('click', () => {
+        if (!dlg.open) openDialog()
+        errorBox.hidden = false
+        errorBox.textContent = '请至少选择一个聚焦点'
+      })
+      // Esc = 跳过，且不丢弃已选
+      dlg.addEventListener('cancel', (event) => {
+        event.preventDefault()
+        closeDialog()
+        showResult(
+          `Esc → 按「跳过」处理（本轮只有领域层）；已选 ${selected.size} 项保留，未提交`,
+          [],
+        )
+      })
+      document.getElementById('gray').addEventListener('change', (e) => {
+        document.body.classList.toggle('grayscale', e.target.checked)
+      })
+
+      render()
+      syncFooter()
+    </script>
+  </body>
+</html>

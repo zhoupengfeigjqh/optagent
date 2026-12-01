@@ -254,6 +254,34 @@ export function nextActionHintsCount(
 }
 
 /**
+ * 007 + 028（2026-11-30）：一次性判「下一步动作提示」本轮是否生效。
+ *
+ * 互斥：任务规划开启时下一步提示整体不生效（既不追加收尾指令，也不产卡片）——
+ * 两者产物互斥（规划按步收窄工具 / 收尾另给下一步建议），同开等于给模型两套互斥指令。
+ * 单次读盘同时判两个开关，避免同轮多次读 SOUL 造成口径分裂。
+ */
+export function resolveNextActionsConfig(
+  optAgentRoot: string,
+  userId: string,
+  agentName: string,
+  logger?: { warn(msg: string): void },
+): { enabled: boolean; max: number } | null {
+  return readSoulField(
+    optAgentRoot,
+    userId,
+    agentName,
+    (meta) => {
+      if (meta.taskPlanning && meta.intentFocus) return null;
+      if (!meta.nextActionHints) return null;
+      return { enabled: true, max: meta.nextActionHintsCount };
+    },
+    null,
+    '读取数字人开关失败按关闭处理',
+    logger,
+  );
+}
+
+/**
  * 工具**暴露给模型**的名字。
  *
  * 与 `infra/mcp/mcp-tool-adapter.ts:120` 的命名规则同口径：MCP 工具带服务前缀
