@@ -9,6 +9,7 @@ import type { ViewLinkTarget } from '../utils/view-link'
 import { useAgents } from './useAgents'
 import { useChatHeaderActions } from './useChatHeaderActions'
 import { useChatInteraction } from './useChatInteraction'
+import { useChatClarification } from './useChatClarification'
 import { useChatStream } from './useChatStream'
 import { stripMentionTokens, useFileMention } from './useFileMention'
 import { useMentionComposer } from './useMentionComposer'
@@ -23,6 +24,7 @@ import { useSessionSearch } from './useSessionSearch'
 import { useTermNormalize } from './useTermNormalize'
 import { useThreads } from './useThreads'
 import { useThrottledText } from './useThrottledText'
+import { useThrottledSegments } from './useThrottledSegments'
 import { useSession } from './useAppSession'
 import { useToast } from './useToast'
 import { useUploadPanel } from './useUploadPanel'
@@ -70,6 +72,8 @@ export function useChatPanel() {
 
   const streamingTextView = useThrottledText(chat.streamingText)
   const streamingThinkingView = useThrottledText(chat.streamingThinking)
+  // 032：气泡优先渲染 `segments`，不节流它等于节流没生效（每帧全量重解析 markdown）
+  const streamingSegmentsView = useThrottledSegments(chat.segments)
 
   const streaming = computed(() => {
     const phase = chat.phase.value
@@ -81,7 +85,7 @@ export function useChatPanel() {
       text: streamingTextView.value,
       thinking: streamingThinkingView.value,
       toolCalls: chat.toolCalls.value,
-      segments: chat.segments.value,
+      segments: streamingSegmentsView.value,
       // 静默兜底（TR-66）：超过 2.5s 没有任何业务事件时，气泡底部改说「响应较慢，仍在等待…」
       stalled: chat.stalled.value,
       error: chat.error.value,
@@ -95,12 +99,20 @@ export function useChatPanel() {
   const isFailed = computed(() => chat.phase.value === RUN_PHASE.FAILED)
   const errorInfo = computed<ErrorInfo | null>(() => chat.error.value)
   const sending = computed(() => chat.phase.value === RUN_PHASE.STREAMING)
+  /** 033：预检中（含既有的 MCP 就绪等待）——驱动输入区禁用与提示文案，不参与 Esc 的中断判定 */
+  const preparing = computed(
+    () => mcpReady.preparing.value || chat.phase.value === RUN_PHASE.PREPARING,
+  )
+  const preparingHint = computed(() =>
+    mcpReady.preparing.value ? '正在连接 MCP 服务…' : '正在准备…',
+  )
   const hasMessages = computed(() => threads.messages.value.length > 0)
 
   const pendingUserMessage = computed(() => chat.pendingUserMessage.value)
 
 
   const hitl = useChatInteraction(chat, threads)
+  const clarification = useChatClarification(chat)
 
 
   async function onSend(
@@ -113,8 +125,10 @@ export function useChatPanel() {
       skipTermCheck?: boolean
       skill?: string | null
     },
-    options: { settleBeforeReturn?: boolean } = {},
+    options: { settleBeforeReturn?: boolean; reuseClientMessageId?: string } = {},
   ): Promise<boolean> {
+    // 033：预检窗口内再次进入一律忽略（Esc 走 stop，不经过这里）
+    if (chat.phase.value === RUN_PHASE.PREPARING) return false
     // 正在等 MCP 就绪：直接忽略重复点击（否则会排队发两轮）
     if (mcpReady.preparing.value) return false
 
@@ -149,52 +163,63 @@ export function useChatPanel() {
       return false
     }
 
-    // 026：合成话术是机器生成的，不对它弹术语替换确认（否则"文件/查看"这类词会莫名弹窗）
-    const manual =
-      !attachmentOnly &&
-      payload.skipTermCheck !== true &&
-      !payload.guidance &&
-      !payload.toolTips &&
-      payload.skipIntentFocus !== true
-    if (manual && (await termGate.review({ content, payload, options }))) return false
+    // 033：进入预检窗口。此后每一步都是 await，任一处都可能被重复点击闯入
+    chat.beginPreparing()
+    try {
+      // 026：合成话术是机器生成的，不对它弹术语替换确认（否则"文件/查看"这类词会莫名弹窗）
+      const manual =
+        !attachmentOnly &&
+        payload.skipTermCheck !== true &&
+        !payload.guidance &&
+        !payload.toolTips &&
+        payload.skipIntentFocus !== true
+      if (manual && (await termGate.review({ content, payload, options }))) return false
 
-    await mcpReady.waitMcpReady()
+      await mcpReady.waitMcpReady()
 
-    const attachments = await uploadPanel.flushPending(payload.attachments)
-    if (attachments === null) return false
+      const attachments = await uploadPanel.flushPending(payload.attachments)
+      if (attachments === null) return false
 
-    if (!threads.activeId.value) {
-      await threads.create()
       if (!threads.activeId.value) {
+        await threads.create()
+        if (!threads.activeId.value) {
+          return false
+        }
+      }
+
+      const previous = payload.content
+      chat.draft.value = ''
+      nextSteps.reset()
+      const run = chat.send({
+        content,
+        // 033：只有重试才带上既有键；首发送由 `useChatStream` 在真正发出时生成
+        ...(options.reuseClientMessageId !== undefined
+          ? { clientMessageId: options.reuseClientMessageId }
+          : {}),
+        attachments,
+        ...(payload.guidance ? { guidance: payload.guidance } : {}),
+        ...(payload.toolTips && payload.toolTips.length > 0 ? { toolTips: payload.toolTips } : {}),
+        ...(payload.skipIntentFocus === true ? { skipIntentFocus: true } : {}),
+        ...(selectedSkill ? { skill: selectedSkill } : {}),
+      })
+      if (options.settleBeforeReturn === false) {
+        // 弹窗即刻关闭。`chat.send` 内部永不 reject（错误一律转 phase），故 fire-and-forget 安全；
+        void run
+        return true
+      }
+      await run
+      if (chat.phase.value === RUN_PHASE.FAILED) {
+        chat.draft.value = previous
         return false
       }
-    }
-
-    const previous = payload.content
-    chat.draft.value = ''
-    nextSteps.reset()
-    const run = chat.send({
-      content,
-      attachments,
-      ...(payload.guidance ? { guidance: payload.guidance } : {}),
-      ...(payload.toolTips && payload.toolTips.length > 0 ? { toolTips: payload.toolTips } : {}),
-      ...(payload.skipIntentFocus === true ? { skipIntentFocus: true } : {}),
-      ...(selectedSkill ? { skill: selectedSkill } : {}),
-    })
-    if (options.settleBeforeReturn === false) {
-      // 弹窗即刻关闭。`chat.send` 内部永不 reject（错误一律转 phase），故 fire-and-forget 安全；
-      void run
+      uploadPanel.commitPending(attachments)
+      mention.reset()
+      skill.reset()
       return true
+    } finally {
+      // `chat.send` 已把 phase 推进到 STREAMING 时这里是无操作（带守卫）
+      chat.clearPreparing()
     }
-    await run
-    if (chat.phase.value === RUN_PHASE.FAILED) {
-      chat.draft.value = previous
-      return false
-    }
-    uploadPanel.commitPending(attachments)
-    mention.reset()
-    skill.reset()
-    return true
   }
 
   const termGate = useTermNormalize({ api: session.termNormalize, send: onSend })
@@ -216,7 +241,9 @@ export function useChatPanel() {
     if (sending.value) {
       return
     }
-    void onSend({ ...payload, skipTermCheck: true })
+    // 033：重试是同一次意图 → 复用该轮的幂等键（重新生成才换新值）
+    const reuseClientMessageId = chat.lastRetryableTurn.value?.clientMessageId
+    void onSend({ ...payload, skipTermCheck: true }, { reuseClientMessageId })
   }
 
   function onRetryFailedRun(): void {
@@ -340,10 +367,12 @@ export function useChatPanel() {
     isFailed,
     errorInfo,
     sending,
-    preparing: mcpReady.preparing,
+    preparing,
+    preparingHint,
     hasMessages,
     pendingUserMessage,
     ...hitl,
+    ...clarification,
     onSend,
     onStop,
     onRegenerate,

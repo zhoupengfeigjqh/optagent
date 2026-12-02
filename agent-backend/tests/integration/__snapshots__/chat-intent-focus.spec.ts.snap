@@ -13,6 +13,20 @@ exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭�
   "functions": [],
   "input": "帮我创建一笔原材料采购单",
   "input_truncated": false,
+  "layers": {
+    "capabilities": [],
+    "domains": [
+      {
+        "is_ontology": true,
+        "ontology_id": "1",
+        "ontology_name": "原材料采购和库存",
+        "order": 0,
+        "score": 0.9,
+        "skill_name": "onto-skill",
+      },
+    ],
+    "objects": [],
+  },
   "model": "laya-multilingual",
   "prompt": "［聚焦参考］以下为背景知识，不是工具清单；工具调用仍以工具清单为准。
 技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）",

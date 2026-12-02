@@ -53,13 +53,21 @@ services:
     logging: *default-logging
 
   bom:
-    build: ./bom-service
+    build:
+      context: ./bom-service-v2
+      args:
+        # 2026-12-02：默认值改为国内镜像（1.21GB 权重直连 huggingface.co 常超时）；
+        # 需要直连的机器仍可用根 `.env` 或 shell 环境变量覆盖。
+        HARRIER_HF_ENDPOINT: ${HARRIER_HF_ENDPOINT:-https://hf-mirror.com}
     container_name: optagent-bom
     ports:
       - "8102:8000"
     env_file:
-      - path: ./bom-service/.env
+      - path: ./bom-service-v2/.env
         required: false
+    volumes:
+      # 模型请求缓存：重建/重启容器后仍可复用同一份输入的响应
+      - optagent_bom_cache:/cache
     restart: unless-stopped
     logging: *default-logging
 
@@ -171,3 +179,5 @@ volumes:
   # 显式命名：备份/迁移时认这个名字，且不随项目目录名变化（不写 name 会变成 <项目名>_optagent_mysql_data）
   optagent_mysql_data:
     name: optagent_mysql_data
+  optagent_bom_cache:
+    name: optagent_bom_cache

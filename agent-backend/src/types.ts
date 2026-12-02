@@ -16,6 +16,8 @@ export interface HistoryMessage {
   role: 'user' | 'assistant';
   content: string;
   id?: string;
+  /** 033：客户端幂等键，只写在 user 消息上（assistant 不写，避免同名字段歧义） */
+  client_message_id?: string;
   ts?: string;
   status?: 'completed' | 'failed';
   usage?: { input_tokens: number; output_tokens: number };

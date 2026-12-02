@@ -512,3 +512,37 @@ describe('放大态 —— 可放大判据与收敛（011）', () => {
     ]).toEqual(before)
   })
 })
+
+describe('openFile —— 只能下载的文件类型', () => {
+  it('`.zip` → 只给下载入口，不预检、不取正文', async () => {
+    const files = filesStub()
+    const store = createPreviewStore({ files })
+
+    await store.openFile({ dir: '共享空间', filename: '包.zip' })
+
+    expect(store.view.value).toBe('content')
+    expect(store.loading.value).toBe(false)
+    expect(store.content.value).toEqual({
+      renderMode: 'download',
+      text: null,
+      url: '/api/files/download?dir=共享空间&filename=包.zip',
+      error: null,
+    })
+    expect(files.probePreview).not.toHaveBeenCalled()
+    expect(files.fetchPreviewText).not.toHaveBeenCalled()
+    expect(files.fetchPreviewWorkbook).not.toHaveBeenCalled()
+  })
+
+  it('无扩展名（不支持的类型）→ 同样只给下载入口', async () => {
+    const files = filesStub()
+    const store = createPreviewStore({ files })
+
+    await store.openFile({ dir: '共享空间', filename: 'README' })
+
+    expect(store.content.value).toMatchObject({
+      renderMode: 'download',
+      url: '/api/files/download?dir=共享空间&filename=README',
+    })
+    expect(files.probePreview).not.toHaveBeenCalled()
+  })
+})

@@ -8,10 +8,11 @@
  */
 import type { IntentFocusDisposition } from './state.js';
 import type { IntentFocusRecordDraft, RewriteFocusRecord } from './store.js';
-import { buildRecordDraft, type ConceptEntry } from './record.js';
+import { buildRecordDraft, type ClarificationRecordInput, type ConceptEntry } from './record.js';
 import type {
   CapabilitySelection,
   ExpandedBehavior,
+  FocusLayers,
   SkillDecision,
 } from './types.js';
 
@@ -39,6 +40,10 @@ export interface RecordFields {
   upstreamBehaviors?: readonly ExpandedBehavior[];
   downstreamBehaviors?: readonly ExpandedBehavior[];
   rewrite?: Partial<RewriteFocusRecord>;
+  /** 031：三层快照（可选；缺省即不写该键） */
+  layers?: FocusLayers;
+  /** 031：澄清留痕（可选；缺省即不写该键） */
+  clarification?: ClarificationRecordInput;
 }
 
 export interface FocusRecordWriterLogger {
@@ -99,6 +104,8 @@ export class FocusRecordWriter {
       warnings: fields.warnings,
       error: fields.error,
       ...(fields.rewrite ? { rewrite: fields.rewrite } : {}),
+      ...(fields.layers ? { layers: fields.layers } : {}),
+      ...(fields.clarification ? { clarification: fields.clarification } : {}),
     });
     try {
       await store.append(target.userId, target.agentName, target.threadId, draft);

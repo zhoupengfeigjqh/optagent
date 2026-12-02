@@ -2,6 +2,7 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
 
 import type { ThreadsApi } from '../api/threads'
+import type { IntentClarificationSnapshot } from '../api/clarification-types'
 import type {
   Conversation,
   ErrorInfo,
@@ -29,6 +30,8 @@ export interface ThreadsDeps {
   currentAgentName: Readonly<Ref<string | null>>
   toast?: ToastStore
   pageSize?: number
+  /** 031：把线程详情里的未决澄清回填到澄清闸门（断连 / 刷新页面后仍可见） */
+  restoreClarification?: (snapshot: IntentClarificationSnapshot) => void
 }
 
 export interface ThreadsStore {
@@ -63,6 +66,8 @@ export interface ThreadsStore {
   exportMarkdown(id: string): Promise<string | null>
   /** 本地改写某条消息的反馈（供 `useChatStream` 做乐观更新与回滚，不发请求） */
   patchFeedback(messageId: string, value: FeedbackValue): void
+  /** 033：把本轮两条消息并进列表（按 id 去重；供 `done` 到达时即时补齐） */
+  appendTurn(user: Message, assistant: Message): void
 }
 
 export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
@@ -103,7 +108,22 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     limit.value = HISTORY_EXPANDED_LIMIT
   }
 
-  async function create(): Promise<void> {
+  /**
+   * 033：并发调用共享同一个请求。
+   *
+   * 两处 `onSend` 同时走到这里时都会看到 `activeId` 为空，各发一次 create 就会在服务端
+   * 留下第二条空会话；共享 Promise 让后来者等前一个结果。
+   */
+  let creating: Promise<void> | null = null
+
+  function create(): Promise<void> {
+    creating ??= doCreate().finally(() => {
+      creating = null
+    })
+    return creating
+  }
+
+  async function doCreate(): Promise<void> {
     const agentName = deps.currentAgentName.value
     if (!agentName) {
       deps.toast?.push('error', '请先选择数字人')
@@ -142,18 +162,23 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
       return
     }
 
-    loading.value = true
+    // `loading` 只表示「会话列表在加载」；拉详情不该让它变成加载态（否则侧栏整块被替换）
     error.value = null
     try {
       const detail = await deps.threads.detail(threadId, { limit: pageSize })
+      // 032：await 期间用户可能已切到别的会话（done 触发的 refresh 与点选并发），
+      // 迟到的响应不得覆盖当前视图。
+      if (deps.activeThreadId.value !== threadId) return
       messages.value = detail.messages
       total.value = detail.total
       running.value = detail.running
       pendingInteraction.value = detail.pending_interaction
+      // 031：断连 / 刷新页面后，未决澄清仍要能看到
+      if (detail.pending_clarification) {
+        deps.restoreClarification?.(detail.pending_clarification)
+      }
     } catch (cause) {
       error.value = toErrorInfo(cause)
-    } finally {
-      loading.value = false
     }
   }
 
@@ -171,6 +196,7 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     const offset = messages.value.length
     try {
       const detail = await deps.threads.detail(threadId, { limit: pageSize, offset })
+      if (deps.activeThreadId.value !== threadId) return
       const known = new Set(messages.value.map((message) => message.id))
       const older = detail.messages.filter((message) => !known.has(message.id))
       messages.value = [...older, ...messages.value]
@@ -276,6 +302,19 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     )
   }
 
+  /**
+   * 033：把 `done` 补齐的两条消息并进列表。
+   *
+   * 按 id 去重：后台校准会用同一批 id 再覆盖一次，重复的只可能是同一对。
+   */
+  function appendTurn(user: Message, assistant: Message): void {
+    const known = new Set(messages.value.map((message) => message.id))
+    const next = [user, assistant].filter((message) => !known.has(message.id))
+    if (next.length === 0) return
+    messages.value = [...messages.value, ...next]
+    total.value += next.length
+  }
+
   return {
     list,
     visible,
@@ -301,6 +340,7 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     rename,
     exportMarkdown,
     patchFeedback,
+    appendTurn,
   }
 }
 

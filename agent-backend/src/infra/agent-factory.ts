@@ -47,6 +47,7 @@ import { PiAiLlmProvider } from './llm/pi-ai-provider.js';
 import type { AsyncToolContext } from './mcp/async-result-url.js';
 import { McpManager } from './mcp/mcp-manager.js';
 import { mcpToolsAsAgentTools } from './mcp/mcp-tool-adapter.js';
+import { mergeListedTools } from './mcp/list-tools-merge.js';
 
 export interface ChatAgent extends PooledInstance {
   readonly config: AgentConfigBundle;
@@ -55,6 +56,17 @@ export interface ChatAgent extends PooledInstance {
   mcpStatusOf(server: string): McpConnectionStatus;
   probeMcp(): Promise<string[]>;
   mcpReady(timeoutMs: number): Promise<boolean>;
+  /**
+   * 032：**提前**拉取外部服务能力清单（不装配、不包装、不改任何工具语义）。
+   *
+   * 只做一件事：把每台可用服务的 `tools/list` 先打出去，结果落进 `McpManager`
+   * 的实例级缓存。随后 `runWith` 真正装配时命中缓存/复用同一在途请求，等于把这段
+   * RPC 从「聚焦之后」挪到「聚焦进行中」。
+   *
+   * 失败静默：缓存里没有东西，装配时照常重新请求 —— 与未调用本方法完全等价，
+   * 因此它不会带来任何功能变化，也不会成为功能前置条件。
+   */
+  prefetchTools?(): void;
   run(req: AgentRunRequest): AsyncIterable<LlmEvent>;
 }
 
@@ -66,6 +78,8 @@ export interface AgentFactoryDeps {
   mcpTimeoutMs: number;
   /** 单服务建连超时（毫秒）；缺省取 `mcpTimeoutMs`（测试路径） */
   mcpConnectTimeoutMs?: number;
+  /** 032：能力清单独立超时（毫秒）；缺省取 `mcpTimeoutMs`（测试路径） */
+  mcpListTimeoutMs?: number;
   /**
    * 2026-10-15：请求级模型覆盖的临时 provider 的有界重试口径。
    * 缺省 = 不重试（测试默认；生产由 `server.ts` 注入 `config.llmRetry`）。
@@ -102,7 +116,7 @@ export class AgentInstanceFactory {
 
   /** 创建实例：配置加载失败抛 AgentConfigError；MCP 异步并发建连，不等待 */
   async create(key: PoolKey): Promise<ChatAgent> {
-    const { root, logger, mcpTimeoutMs, mcpConnectTimeoutMs } = this.deps;
+    const { root, logger, mcpTimeoutMs, mcpConnectTimeoutMs, mcpListTimeoutMs } = this.deps;
     const agentDir = path.join(userAgentsDir(root, key.userId), key.agentName);
     const config = loadAgentConfig(agentDir, {
       logger: {
@@ -113,6 +127,7 @@ export class AgentInstanceFactory {
     const mcp = new McpManager({
       timeoutMs: mcpTimeoutMs,
       ...(mcpConnectTimeoutMs !== undefined ? { connectTimeoutMs: mcpConnectTimeoutMs } : {}),
+      ...(mcpListTimeoutMs !== undefined ? { listTimeoutMs: mcpListTimeoutMs } : {}),
       logger: {
         warn: (msg: string) => logger.warn({ alert: true, agent_name: key.agentName }, msg),
       },
@@ -164,6 +179,13 @@ export class AgentInstanceFactory {
       probeMcp: () => mcp.probe(),
       mcpReady: (timeoutMs) => mcp.waitSettled(timeoutMs),
       dispose: () => mcp.closeAll(),
+      prefetchTools: () => {
+        for (const server of instance.config.mcpServers) {
+          if (!mcp.isAvailable(server.name)) continue;
+          // 失败一律吞掉：装配路径自己会重试/降级，这里只负责"早点问"
+          void mcp.listTools(server.name).catch(() => {});
+        }
+      },
       run: (req) => this.runWith(instance, mcp, req, scopeGuard, ruleGate),
     };
     return instance;
@@ -184,6 +206,7 @@ export class AgentInstanceFactory {
     });
     const tools: AgentTool[] = [];
     const builtinNames = new Set<string>();
+    const assembleStartedAt = Date.now();
     const ruleGateEnabled = isIntentFocusEnabled(
       this.deps.root,
       inst.key.userId,
@@ -221,9 +244,13 @@ export class AgentInstanceFactory {
       for (const builtinTool of builtinTools) builtinNames.add(builtinTool.name);
       tools.push(...builtinTools);
     }
-    for (const server of inst.config.mcpServers) {
-      if (!mcp.isAvailable(server.name)) continue;
-      try {
+    // 032：能力清单**并行**获取。`allSettled` 按输入顺序返回，因此工具顺序仍严格等于
+    // `mcpServers` 配置顺序（提示词字节序不变 → 上游缓存与评测基线不受影响）；
+    // 单台失败只跳过自己，与原 `try/catch` 语义一致。
+    const mcpServers = inst.config.mcpServers.filter((server) => mcp.isAvailable(server.name));
+    const listStartedAt = Date.now();
+    const listed = await Promise.allSettled(
+      mcpServers.map(async (server): Promise<AgentTool[]> => {
         const toolInfos = await mcp.listTools(server.name);
         const visibleToolInfos = scopeToolsByAllowlist(toolInfos, server.allowedTools);
         const fileCtx = server.fileArgs
@@ -256,28 +283,52 @@ export class AgentInstanceFactory {
           asyncToolContext(server, inst.key.userId, inst.key.agentName, req.threadId, this.deps),
           server.toolLabels,
         );
-        if (req.interactionSink && needsConfirmation(server.confirmation)) {
-          for (const t of agentTools) {
+        // 回调内不再走 `req.*` 的类型收窄：先取出局部常量，避免闭包丢失非空判定
+        const sink = req.interactionSink;
+        if (sink && needsConfirmation(server.confirmation)) {
+          return agentTools.map((t) => {
             const rawName = t.name.startsWith(`${server.name}__`)
               ? t.name.slice(server.name.length + 2)
               : t.name;
-            tools.push(
-              toolNeedsConfirmation(server.confirmation, rawName)
-                ?
-                  wrapToolWithInteraction(t, req.interactionSink, server.rulesFields?.[rawName])
-                : t,
-            );
-          }
-        } else {
-          tools.push(...agentTools);
+            return toolNeedsConfirmation(server.confirmation, rawName)
+              ? wrapToolWithInteraction(t, sink, server.rulesFields?.[rawName])
+              : t;
+          });
         }
-      } catch (err) {
-        logger.warn(
-          { err, alert: true, agent_name: inst.key.agentName, event: 'mcp.listTools.failed' },
-          `MCP server ${server.name} 工具表获取失败，按不可用降级`,
-        );
-      }
+        return agentTools;
+      }),
+    );
+    const listMs = Date.now() - listStartedAt;
+    const merged = mergeListedTools(mcpServers, listed);
+    tools.push(...merged.tools);
+    for (const failure of merged.failed) {
+      logger.warn(
+        {
+          err: failure.reason,
+          alert: true,
+          agent_name: inst.key.agentName,
+          mcp_server: failure.server.name,
+          event: 'mcp.listTools.failed',
+        },
+        `MCP server ${failure.server.name} 工具表获取失败，按不可用降级`,
+      );
     }
+    // 032 埋点：装配耗时（首字前的一段）。与 `run.end` / `chat.request.prepared` 合起来
+    // 才能把「客户等第一个字」拆到具体阶段。
+    logger.info(
+      {
+        event: 'tools.assembled',
+        scope: 'run',
+        user_id: inst.key.userId,
+        thread_id: req.threadId,
+        agent_name: inst.key.agentName,
+        assemble_ms: Date.now() - assembleStartedAt,
+        mcp_list_ms: listMs,
+        mcp_servers: mcpServers.length,
+        tools: tools.length,
+      },
+      `工具装配完成：${tools.length} 个工具（外部服务 ${mcpServers.length} 个，清单 ${listMs}ms）`,
+    );
 
     // 兜底出口接到 `interruptRun`（与用户点"停止"同路径，不留错误码）：软收尾只给
     const suspension = createToolSuspension(() => req.interruptRun?.());

@@ -20,6 +20,7 @@ const DETAIL_FIXTURE: ThreadDetail = {
   total: 0,
   running: false,
   pending_interaction: null,
+  pending_clarification: null,
   messages: [],
 }
 
@@ -249,5 +250,190 @@ describe('ThreadsStore.exportMarkdown —— 导出全文（2026-10-16）', () =
 
     await expect(store.exportMarkdown('th_unknown')).resolves.toBeNull()
     expect(calls.detail).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * 032：迟到的响应不得覆盖当前视图。
+ *
+ * 触发场景真实存在：A 会话 `done` 触发的 refresh 与用户点选 B 并发，
+ * 若 A 的响应后到，消息列表会变成 A 的内容而侧栏高亮的是 B。
+ */
+describe('会话归属守卫（032）', () => {
+  it('refresh 期间切走：迟到的响应被丢弃', async () => {
+    const { api, calls } = makeApi()
+    const { store, activeThreadId } = makeStore(api)
+    activeThreadId.value = 'th_a'
+
+    let release: ((v: ThreadDetail) => void) | undefined
+    calls.detail.mockImplementationOnce(
+      () =>
+        new Promise<ThreadDetail>((resolve) => {
+          release = resolve
+        }),
+    )
+
+    const pending = store.refresh()
+    activeThreadId.value = 'th_b'
+    release?.({ ...DETAIL_FIXTURE, thread_id: 'th_a', messages: ONE_MESSAGE, total: 1 })
+    await pending
+
+    expect(store.messages.value).toEqual([])
+  })
+
+  it('loadMore 期间切走：迟到的旧消息不追加到新会话', async () => {
+    const { api, calls } = makeApi()
+    const { store, activeThreadId } = makeStore(api)
+    activeThreadId.value = 'th_1'
+    calls.detail.mockResolvedValueOnce({ ...DETAIL_FIXTURE, messages: ONE_MESSAGE, total: 100 })
+    await store.refresh()
+    expect(store.messages.value).toHaveLength(1)
+
+    let release: ((v: ThreadDetail) => void) | undefined
+    calls.detail.mockImplementationOnce(
+      () =>
+        new Promise<ThreadDetail>((resolve) => {
+          release = resolve
+        }),
+    )
+    const pending = store.loadMore()
+    activeThreadId.value = 'th_2'
+    release?.({ ...DETAIL_FIXTURE, messages: [], total: 200 })
+    await pending
+
+    expect(store.messages.value).toHaveLength(1)
+  })
+})
+
+/**
+ * 033：两处 `onSend` 同时进来时都会看到 activeThreadId 为空。
+ * 若各发一次 create，服务端就会留下第二条空会话——故必须共享同一个请求。
+ */
+describe('useThreads.create —— 并发只建一条会话（033）', () => {
+  it('并发两次 create：只发一次请求，两个调用都等到同一个结果', async () => {
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const createSpy = vi.fn(async () => {
+      await gate
+      return { thread_id: 'th_new', created_at: '', title: null }
+    })
+    const { api } = makeApi({ create: createSpy })
+    const { store, activeThreadId } = makeStore(api)
+
+    const first = store.create()
+    const second = store.create()
+    release?.()
+    await Promise.all([first, second])
+
+    expect(createSpy).toHaveBeenCalledTimes(1)
+    expect(activeThreadId.value).toBe('th_new')
+  })
+
+  it('上一次结束后守卫自动解除：再次创建仍发请求', async () => {
+    const { api, calls } = makeApi()
+    const { store } = makeStore(api)
+
+    await store.create()
+    await store.create()
+
+    expect(calls.create).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('useThreads.appendTurn —— 033 本地补齐', () => {
+  const USER: Message = {
+    id: 'm_u1',
+    role: 'user',
+    content: '你好',
+    ts: '2026-01-01T00:00:00.000Z',
+    feedback: null,
+  }
+  const ASSISTANT: Message = {
+    id: 'm_a1',
+    role: 'assistant',
+    content: '回答',
+    ts: '2026-01-01T00:00:00.000Z',
+    status: 'completed',
+    feedback: null,
+  }
+
+  it('追加一对，total 同增', () => {
+    const { api } = makeApi()
+    const { store } = makeStore(api)
+
+    store.appendTurn(USER, ASSISTANT)
+
+    expect(store.messages.value.map((message) => message.id)).toEqual(['m_u1', 'm_a1'])
+    expect(store.total.value).toBe(2)
+  })
+
+  it('校准用同一批 id 再写一次：条数与 total 都不变', () => {
+    const { api } = makeApi()
+    const { store } = makeStore(api)
+
+    store.appendTurn(USER, ASSISTANT)
+    store.appendTurn(USER, ASSISTANT)
+
+    expect(store.messages.value).toHaveLength(2)
+    expect(store.total.value).toBe(2)
+  })
+
+  it('只缺助手那条时，只补缺的那条', () => {
+    const { api } = makeApi()
+    const { store } = makeStore(api)
+
+    store.appendTurn(USER, ASSISTANT)
+    store.appendTurn(USER, { ...ASSISTANT, id: 'm_a2' })
+
+    expect(store.messages.value.map((message) => message.id)).toEqual(['m_u1', 'm_a1', 'm_a2'])
+    expect(store.total.value).toBe(3)
+  })
+})
+
+/**
+ * `loading` 表示「会话列表在加载」。切会话只拉详情，若也置它，
+ * 侧栏（唯一消费者）会把整块列表换成加载占位 —— 表现为点一下闪一下。
+ */
+describe('useThreads.loading —— 只跟列表加载走', () => {
+  it('refresh 等详情期间不置 loading', async () => {
+    const { api, calls } = makeApi()
+    const { store, activeThreadId } = makeStore(api)
+    activeThreadId.value = 'th_1'
+    let release: ((value: ThreadDetail) => void) | undefined
+    calls.detail.mockImplementationOnce(
+      () =>
+        new Promise<ThreadDetail>((resolve) => {
+          release = resolve
+        }),
+    )
+
+    const pending = store.refresh()
+    await Promise.resolve()
+    expect(store.loading.value).toBe(false)
+
+    release?.(DETAIL_FIXTURE)
+    await pending
+    expect(store.loading.value).toBe(false)
+  })
+
+  it('loadList 仍按列表加载态工作', async () => {
+    const { api, calls } = makeApi()
+    const { store } = makeStore(api)
+    let release: ((value: Conversation[]) => void) | undefined
+    calls.list.mockImplementationOnce(
+      () =>
+        new Promise<Conversation[]>((resolve) => {
+          release = resolve
+        }),
+    )
+
+    const pending = store.loadList()
+    expect(store.loading.value).toBe(true)
+
+    release?.([])
+    await pending
+    expect(store.loading.value).toBe(false)
   })
 })

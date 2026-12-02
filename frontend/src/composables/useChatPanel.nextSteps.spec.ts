@@ -49,6 +49,8 @@ function makeSession(options: { agentSelected?: boolean; activeThread?: string |
       lastRetryableTurn: ref(null),
       pendingInteraction: ref(null),
       send,
+      beginPreparing: vi.fn(),
+      clearPreparing: vi.fn(),
       stop: noop,
       recover: noop,
       submitFeedback: noop,

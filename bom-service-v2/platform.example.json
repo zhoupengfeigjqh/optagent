@@ -1,0 +1,12 @@
+{
+  "name": "bom",
+  "transport": "http",
+  "url": "http://bom:8000/mcp",
+  "allowed_tools": ["bom_merge"],
+  "tool_labels": {
+    "bom_merge": "合并 BOM"
+  },
+  "file_args": {
+    "bom_merge": {"master_path": "url", "children_zip_path": "url"}
+  }
+}

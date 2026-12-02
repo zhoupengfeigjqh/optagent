@@ -19,6 +19,17 @@ const DONE_SCRIPT = [
   '',
 ].join('\n')
 
+/** 033：`done` 带 user 行字段的脚本（与服务端 finalize 同源）。 */
+const DONE_WITH_IDS = [
+  'event: content',
+  'data: {"delta":"你好"}',
+  '',
+  'event: done',
+  'data: {"finish_reason":"completed","usage":{"input_tokens":1,"output_tokens":2},"duration_seconds":1.2,"message_id":"m_1","agent_name":"demo","user_message_id":"m_0","user_message_ts":"2026-01-01T00:00:00.000Z","message_ts":"2026-01-01T00:00:00.000Z"}',
+  '',
+  '',
+].join('\n')
+
 function sseFetch(script: string): typeof fetch {
   return (async () =>
     new Response(script, {
@@ -54,10 +65,12 @@ describe('useChatStream —— 乐观用户气泡（十七次调整）', () => {
     await flush()
 
     expect(store.phase.value).toBe(RUN_PHASE.STREAMING)
-    expect(store.pendingUserMessage.value).toEqual({
+    // 033：乐观气泡现在带幂等键，其余字段口径不变
+    expect(store.pendingUserMessage.value).toMatchObject({
       content: '帮我看看这份计划',
       attachments,
     })
+    expect(store.pendingUserMessage.value?.clientMessageId).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
 
     void store.stop()
     await pending
@@ -82,6 +95,84 @@ describe('useChatStream —— 乐观用户气泡（十七次调整）', () => {
     expect(body.skill).toBe('supplier-query')
     expect(store.pendingUserMessage.value?.skill).toBe('supplier-query')
     await pending
+  })
+
+  it('033：首发送的 client_message_id 与乐观气泡上的键同源', async () => {
+    let body: Record<string, unknown> = {}
+    const fetchImpl = ((url: string, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      return PENDING_FETCH(url, init)
+    }) as unknown as typeof fetch
+    const store = createChatStreamStore(makeDeps({ fetchImpl }))
+
+    const pending = store.send({ content: '你好', attachments: [] })
+    await flush()
+
+    const id = store.pendingUserMessage.value?.clientMessageId
+    expect(id).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+    expect(body.client_message_id).toBe(id)
+
+    void store.stop()
+    await pending
+  })
+
+  it('033：调用方带回的键原样复用（重试不再生成新值）', async () => {
+    let body: Record<string, unknown> = {}
+    const inner = sseFetch(DONE_SCRIPT)
+    const fetchImpl = ((url: string, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      return inner(url, init)
+    }) as unknown as typeof fetch
+    const store = createChatStreamStore(makeDeps({ fetchImpl }))
+
+    await store.send({ content: '你好', attachments: [], clientMessageId: 'c_reused_0001' })
+
+    expect(body.client_message_id).toBe('c_reused_0001')
+  })
+
+  describe('033：预备态的四条进出路径', () => {
+    it('idle → preparing，且此时没有待补的助手气泡', () => {
+      const store = createChatStreamStore(makeDeps({}))
+
+      store.beginPreparing()
+
+      expect(store.phase.value).toBe(RUN_PHASE.PREPARING)
+      expect(store.pendingUserMessage.value).toBeNull()
+    })
+
+    it('非 idle 时不抢相位（已完成的一轮不会被拉回预备态）', async () => {
+      const store = createChatStreamStore(makeDeps({ fetchImpl: sseFetch(DONE_SCRIPT) }))
+
+      await store.send({ content: '你好', attachments: [] })
+      expect(store.phase.value).toBe(RUN_PHASE.COMPLETED)
+
+      store.beginPreparing()
+
+      expect(store.phase.value).toBe(RUN_PHASE.COMPLETED)
+    })
+
+    it('preparing → idle（预检被中止时收敛）', () => {
+      const store = createChatStreamStore(makeDeps({}))
+
+      store.beginPreparing()
+      store.clearPreparing()
+
+      expect(store.phase.value).toBe(RUN_PHASE.IDLE)
+    })
+
+    it('已进入流式后 clearPreparing 不生效（不能把本轮打回 idle）', async () => {
+      const store = createChatStreamStore(makeDeps({ fetchImpl: PENDING_FETCH }))
+
+      store.beginPreparing()
+      const pending = store.send({ content: '你好', attachments: [] })
+      expect(store.phase.value).toBe(RUN_PHASE.STREAMING)
+
+      store.clearPreparing()
+      expect(store.phase.value).toBe(RUN_PHASE.STREAMING)
+
+      void store.stop()
+      await pending
+    })
   })
 
   it('术语替换后：气泡显示的就是实际提交的替换文本（2026-11-07 展示与提交同源）', async () => {
@@ -323,5 +414,102 @@ describe('useChatStream —— 跨轮隔离（2026-10-27）', () => {
 
     expect(store.phase.value).toBe(RUN_PHASE.COMPLETED)
     expect(store.error.value).toBeNull()
+  })
+})
+
+describe('useChatStream —— 首字延迟记录（032）', () => {
+  it('首个 content 事件即记录（发送时刻 → 首字），后续增量不覆盖', async () => {
+    let clock = 1_000
+    const store = createChatStreamStore(makeDeps({ now: () => clock }))
+
+    const pending = store.send({ content: '你好', attachments: [] })
+    // 发送已取过起点（1000）；流中的首个 content 在此刻到达
+    clock = 1_234
+    await pending
+
+    expect(store.firstTokenMs.value).toBe(234)
+  })
+
+  it('未出字（仅 done）保持 null：不把「没回答」记成「秒回」', async () => {
+    const store = createChatStreamStore(
+      makeDeps({
+        now: () => 1_000,
+        fetchImpl: sseFetch(
+          'event: done\ndata: {"finish_reason":"completed","usage":{"input_tokens":1,"output_tokens":0},"duration_seconds":0.2,"message_id":"m_1","agent_name":"demo"}\n\n',
+        ),
+      }),
+    )
+
+    await store.send({ content: '你好', attachments: [] })
+
+    expect(store.firstTokenMs.value).toBeNull()
+  })
+
+  it('reset() 清空上一轮的首字延迟', async () => {
+    let clock = 1_000
+    const store = createChatStreamStore(makeDeps({ now: () => clock }))
+
+    const pending = store.send({ content: '你好', attachments: [] })
+    clock = 1_500
+    await pending
+    expect(store.firstTokenMs.value).toBe(500)
+
+    store.reset()
+    expect(store.firstTokenMs.value).toBeNull()
+  })
+})
+
+describe('033：done 到达即本地补齐，不等历史刷新', () => {
+  it('带 user 行字段：立即 completed，补齐两条消息，校准在后台跑', async () => {
+    let release: (() => void) | undefined
+    const onTurnFinished = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+    const appendTurn = vi.fn()
+    const store = createChatStreamStore(
+      makeDeps({ fetchImpl: sseFetch(DONE_WITH_IDS), onTurnFinished, appendTurn }),
+    )
+
+    // 校准 promise 永不 resolve，若 `send` 仍在等它就会挂死
+    await store.send({ content: '你好', attachments: [] })
+
+    expect(store.phase.value).toBe(RUN_PHASE.COMPLETED)
+    expect(appendTurn).toHaveBeenCalledWith('th_1', {
+      user: {
+        id: 'm_0',
+        role: 'user',
+        content: '你好',
+        ts: '2026-01-01T00:00:00.000Z',
+        feedback: null,
+      },
+      assistant: {
+        id: 'm_1',
+        role: 'assistant',
+        content: '你好',
+        ts: '2026-01-01T00:00:00.000Z',
+        status: 'completed',
+        usage: { input_tokens: 1, output_tokens: 2 },
+        feedback: null,
+      },
+    })
+
+    release?.()
+  })
+
+  it('旧服务端缺 user 行字段：仍等历史刷新后再切相（回退路径）', async () => {
+    const appendTurn = vi.fn()
+    const onTurnFinished = vi.fn(async () => undefined)
+    const store = createChatStreamStore(
+      makeDeps({ fetchImpl: sseFetch(DONE_SCRIPT), onTurnFinished, appendTurn }),
+    )
+
+    await store.send({ content: '你好', attachments: [] })
+
+    expect(onTurnFinished).toHaveBeenCalledWith('th_1')
+    expect(appendTurn).not.toHaveBeenCalled()
+    expect(store.phase.value).toBe(RUN_PHASE.COMPLETED)
   })
 })

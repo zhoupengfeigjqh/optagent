@@ -33,6 +33,8 @@ function makeSession() {
       lastRetryableTurn: ref(null),
       pendingInteraction: ref(null),
       send,
+      beginPreparing: vi.fn(),
+      clearPreparing: vi.fn(),
       stop: noop,
       recover: vi.fn(),
       submitFeedback: noop,

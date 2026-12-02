@@ -223,6 +223,51 @@ describe('MCP 调用事件埋点：服务 / 工具 / 耗时 / 错误分类（202
     });
   });
 
+  it('isError:true（MCP 规范内的工具失败）：记 ok=false / protocol，且结果标红', async () => {
+    const events: McpCallEvent[] = [];
+    const { logger, warns } = captureLogger();
+    const [tool] = mcpToolsAsAgentTools(
+      {
+        callTool: async () => ({
+          content: [{ type: 'text', text: '文件格式不支持' }],
+          isError: true,
+        }),
+      } as unknown as McpManager,
+      'svc',
+      [EVENT_TOOL] as never,
+      RUNTIME,
+      undefined,
+      undefined,
+      (event) => events.push(event),
+      logger,
+    );
+
+    const result = await exec(tool!, { image: 'a.png' });
+
+    // 错误正文仍走信封抽取：模型读到的是服务端文案本身，不是 CallToolResult JSON
+    expect(result.content[0]?.text).toBe('文件格式不支持');
+    expect(readToolError(result.details)).toMatchObject({
+      code: 'MCP_TOOL_ERROR',
+      message: '文件格式不支持',
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      service: 'svc',
+      tool: 'ocr_image',
+      ok: false,
+      errorKind: 'protocol',
+      userId: 'admin',
+      threadId: 'th_123',
+    });
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toMatchObject({
+      alert: true,
+      event: 'mcp.tool.error',
+      service: 'svc',
+      tool: 'ocr_image',
+    });
+  });
+
   it('无运行上下文：事件照记，用户/会话为 null（不静默丢事件）', async () => {
     const events: McpCallEvent[] = [];
     const [tool] = mcpToolsAsAgentTools(

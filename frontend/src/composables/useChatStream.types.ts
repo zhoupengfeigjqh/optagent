@@ -1,8 +1,9 @@
-import type { ComputedRef, Ref } from 'vue'
+import type { Ref } from 'vue'
 
 import type {
   ErrorInfo,
   FeedbackValue,
+  Message,
   FileReference,
   InteractionSnapshot,
   InteractionSubmitResponse,
@@ -10,6 +11,11 @@ import type {
   Usage,
 } from '../api/types'
 import type { ThreadNextSteps } from '../api/threads'
+import type {
+  ClarificationSubmitRequest,
+  ClarificationSubmitResponse,
+  IntentClarificationSnapshot,
+} from '../api/clarification-types'
 import type { RunPhase, ToolStatus } from '../constants/events'
 import type { InteractionSubmitBody } from './useInteractionGate'
 import type { ToastStore } from './useToast'
@@ -45,6 +51,8 @@ export interface PendingUserMessage {
   content: string
   attachments: FileReference[]
   skill?: string
+  /** 033：本次意图的幂等键；重试路径复用它，重新生成换新值 */
+  clientMessageId?: string
 }
 
 export interface ChatStreamDeps {
@@ -53,6 +61,8 @@ export interface ChatStreamDeps {
   getAgentName?: () => string | null
   stopRun?: (threadId: string) => Promise<void>
   onTurnFinished?: (threadId: string) => void | Promise<void>
+  /** 033：把本轮两条消息直接并进当前列表（按 id 去重；校准结果随后覆盖同一对） */
+  appendTurn?: (threadId: string, turn: { user: Message; assistant: Message }) => void
   applyNextActions?: (steps: ThreadNextSteps) => void
   /** 读取某条消息当前反馈（失败回滚用） */
   feedbackOf?: (messageId: string) => FeedbackValue
@@ -62,6 +72,11 @@ export interface ChatStreamDeps {
     threadId: string,
     body: InteractionSubmitBody,
   ) => Promise<InteractionSubmitResponse>
+  /** 031：澄清提交（与工具确认并列，另一套错误码） */
+  submitClarification?: (
+    threadId: string,
+    body: ClarificationSubmitRequest,
+  ) => Promise<ClarificationSubmitResponse>
   toast?: ToastStore
   storage?: Storage | null
   now?: () => number
@@ -88,14 +103,24 @@ export interface ChatStreamStore {
   lastRetryableTurn: Readonly<Ref<PendingUserMessage | null>>
   /** 本轮本地计时起点（毫秒；仅用于兜底展示） */
   startedAt: Readonly<Ref<number | null>>
-  hasThinking: ComputedRef<boolean>
+  /** 032：本轮首字延迟（发送 → 首个 content 事件，毫秒）；未出字为 `null` */
+  firstTokenMs: Readonly<Ref<number | null>>
   stalled: Readonly<Ref<boolean>>
   pendingInteraction: Readonly<Ref<InteractionSnapshot | null>>
   restoreInteraction(snapshot: InteractionSnapshot): void
   submitInteraction(args: Record<string, unknown>): Promise<{ close: boolean; message?: string }>
   rejectInteraction(): Promise<void>
+  /** 031：意图澄清挂起（与 `pendingInteraction` 并列、互斥） */
+  pendingClarification: Readonly<Ref<IntentClarificationSnapshot | null>>
+  /** 031：剩余秒数倒计时（逐秒更新） */
+  clarificationRemainingSeconds: Readonly<Ref<number>>
+  restoreClarification(snapshot: IntentClarificationSnapshot): void
+  submitClarification(selected: string[]): Promise<{ close: boolean; message?: string }>
+  skipClarification(): Promise<void>
   send(payload: {
     content: string
+    /** 033：重试时带回上一轮的幂等键；缺省由 `send` 现场生成 */
+    clientMessageId?: string
     attachments: FileReference[]
     guidance?: string
     toolTips?: ToolTip[]
@@ -104,6 +129,9 @@ export interface ChatStreamStore {
   }): Promise<void>
   /** 提交消息反馈：乐观更新 + 失败回滚；同值重复提交 = 取消（V-08） */
   submitFeedback(messageId: string, value: FeedbackValue): Promise<void>
+  /** 033：进入 / 退出「预检中」；两者都只在自身 phase 下生效，供 `try/finally` 安全收敛 */
+  beginPreparing(): void
+  clearPreparing(): void
   stop(): Promise<void>
   recover(): Promise<void>
   reset(): void

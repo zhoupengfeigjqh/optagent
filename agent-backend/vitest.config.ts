@@ -6,7 +6,13 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json', 'json-summary'],
       include: ['src/**/*.ts'],
-      exclude: ['src/types.ts', 'src/domain/intent-focus/types.ts', '**/*.d.ts'],
+      exclude: [
+        'src/types.ts',
+        'src/domain/intent-focus/types.ts',
+        //   纯类型文件（只有类型声明，无可执行语句）：豁免覆盖率统计
+        'src/domain/intent-focus/runner.types.ts',
+        '**/*.d.ts',
+      ],
       thresholds: {
         //    "地板 = 实测值略下方"的口径抬到 66/61/65/67。地板只可上调，不得下调。
         statements: 66,
@@ -232,6 +238,37 @@ export default defineConfig({
         },
         //   LLM 适配：tools 空 / thinking 关 / 超时与中止可区分 / 请求级模型 —— 实测 stmts 95.45 / branch 84.61
         'src/infra/rewrite-llm.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        // 2026-12-01（031）：意图聚焦分层与轮内澄清
+        'src/domain/clarification.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/domain/intent-focus/layers.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/domain/intent-focus/clarification.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/domain/intent-focus/ontology-index.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/domain/intent-focus/clarification-orchestrator.ts': {
           statements: 80,
           branches: 80,
           functions: 80,

@@ -4,6 +4,14 @@ export function genMessageId(now: number): string {
   return `m_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+/**
+ * 一轮对话的关联键：请求进入时生成，贯穿该轮的全部日志。
+ * 与 message id 分开，因为一轮可能落多条消息（用户 + 助手）。
+ */
+export function genTurnId(now: number): string {
+  return `t_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export function refsText(attachments: FileReference[]): string {
   return `\n[引用文件] ${attachments.map((a) => `${a.dir}/${a.filename}`).join('；')}`;
 }

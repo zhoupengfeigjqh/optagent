@@ -372,3 +372,38 @@ describe('027 指代改写：SOUL 开关读取（部署后即生效）', () => {
     }
   });
 });
+
+/**
+ * 改写口径回归（FR-044，031）：改写文本**只作聚焦素材**，
+ * 不进会话历史 / 消息数组 / `systemExtra` 的聚焦段 / SSE 事件 / 下一步动作卡片
+ * （027 契约 C-1）。
+ */
+describe('027 指代改写：口径回归（FR-044）', () => {
+  it('改写文本不进历史 / systemExtra 聚焦段 / SSE / 卡片', async () => {
+    const env = await setup({ rewrite: true });
+    const thread = ctxOf(env.app).threadStore.create(USER, AGENT);
+
+    await send(env.app, thread.threadId, ORIGINAL);
+    const second = await send(env.app, thread.threadId, FOLLOW_UP);
+    expect(second.statusCode).toBe(200);
+    // 改写确实发生了（否则下面几条断言无意义）
+    expect(env.llmLog.rewritePrompts).toHaveLength(1);
+
+    // SSE 事件
+    expect(second.payload).not.toContain(REWRITTEN);
+
+    // 会话历史 / 消息数组（摘要与记忆的来源）
+    const raw = historyRaw(env.root, thread.threadId);
+    expect(raw).not.toContain(REWRITTEN);
+
+    // systemExtra 的聚焦段与卡片通道：留档与下发同源
+    const records = new IntentFocusStore(env.root).readAll(USER, AGENT, thread.threadId);
+    expect(records).toHaveLength(2);
+    for (const record of records) {
+      expect(record.prompt).not.toContain(REWRITTEN);
+      expect(record.tool_tip_behaviors.map((tip) => tip.title)).not.toContain(REWRITTEN);
+    }
+    // 改写文本只在留档里可查（排障用），不在任何用户可见通道
+    expect(records[1]!.rewrite_query).toBe(REWRITTEN);
+  });
+});

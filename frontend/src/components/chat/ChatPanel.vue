@@ -7,10 +7,11 @@
  * - 全部接线（事件编排、UI 开关、生命周期）集中在 `useChatPanel()`，
  *   本组件只负责 props 相关的布局派生与渲染（宪章原则二：单文件 ≤500 行）
  */
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, watch } from 'vue'
 
 import type { AgentStarter } from '../../api/types'
 import { useChatPanel } from '../../composables/useChatPanel'
+import { useChatEscape } from '../../composables/useChatEscape'
 import { canSendContent } from '../../utils/can-send'
 import { EMPTY_DATA_HINT_TEXT } from '../../utils/empty-data-hint'
 import { toUserMessage } from '../../utils/error-message'
@@ -25,6 +26,7 @@ import ComposerToolbar from './ComposerToolbar.vue'
 import MentionPicker from './MentionPicker.vue'
 import MentionPopup from './MentionPopup.vue'
 import InteractionDialog from './InteractionDialog.vue'
+import IntentClarifyDialog from './IntentClarifyDialog.vue'
 import MessageList from './MessageList.vue'
 import PlanProgressBar from './PlanProgressBar.vue'
 import ProducedBell from './ProducedBell.vue'
@@ -61,12 +63,19 @@ const {
   errorInfo,
   sending,
   preparing,
+  preparingHint,
   hasMessages,
   pendingUserMessage,
   pendingInteraction,
   interactionError,
   onSubmitInteraction,
   onRejectInteraction,
+  // 031：意图澄清（与 HITL 并列的另一类弹窗）
+  pendingClarification,
+  clarificationRemainingSeconds,
+  clarificationError,
+  onSubmitClarification,
+  onSkipClarification,
   onSend,
   onStop,
   onRegenerate,
@@ -193,36 +202,14 @@ function onStarterClick(starter: AgentStarter): void {
   })
 }
 
-/* ---------- Esc：中断本轮（2026-10-16） ---------- */
+/* ---------- Esc：中断本轮（2026-10-16；031 抽为独立 composable） ---------- */
 
-/**
- * Esc = 点「终止」。按下一律走同一条**优先级瀑布**，顺序错了就是灾难（该关的弹窗没关、
- * 反而把正在输出的回答掐了）：
- *
- * 1. 打开的原生 `<dialog>` → 让路。弹窗的 Esc 语义是"关掉它"（`BaseDialog` 系全部基于
- *    原生 dialog），此时中断本轮属于误伤；
- * 2. `@引用`面板 / 会话内搜索 → 它们各自已有 Esc 处理，这里不重复消费；
- * 3. 本轮正在流式 → 中断（复用 `onStop`，与「终止」按钮同一条链路）；
- * 4. 其余 → 不拦。
- *
- * 监听挂在 `window` 而非输入框上：用户此刻可能正把焦点放在消息列表或右侧预览区，
- * 要求"必须先点回输入框才能停"没有道理（键盘可达性，宪章原则四）。
- */
-function onEscapeKey(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || event.defaultPrevented) return
-  if (document.querySelector('dialog[open]')) return
-  if (mention.open.value || skill.open.value || search.isOpen.value) return
-  if (!sending.value) return
-  event.preventDefault()
-  onStop()
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onEscapeKey)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onEscapeKey)
+useChatEscape({
+  mentionOpen: () => mention.open.value,
+  skillOpen: () => skill.open.value,
+  searchOpen: () => search.isOpen.value,
+  sending: () => sending.value,
+  onStop,
 })
 </script>
 
@@ -340,7 +327,7 @@ onBeforeUnmount(() => {
       />
 
       <!-- 发送前的 MCP 就绪等待（2026-10-18）：必须可见，否则"点了没反应"会被当成卡死 -->
-      <p v-if="preparing" class="chat-panel__mcp-pending" role="status">正在连接 MCP 服务…</p>
+      <p v-if="preparing" class="chat-panel__mcp-pending" role="status">{{ preparingHint }}</p>
 
       <Composer
         :model-value="chat.draft.value"
@@ -460,6 +447,16 @@ onBeforeUnmount(() => {
         @reject="onRejectInteraction"
       />
 
+      <!-- 031：意图澄清（候选只渲染中文标题；倒计时归零按跳过收尾） -->
+      <IntentClarifyDialog
+        v-if="pendingClarification"
+        :clarification="pendingClarification"
+        :remaining-seconds="clarificationRemainingSeconds"
+        :server-error="clarificationError"
+        @submit="onSubmitClarification"
+        @skip="onSkipClarification"
+      />
+
       <!-- 018：术语替换确认（只有手动输入且真的发生替换时才打开） -->
       <TermNormalizeDialog
         v-if="pendingTerm"
@@ -486,83 +483,4 @@ onBeforeUnmount(() => {
   </section>
 </template>
 
-<style scoped>
-.chat-panel {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  /* 中栏宽度只由栅格轨道决定：不许被子内容的 min-content 反推撑宽。
-     否则拖动右侧分隔条时，含代码块 / nowrap 表格的消息会把整列顶在旧宽度上，
-     文字不再重排，多出来的部分被 `.app-shell__main` 裁掉（看着像被右栏盖住）。 */
-  min-width: 0;
-}
-
-.chat-panel__body {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-}
-
-.chat-panel__body > * {
-  flex: 1;
-  min-height: 0;
-  /* 横向 flex 项默认 `min-width: auto` = 内容最小宽，必须显式归零才能跟着轨道收缩 */
-  min-width: 0;
-}
-
-/* 首屏引导（`.chat-hero`）的样式随 `ChatHero.vue` 走：那块布局只属于它 */
-.chat-panel__error {
-  flex: none;
-  margin: 0 var(--space-5) var(--space-2);
-}
-
-.chat-panel__upload {
-  flex: none;
-  margin: 0 var(--space-5) var(--space-2);
-}
-
-/* 发送前等待 MCP 连接结果：贴近输入区、不抢视觉焦点（文字即状态，不只靠颜色） */
-.chat-panel__mcp-pending {
-  flex: none;
-  margin: 0 var(--space-5) var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.chat-panel__access-loading,
-.chat-panel__blocked {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-6);
-  text-align: center;
-}
-
-.chat-panel__access-loading {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.chat-panel__blocked h2 {
-  margin: 0;
-  font-size: var(--font-size-lg);
-}
-
-.chat-panel__blocked p {
-  max-width: 440px;
-  margin: var(--space-3) 0 0;
-  color: var(--color-text-secondary);
-  line-height: 1.8;
-}
-
-/* `@` 面板是 `fixed` 浮层（见 MentionPopup）：坐标由脚本写死，任何 margin
-   都会把它从光标处推走，故这里显式清零；也不再参与流内排版。 */
-.chat-panel__mention {
-  flex: none;
-  margin: 0;
-}
-</style>
+<style scoped src="./chat-panel.css"></style>

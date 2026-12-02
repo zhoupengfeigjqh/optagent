@@ -215,3 +215,108 @@ describe('InteractionGate：算法规则参数字段名（rules_field）', () =>
     expect(gate.snapshot()).not.toHaveProperty('rules_field');
   });
 });
+
+describe('InteractionGate：澄清挂起（2026-12-01）', () => {
+  const CLARIFICATION = {
+    options: [
+      {
+        id: 'b:ont-1::B1',
+        label: '创建采购单',
+        description: 'B1',
+        group: '原材料采购和库存',
+        tags: ['写行为'],
+        score: 0.7,
+      },
+    ],
+    minSelect: 1,
+    allowSkip: true,
+    title: '请问你想聚焦哪方面信息（可多选）',
+    timeoutSeconds: 300,
+  };
+
+  it('发起澄清挂起：onCreated 收到带 clarification 的负载', async () => {
+    const created: InteractionRequestPayload[] = [];
+    const gate = new InteractionGate({ onCreated: (payload) => created.push(payload) });
+    const req = gate.requestClarification(CLARIFICATION);
+
+    expect(created).toHaveLength(1);
+    expect(created[0]?.clarification).toMatchObject({
+      title: '请问你想聚焦哪方面信息（可多选）',
+      min_select: 1,
+      allow_skip: true,
+      timeout_seconds: 300,
+    });
+    expect(created[0]?.clarification?.options[0]).toMatchObject({
+      id: 'b:ont-1::B1',
+      label: '创建采购单',
+    });
+
+    gate.settleClarification(created[0]!.clarification!.clarification_id, 'reject');
+    await req;
+  });
+
+  it('提交落定：返回选中的候选 id 列表', async () => {
+    const gate = new InteractionGate();
+    const req = gate.requestClarification(CLARIFICATION);
+    const id = gate.clarificationSnapshot()!.clarification_id;
+
+    expect(gate.settleClarification(id, 'submit', ['b:ont-1::B1'])).toMatchObject({
+      result: 'settled',
+    });
+    await expect(req).resolves.toEqual({ kind: 'submit', selected: ['b:ont-1::B1'] });
+  });
+
+  it('拒绝（跳过）：按用户主动跳过收尾', async () => {
+    const gate = new InteractionGate();
+    const req = gate.requestClarification(CLARIFICATION);
+    const id = gate.clarificationSnapshot()!.clarification_id;
+
+    gate.settleClarification(id, 'reject');
+    await expect(req).resolves.toEqual({ kind: 'reject', reason: 'user' });
+  });
+
+  it('超时：按过期收尾', async () => {
+    vi.useFakeTimers();
+    try {
+      const gate = new InteractionGate();
+      const req = gate.requestClarification({ ...CLARIFICATION, timeoutSeconds: 1 });
+      vi.advanceTimersByTime(1000);
+      await expect(req).resolves.toEqual({ kind: 'expired' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drain：中断收尾（按 aborted）', async () => {
+    const gate = new InteractionGate();
+    const req = gate.requestClarification(CLARIFICATION);
+
+    gate.drain();
+    await expect(req).resolves.toEqual({ kind: 'reject', reason: 'aborted' });
+  });
+
+  it('两类挂起互斥：snapshot() 不含澄清，clarificationSnapshot() 不含工具', async () => {
+    const gate = new InteractionGate();
+    const toolReq = gate.request(INPUT);
+    const clarificationReq = gate.requestClarification(CLARIFICATION);
+
+    expect(gate.snapshot()?.clarification).toBeUndefined();
+    expect(gate.clarificationSnapshot()?.clarification_id.startsWith('c_')).toBe(true);
+
+    gate.settle(gate.snapshot()!.interaction_id, 'reject');
+    gate.settleClarification(gate.clarificationSnapshot()!.clarification_id, 'reject');
+    await toolReq;
+    await clarificationReq;
+  });
+
+  it('澄清负载缺省时既有快照与落定结果不变', async () => {
+    const gate = new InteractionGate();
+    const req = gate.request(INPUT);
+    const id = gate.snapshot()!.interaction_id;
+
+    expect(gate.snapshot()!.clarification).toBeUndefined();
+    expect(gate.clarificationSnapshot()).toBeNull();
+    expect(gate.settle(id, 'submit', { line: 'L02' })).toMatchObject({ result: 'settled' });
+    await expect(req).resolves.toEqual({ kind: 'submit', args: { line: 'L02' } });
+  });
+});

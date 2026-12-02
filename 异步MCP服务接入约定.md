@@ -262,8 +262,9 @@ Content-Type: application/json; charset=utf-8
 }
 ```
 
-（这是 `bom-service` 2026-10-22 起的**双产出**真实形状：顶层是报告、`mergedFile` 是数据文件。
-只产一个文件时，就只给顶层 `filePath` / `filePathName`。）
+（这是 `bom-service` 2026-10-22 起的**双产出**历史形状：顶层是报告、`mergedFile` 是数据文件。
+只产一个文件时，就只给顶层 `filePath` / `filePathName`。**2026-12-02 起 `bom_merge` 改为单工作簿
+单次回写（§4.8），不再产出报告 + 数据两条记录。**）
 
 | 项 | 规定 |
 |---|---|
@@ -276,6 +277,34 @@ Content-Type: application/json; charset=utf-8
 | 生命周期 | 与临时空间一致：**30 天未访问**清理，过期后入口点开 404 |
 | **一次多个产出** | **允许**：同一个 `resultUrl` 可以 POST **多次**（签名不消费），每次换 `filename` 即多一条产出记录；返回值里给一条顶层 `filePath`（第一入口），其余放进**任意**对象/数组字段里（抽取只看字段名 `filePath`，不看容器名，**默认最多 50 条**）。顶层那条 MUST 是你最想让用户先看到的那个 |
 | 反面用法 | MUST NOT 新建与 `artifact` / `filePath` 语义相近的字段名（如 `artifacts`）：平台不认，人也会读混。范本见 `bom-service`：报告在顶层 `filePath`，xlsx 在 `mergedFile: {filePath, filePathName}` |
+
+### 4.8 文件型异步产出：一次任务只回写一次（2026-12-02）
+
+当一个工具的结果**全部在一个文件里**（如合并后的工作簿：总 BOM + 问题清单），允许 body 直接是文件本体，
+结论只放 query 的 `summary`——**不再另发一份统一结果 JSON**：
+
+```http
+POST {resultUrl}&filename=bom_1790328130074_4005b4b0_总BOM.xlsx&summary=合并完成：327 行，问题 13 条（错误 1 / 警告 12），详见问题清单
+Content-Type: application/octet-stream
+
+<工作簿字节>
+```
+
+| 项 | 规定 |
+|---|---|
+| 适用前提 | 结果需要人打开文件才有意义，且文件已包含全部业务信息（含问题/待确认明细） |
+| **只 POST 一次** | 一次任务 MUST 只回写一次；`filename` 一次定死。多次 POST 会在「后台记录」里出现多条，与「一个结果」冲突 |
+| 成功判据 | 与 §4.6 相同（200/202 且响应含 `path`） |
+| 无文件可交 | 没有产出（无变化）或执行失败时，MUST 回退到 §4.3 的统一结果 JSON（`{status, message, counts}`），仍只 POST 一次 |
+| `summary` | ≤200 字符、单行、**结论前置**；成功说行数与问题数，失败以 `失败 · ` 开头（§4.4 同口径） |
+| 业务成败 | 只体现在 `summary`：产出的 `.meta.json` 里 `status` 恒为 `done`（回写即完成） |
+| 模型可见性 | 结果正文不落盘为文本；模型在后续对话里从「后台记录」清单拿到 `summary` 与路径，明细需打开文件 |
+
+**代价（需知情）**：这条路径放弃了「机器可读的业务状态」。若某类任务需要按 `status` 统计成败，
+就仍按 §4.3 发 JSON（但那会产生第二条记录），或在文件型路径下另行落日志。
+
+> 参考实现：`bom-service-v2` 的 `bom_merge`（规格 `specs/035-bom-merge-async/`）。它同时是 §4.7.1
+> 双产出的反例修正：不再产出 HTML 报告 + xlsx 两条记录，而是**一个工作簿承载全部信息**。
 
 ---
 

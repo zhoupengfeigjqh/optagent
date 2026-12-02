@@ -166,6 +166,7 @@ export function registerThreadRoutes(app: FastifyInstance, ctx: AppContext): voi
       messages,
       running: ctx.runManager.hasActive(threadId),
       pending_interaction: ctx.runManager.pendingInteractionOf(threadId),
+      pending_clarification: ctx.runManager.pendingClarificationOf(threadId),
     };
   });
 

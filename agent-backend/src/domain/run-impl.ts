@@ -12,10 +12,26 @@ export interface Run {
 
 export class RunImpl implements Run {
   state: RunState = 'running';
+
+  /**
+   * 是否已进入**终态**（终态事件已发或正在发）。
+   *
+   * 为什么不用 `state !== 'running'`：`draining` 是关机时的**非终态**中间态，
+   * 用它判断会把「正在收尾的 run」当成「已收尾」，导致该 run 随后抛异常时
+   * 既不 emit error 也不落库 —— 两个终态都不发，SSE 一直挂着。
+   */
+  hasTerminalState(): boolean {
+    return this.state === 'done' || this.state === 'aborted' || this.state === 'error';
+  }
   readonly controller = new AbortController();
   buffer = '';
   settled!: Promise<void>;
+  /** 开跑时刻：配额/取实例/MCP 就绪**之后**才打点，故日志里的「耗时」都不含准备阶段 */
   startedAt = 0;
+  /** 本轮关联键（请求进入时由路由层生成）；空串 = 非请求触发的轮次 */
+  turnId = '';
+  /** 请求进入时刻（本轮 T0）；0 = 上游未测，`t_prepare_ms` 记 0 */
+  requestStartedAt = 0;
   /**
    * 本轮 assistant 消息 id：**启动时生成**（而非收尾时）。
    *
@@ -38,7 +54,14 @@ export class RunImpl implements Run {
   readonly tailCapture = new TailCapture();
   nextActionsTail = '';
   readonly gate = new InteractionGate({
-    onCreated: (payload) => this.emit({ type: 'interaction_request', data: payload }),
+    onCreated: (payload) => {
+      // 澄清挂起走独立事件；工具确认的负载与字段一字不变
+      if (payload.clarification) {
+        this.emit({ type: 'intent_clarification_request', data: payload.clarification });
+        return;
+      }
+      this.emit({ type: 'interaction_request', data: payload });
+    },
     onLog: (message) => this.logInteraction?.(message),
   });
   private readonly subs = new Set<(e: SsePayload) => void>();

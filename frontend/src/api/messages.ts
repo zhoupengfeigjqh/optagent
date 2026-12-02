@@ -8,6 +8,7 @@ import type {
   Usage,
 } from './types'
 import { SSE_EVENT } from '../constants/events'
+import type { ClarificationOption } from './clarification-types'
 import { normalizeNextSteps } from './next-steps'
 import { postSseStream, type SseRequestOptions } from './sse'
 
@@ -22,6 +23,7 @@ export interface SendMessageInput {
   toolTips?: ToolTip[]
   skipIntentFocus?: boolean
   skill?: string
+  clientMessageId?: string
 }
 
 export function buildSendMessageBody(input: SendMessageInput): SendMessageRequest {
@@ -49,6 +51,9 @@ export function buildSendMessageBody(input: SendMessageInput): SendMessageReques
   }
   if (input.skill) {
     body.skill = input.skill
+  }
+  if (input.clientMessageId) {
+    body.client_message_id = input.clientMessageId
   }
   return body
 }
@@ -125,6 +130,39 @@ export function decodeStreamEvent(raw: RawSseEvent): StreamEvent | null {
       }
     }
 
+    case SSE_EVENT.INTENT_CLARIFICATION_REQUEST: {
+      // 澄清：结构非法 → 整条丢弃（不产生半截弹窗）
+      const rawOptions = Array.isArray(payload.options) ? payload.options : null
+      if (rawOptions === null) {
+        return null
+      }
+      const options: ClarificationOption[] = []
+      for (const option of rawOptions) {
+        const optionRecord = asRecord(option)
+        const id = asString(optionRecord?.id)
+        const label = asString(optionRecord?.label)
+        if (id === '' || label === '') {
+          return null
+        }
+        options.push({ id, label })
+      }
+      const clarificationId = asString(payload.clarification_id)
+      if (clarificationId === '' || options.length === 0) {
+        return null
+      }
+      return {
+        type: 'intent_clarification_request',
+        data: {
+          clarification_id: clarificationId,
+          title: asString(payload.title, '请问你想聚焦哪方面信息（可多选）'),
+          options,
+          min_select: asNumber(payload.min_select, 1),
+          allow_skip: payload.allow_skip !== false,
+          timeout_seconds: asNumber(payload.timeout_seconds, 300),
+        },
+      }
+    }
+
     case SSE_EVENT.DONE: {
       const nextActions =
         payload.next_actions === undefined || payload.next_actions === null
@@ -139,6 +177,14 @@ export function decodeStreamEvent(raw: RawSseEvent): StreamEvent | null {
           message_id: typeof payload.message_id === 'string' ? payload.message_id : null,
           // 本轮由谁回答（009：会话归属固定；逐条保留以兼容存量数据。缺省空串，UI 回退为「助手」）
           agent_name: asString(payload.agent_name),
+          // 033：旧服务端不下发这三个字段，缺省时前端回退到「等历史刷新」
+          ...(typeof payload.user_message_id === 'string'
+            ? { user_message_id: payload.user_message_id }
+            : {}),
+          ...(typeof payload.user_message_ts === 'string'
+            ? { user_message_ts: payload.user_message_ts }
+            : {}),
+          ...(typeof payload.message_ts === 'string' ? { message_ts: payload.message_ts } : {}),
           ...(nextActions && nextActions.message_id !== null ? { next_actions: nextActions } : {}),
         },
       }

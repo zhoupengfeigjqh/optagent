@@ -66,8 +66,6 @@ export class RunFinalizer {
     const userMessageId = genMessageId(nowMs);
     const assistantId = run.assistantMessageId;
     this.recordUsage(turn, run.agentName, usage);
-    // 007 修订（Tail Protocol）：卡片随 done 直推，定稿（解析 + 写快照）必须在广播前完成。
-    const nextActions = this.finalizeNextActions(run, turn, assistantId);
     const assistantMessage: HistoryMessage = {
       id: assistantId,
       role: 'assistant',
@@ -92,6 +90,10 @@ export class RunFinalizer {
       ]),
     );
     if (!persisted) return false;
+    // 007 修订（Tail Protocol）+ 032：卡片是对**已落库消息**的派生数据，必须在
+    // `persist` 成功之后、`done` 广播之前定稿。顺序颠倒会留下"指向不存在
+    // message_id 的卡片"，要等下一轮 `startRun` 的 clear 才消失。
+    const nextActions = this.finalizeNextActions(run, turn, assistantId);
     run.emit({
       type: 'done',
       data: {
@@ -100,6 +102,10 @@ export class RunFinalizer {
         duration_seconds: toSeconds(durationMs),
         message_id: assistantId,
         agent_name: run.agentName,
+        // 033：让前端不必等历史刷新就能在本地拼出这两条消息（两者与落库行同源）
+        user_message_id: userMessageId,
+        user_message_ts: ts,
+        message_ts: ts,
         ...(nextActions ? { next_actions: nextActions } : {}),
       },
     });

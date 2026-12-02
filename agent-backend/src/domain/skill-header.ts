@@ -94,8 +94,36 @@ export function parseSkillHeader(raw: string, dirName = ''): SkillHeader {
   };
 }
 
+/**
+ * 032：技能头缓存（按 `skills/` 目录签名失效）。
+ *
+ * 每轮聚焦都要扫一遍目录、对每个技能 open/read/close 一次 `SKILL.md` 前 64KB，
+ * 而技能清单只在部署时变。签名取 `skills/` 目录的 `mtimeMs`——与本体索引、
+ * 权限/规则闸门同一判据（目录级原子改名会改 mtime）。
+ */
+const headersCache = new Map<string, { signature: string; result: SkillHeaderLoadResult }>();
+
+function skillsDirSignature(skillsDir: string): string {
+  try {
+    return String(fs.statSync(skillsDir).mtimeMs);
+  } catch {
+    return 'missing';
+  }
+}
+
 export function loadSkillHeaders(agentDir: string): SkillHeaderLoadResult {
   const skillsDir = path.join(agentDir, 'skills');
+  const signature = skillsDirSignature(skillsDir);
+  const hit = headersCache.get(skillsDir);
+  if (hit !== undefined && hit.signature === signature) {
+    return { skills: [...hit.result.skills], warnings: [...hit.result.warnings] };
+  }
+  const result = scanSkillHeaders(skillsDir);
+  headersCache.set(skillsDir, { signature, result });
+  return { skills: [...result.skills], warnings: [...result.warnings] };
+}
+
+function scanSkillHeaders(skillsDir: string): SkillHeaderLoadResult {
   const skills: SkillHeader[] = [];
   const warnings: string[] = [];
 

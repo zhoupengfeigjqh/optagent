@@ -3,9 +3,10 @@
     {
       "user_id": "admin",
       "agent_names": [
+        "BOM数字人",
         "生产调度测试"
       ],
-      "last_deployed_at": "2026-11-30T04:57:45.747Z"
+      "last_deployed_at": "2026-12-02T08:58:52.103Z"
     }
   ]
 }

@@ -48,7 +48,14 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'html'],
       include: ['src/api/**/*.ts', 'src/composables/**/*.ts', 'src/utils/**/*.ts'],
-      exclude: ['src/**/*.spec.ts', 'src/api/types.ts', 'src/composables/useChatStream.types.ts'],
+      exclude: [
+        'src/**/*.spec.ts',
+        'src/api/types.ts',
+        //   纯类型文件（只有类型声明，无可执行语句）：豁免覆盖率统计
+        'src/api/clarification-types.ts',
+        'src/api/interaction-types.ts',
+        'src/composables/useChatStream.types.ts',
+      ],
       // 为什么不设全局 80%：`src/api/**`（7 个）与 `src/composables/**`（13 个）共 20 个模块尚无测试，
       // 而宪章「治理 § 适用范围与不追溯」禁止为存量代码发起覆盖率补齐专项，
       // **MUST NOT 把本配置当作该缺口已闭合的依据**。
@@ -102,6 +109,14 @@ export default defineConfig({
           lines: 80,
         },
         'src/api/next-steps.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },
+        // 2026-12-01（031）：意图澄清闸门（挂起生命周期 / 倒计时 / 终验失败保留弹窗）
+        'src/composables/useClarificationGate.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/api/clarification.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },
         // 导出文本映射 / 下载落盘 / 流式渲染影子（阈值一律取宪章下限 80%，实测值备查）
         'src/utils/markdown.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },
         'src/utils/export-thread.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },

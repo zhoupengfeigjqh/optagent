@@ -9,11 +9,21 @@ import type {
   UsageStore,
 } from '../types.js';
 import type { HistoryStore } from './history.js';
-import type { InteractionSink, InteractionSnapshot } from './interaction-gate.js';
+import type {
+  ClarificationSnapshot,
+  InteractionSink,
+  InteractionSnapshot,
+} from './interaction-gate.js';
+import { validateClarificationSelection } from './clarification.js';
 import { validateInteractionArgs } from './interaction-schema.js';
 import { genMessageId } from './message-format.js';
 import type { NextActionsStore } from './next-actions.js';
-import type { ResolveInteractionResult, RunState, SsePayload } from './run-events.js';
+import type {
+  ResolveClarificationResult,
+  ResolveInteractionResult,
+  RunState,
+  SsePayload,
+} from './run-events.js';
 import { RunFinalizer } from './run-finalize.js';
 import { RunImpl, type Run } from './run-impl.js';
 import { consumeTurn } from './run-consume.js';
@@ -21,7 +31,7 @@ import type { IntentFocusPort } from './intent-focus/runner.js';
 import type { FocusToolTip } from './intent-focus/types.js';
 import type { ToolEventStore } from './tool-events.js';
 
-export type { ResolveInteractionResult, RunState, SsePayload, Run };
+export type { ResolveClarificationResult, ResolveInteractionResult, RunState, SsePayload, Run };
 
 export interface AgentRunRequest {
   threadId: string;
@@ -60,6 +70,11 @@ export interface AgentRunRequest {
 export interface RunAgentLike {
   readonly key: PoolKey;
   activeThreads: number;
+  /**
+   * 032：提前拉取外部服务能力清单（可选）。失败静默，装配路径仍会自行请求，
+   * 因此调用方不得依赖它成功。缺席 = 不做预热，行为与改造前一致。
+   */
+  prefetchTools?(): void;
   run(req: AgentRunRequest): AsyncIterable<LlmEvent>;
 }
 
@@ -86,6 +101,8 @@ export interface StartRunOptions {
   agent: RunAgentLike;
   userMessage: string;
   displayContent?: string;
+  /** 033：随 user 行落库的幂等键（不参与提示词） */
+  clientMessageId?: string;
   thinking: boolean;
   attachments?: FileReference[];
   skill?: string;
@@ -93,6 +110,13 @@ export interface StartRunOptions {
   guidance?: string;
   skipIntentFocus?: boolean;
   toolTips?: readonly FocusToolTip[];
+  /** 本轮关联键（请求进入时生成）；缺席 = 非请求触发的轮次（如定时任务），日志不带该字段 */
+  turnId?: string;
+  /**
+   * 请求进入时刻（本轮真正的 T0）。缺席 = 上游未测，`run.end` 的 `t_prepare_ms` 记 0。
+   * 有了它，`run.startedAt - requestStartedAt` 才是「请求进入 → 开跑」那一段。
+   */
+  requestStartedAt?: number;
 }
 
 export interface RunManagerDeps {
@@ -285,6 +309,71 @@ export class RunManager {
     return run.gate.snapshot();
   }
 
+  /**
+   * 澄清落定（2026-12-01）。
+   *
+   * 与 `resolveInteraction` **并列**：澄清的载荷是候选 id 列表，不是工具参数，
+   * 因此不复用工具的 schema 校验路径。幂等：重复提交返回首次结果，不二次并入。
+   */
+  resolveClarification(
+    threadId: string,
+    clarificationId: string,
+    action: 'submit' | 'reject',
+    selected: readonly string[] = [],
+  ): ResolveClarificationResult {
+    const run = this.active.get(threadId);
+    if (!run) {
+      return { ok: false, code: 'CLARIFICATION_NOT_FOUND', message: '该会话没有进行中的澄清' };
+    }
+    const pending = run.gate.pendingOf(clarificationId);
+    if (!pending || !pending.payload.clarification) {
+      return {
+        ok: false,
+        code: 'CLARIFICATION_NOT_FOUND',
+        message: `澄清不存在：${clarificationId}`,
+      };
+    }
+    if (pending.state === 'expired') {
+      return { ok: false, code: 'CLARIFICATION_EXPIRED', message: '该澄清等待已超时，请重新发起' };
+    }
+    if (action === 'submit') {
+      const errors = validateClarificationSelection(
+        {
+          options: pending.payload.clarification.options,
+          minSelect: pending.payload.clarification.min_select,
+        },
+        selected,
+      );
+      if (errors.length > 0) {
+        const messages = errors.map((error) => error.message);
+        return {
+          ok: false,
+          code: 'CLARIFICATION_INVALID',
+          message: messages.join('；'),
+          errors: messages,
+        };
+      }
+    }
+    const settled = run.gate.settleClarification(clarificationId, action, selected);
+    if (settled.result === 'not-found') {
+      return {
+        ok: false,
+        code: 'CLARIFICATION_NOT_FOUND',
+        message: `澄清不存在：${clarificationId}`,
+      };
+    }
+    if (settled.result === 'expired') {
+      return { ok: false, code: 'CLARIFICATION_EXPIRED', message: '该澄清等待已超时，请重新发起' };
+    }
+    return { ok: true, result: settled.result };
+  }
+
+  pendingClarificationOf(threadId: string): ClarificationSnapshot | null {
+    const run = this.active.get(threadId);
+    if (!run) return null;
+    return run.gate.clarificationSnapshot();
+  }
+
   stopAll(): void {
     for (const run of this.active.values()) run.stop();
   }
@@ -303,7 +392,11 @@ export class RunManager {
           message,
         ),
     );
+    // 开跑时刻（不是请求进入时刻）：配额、取实例、MCP 就绪都已在调用方完成，
+    // 故 `run.end` 的 `duration_ms` 只覆盖「开跑 → 收尾」，与首字延迟同起点、可直接相加。
     run.startedAt = this.now();
+    run.turnId = opts.turnId ?? '';
+    run.requestStartedAt = opts.requestStartedAt ?? 0;
     run.assistantMessageId = genMessageId(run.startedAt);
     if (opts.model) run.modelId = opts.model.model;
     this.reserving.delete(opts.threadId);

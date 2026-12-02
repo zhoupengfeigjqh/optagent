@@ -12,6 +12,7 @@ import type {
   Usage,
 } from '../api/types'
 import { RUN_PHASE, type RunPhase, type ToolStatus } from '../constants/events'
+import type { IntentClarificationSnapshot } from '../api/clarification-types'
 import { toErrorInfo, toUserMessage } from '../utils/error-message'
 import { isAbortError } from '../api/sse'
 import {
@@ -29,6 +30,10 @@ import type {
   ToolCallState,
 } from './useChatStream.types'
 import { useInteractionGate } from './useInteractionGate'
+import { useClarificationGate } from './useClarificationGate'
+import { useChatHeartbeat } from './useChatHeartbeat'
+import { useClientMessageId } from './useClientMessageId'
+import { createTurnLifecycle } from './useChatTurnLifecycle'
 import { useThreadDrafts } from './useThreadDrafts'
 
 export type {
@@ -44,10 +49,21 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
   const storage = deps.storage === undefined ? safeSessionStorage() : deps.storage
 
   const phase = ref<RunPhase>(RUN_PHASE.IDLE)
-  const streamingText = ref('')
   const streamingThinking = ref('')
-  const toolCalls = ref<ToolCallState[]>([])
   const segments = ref<StreamSegment[]>([])
+  /**
+   * 正文与工具列表都是 `segments` 的**派生视图**（032）。
+   *
+   * 为什么不再各存一份：同一个 SSE 增量原来要写两次（拼字符串 + 重建段数组），
+   * 同一个 `tool_call_end` 要改两个数组；而渲染路径（`MessageBubble`）本来就读
+   * `segments`，两份状态只增加了不变量与 O(L) 复制。现在唯一真相是 `segments`。
+   */
+  const streamingText = computed<string>(() =>
+    segments.value.map((segment) => (segment.kind === 'text' ? segment.text : '')).join(''),
+  )
+  const toolCalls = computed<ToolCallState[]>(() =>
+    segments.value.flatMap((segment) => (segment.kind === 'tool' ? [segment.call] : [])),
+  )
   /**
    * 本轮计划进度（028 FR-034）：按 `seqId` 合并，重规划改写同一编号时**原地替换**。
    *
@@ -62,6 +78,7 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
    * 单独成模块，是因为它自带状态与淘汰策略，与本轮运行状态机没有关系。
    */
   const drafts = useThreadDrafts(draft)
+  const clientIds = useClientMessageId()
 
   const error = ref<ErrorInfo | null>(null)
   const usage = ref<Usage | null>(null)
@@ -70,14 +87,27 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
   const pendingUserMessage = ref<PendingUserMessage | null>(null)
   const lastRetryableTurn = ref<PendingUserMessage | null>(null)
   const pendingInteraction = ref<InteractionSnapshot | null>(null)
+  /** 031：意图澄清挂起（与 `pendingInteraction` 两个独立 ref，两类弹窗互斥） */
+  const pendingClarification = ref<IntentClarificationSnapshot | null>(null)
   const startedAt = ref<number | null>(null)
+  /**
+   * 032：本轮首字延迟（发送时刻 → 首个 `content` 事件）。
+   *
+   * 只在本地记录，不展示、不上报——它存在的意义是让「前端收到的首字时间」
+   * 能与后端 `run.end.ttft_ms` / `chat.request.prepared` 对齐，从而把
+   * 「客户等待」拆成「服务端出字」+「传输与渲染」。
+   */
+  const firstTokenMs = ref<number | null>(null)
+
+  const lifecycle = createTurnLifecycle({ phase, pendingUserMessage, streamingText, deps })
 
   const now = deps.now ?? ((): number => Date.now())
-  const SILENT_AFTER_MS = 2500
-  const HEARTBEAT_TICK_MS = 500
-  const lastEventAt = ref(0)
-  const stalled = ref(false)
-  let heartbeat: ReturnType<typeof setInterval> | null = null
+  const heartbeat = useChatHeartbeat({
+    phase,
+    suspended: () => pendingInteraction.value !== null || pendingClarification.value !== null,
+    now,
+  })
+  const stalled = heartbeat.stalled
 
   /**
    * 追加正文增量：仍落在末尾的文字段就续写，否则另起一段。
@@ -119,35 +149,10 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     )
   }
 
-  function markEvent(): void {
-    lastEventAt.value = now()
-    stalled.value = false
-  }
-
-  function stopHeartbeat(): void {
-    if (heartbeat !== null) {
-      clearInterval(heartbeat)
-      heartbeat = null
-    }
-    stalled.value = false
-  }
-
-  function startHeartbeat(): void {
-    stopHeartbeat()
-    heartbeat = setInterval(() => {
-      if (phase.value !== RUN_PHASE.STREAMING || pendingInteraction.value !== null) {
-        stalled.value = false
-        return
-      }
-      stalled.value = now() - lastEventAt.value >= SILENT_AFTER_MS
-    }, HEARTBEAT_TICK_MS)
-  }
-
   let controller: AbortController | null = null
   let runToken = 0
   let terminalFailure = false
 
-  const hasThinking = computed(() => thinkingEnabled.value && streamingThinking.value.trim() !== '')
 
   watch(thinkingEnabled, (value) => writeStoredThinking(storage, value))
 
@@ -170,9 +175,8 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     controller?.abort()
     controller = null
     phase.value = RUN_PHASE.IDLE
-    streamingText.value = ''
+    lifecycle.reset()
     streamingThinking.value = ''
-    toolCalls.value = []
     segments.value = []
     error.value = null
     usage.value = null
@@ -181,10 +185,12 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     pendingUserMessage.value = null
     lastRetryableTurn.value = null
     pendingInteraction.value = null
+    pendingClarification.value = null
     startedAt.value = null
+    firstTokenMs.value = null
     planProgress.value = []
     // 静默心跳必须随本轮一起停：否则切会话后旧定时器仍按新一轮的 `lastEventAt` 判断
-    stopHeartbeat()
+    heartbeat.stop()
   }
 
   function setThinking(value: boolean): void {
@@ -193,11 +199,12 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
 
   function applyTerminal(event: StreamEvent): void {
     pendingInteraction.value = null
+    pendingClarification.value = null
     if (event.type === 'done') {
       usage.value = event.data.usage
       durationSeconds.value = event.data.duration_seconds
       streamingAgentName.value = event.data.agent_name
-      phase.value = event.data.message_id === null ? RUN_PHASE.ABORTED : RUN_PHASE.COMPLETED
+      lifecycle.noteDone(event.data)
       if (event.data.next_actions) {
         deps.applyNextActions?.(event.data.next_actions)
       }
@@ -221,13 +228,17 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
 
   async function send(payload: {
     content: string
+    clientMessageId?: string
     attachments: FileReference[]
     guidance?: string
     toolTips?: ToolTip[]
     skipIntentFocus?: boolean
     skill?: string
   }): Promise<void> {
-    if (phase.value === RUN_PHASE.STREAMING) {
+    // 只有「真在流式、且还没收到终态」才拒绝新消息。
+    // `done` 已到但流未关闭时（terminalDone 已置）允许立即开新轮，
+    // 否则用户在这一小段窗口里点发送会被静默忽略。
+    if (phase.value === RUN_PHASE.STREAMING && !lifecycle.hasPendingDone()) {
       return
     }
 
@@ -240,9 +251,7 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
       return
     }
 
-    streamingText.value = ''
     streamingThinking.value = ''
-    toolCalls.value = []
     segments.value = []
     error.value = null
     usage.value = null
@@ -250,18 +259,23 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     lastRetryableTurn.value = null
     planProgress.value = []
     terminalFailure = false
+    lifecycle.reset()
     startedAt.value = now()
+    firstTokenMs.value = null
     streamingAgentName.value = deps.getAgentName?.() ?? null
+    // 033：首发送在此生成键；重试时由调用方带回（同一意图必须同一个键）
+    const clientMessageId = payload.clientMessageId ?? clientIds.next()
     // 避免"AI 答完才看到自己的消息"
     pendingUserMessage.value = {
       content: payload.content,
       attachments: payload.attachments,
       ...(payload.skill ? { skill: payload.skill } : {}),
+      clientMessageId,
     }
     phase.value = RUN_PHASE.STREAMING
     // 静默计时从"发出请求"起算：首个 token 之前也算一轮，超时同样要给"还在跑"的提示
-    markEvent()
-    startHeartbeat()
+    heartbeat.markEvent()
+    heartbeat.start()
 
     const body = buildSendMessageBody({
       content: payload.content,
@@ -272,6 +286,7 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
       ...(payload.toolTips && payload.toolTips.length > 0 ? { toolTips: payload.toolTips } : {}),
       ...(payload.skipIntentFocus === true ? { skipIntentFocus: true } : {}),
       ...(payload.skill ? { skill: payload.skill } : {}),
+      clientMessageId,
     })
 
     controller = new AbortController()
@@ -283,13 +298,15 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
         (event) => {
           // 过期轮的事件一律丢弃：否则切会话后旧流的增量会写进新一轮的正文
           if (stale()) return
-          markEvent()
+          heartbeat.markEvent()
           switch (event.type) {
             case 'thinking':
               streamingThinking.value += event.data.delta
               break
             case 'content':
-              streamingText.value += event.data.delta
+              if (firstTokenMs.value === null && startedAt.value !== null) {
+                firstTokenMs.value = Math.max(0, now() - startedAt.value)
+              }
               appendSegmentText(event.data.delta)
               break
             case 'tool_call': {
@@ -299,14 +316,10 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
                 ...(event.data.label !== undefined ? { label: event.data.label } : {}),
                 status: 'running',
               }
-              toolCalls.value = [...toolCalls.value, call]
               pushSegmentTool(call)
               break
             }
             case 'tool_call_end':
-              toolCalls.value = toolCalls.value.map((item) =>
-                item.call_id === event.data.call_id ? { ...item, status: event.data.status } : item,
-              )
               settleSegmentTool(event.data.call_id, event.data.status)
               break
             case 'plan_progress':
@@ -323,6 +336,14 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
                 remaining_seconds: event.data.timeout_seconds,
               }
               break
+            case 'intent_clarification_request':
+              // 031：意图聚焦的轮内澄清 → 另一类弹窗（与工具确认互斥）
+              pendingClarification.value = {
+                ...event.data,
+                remaining_seconds: event.data.timeout_seconds,
+              }
+              clarificationGate.startCountdown(event.data.timeout_seconds)
+              break
             default:
               applyTerminal(event)
               break
@@ -333,12 +354,12 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
 
       if (stale()) return
 
+      await lifecycle.settle(threadId, stale)
       if (phase.value === RUN_PHASE.STREAMING) {
         error.value = { code: 'NETWORK_ERROR', message: '' }
         pendingInteraction.value = null
+        pendingClarification.value = null
         phase.value = RUN_PHASE.FAILED
-      } else if (phase.value === RUN_PHASE.COMPLETED) {
-        await deps.onTurnFinished?.(threadId)
       }
     } catch (cause) {
       // 过期轮的失败不得改写新一轮的状态（否则新一轮被标成 aborted/failed）
@@ -352,10 +373,9 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
         deps.toast?.push('error', toUserMessage(info, 'send-message'))
       }
     } finally {
-      // 过期轮不得清共享状态：`toolCalls`/`pendingUserMessage` 已属于新一轮，
+      // 过期轮不得清共享状态：`segments`/`pendingUserMessage` 已属于新一轮，
       if (!stale()) {
-        stopHeartbeat()
-        toolCalls.value = []
+        heartbeat.stop()
         segments.value = []
         // 中断轮（不落盘，消息本就消失）与**服务端已终局**的失败轮都可安全重发；
         const retryable =
@@ -410,6 +430,7 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     // 先断开本地流，避免继续渲染；后端本轮不落盘
     controller?.abort()
     pendingInteraction.value = null
+    pendingClarification.value = null
     // 本地立即进入中止态，不等待读取循环退出（幂等：后续 AbortError / done(stop) 结果一致）
     phase.value = RUN_PHASE.ABORTED
     await pending
@@ -423,15 +444,25 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     toast: deps.toast,
   })
 
+  const clarificationGate = useClarificationGate({
+    pendingClarification,
+    activeThreadId: deps.activeThreadId,
+    submit: deps.submitClarification,
+    toast: deps.toast,
+    // 倒计时归零即按跳过收尾并关闭弹窗
+    onExpired: () => {
+      void clarificationGate.skipClarification()
+    },
+  })
+
   async function recover(): Promise<void> {
     const threadId = deps.activeThreadId.value
     if (threadId) {
       await deps.onTurnFinished?.(threadId)
     }
     phase.value = RUN_PHASE.COMPLETED
-    streamingText.value = ''
     streamingThinking.value = ''
-    toolCalls.value = []
+    segments.value = []
     error.value = null
   }
 
@@ -451,12 +482,19 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     pendingUserMessage,
     lastRetryableTurn,
     startedAt,
+    firstTokenMs,
     stalled,
-    hasThinking,
     pendingInteraction,
     restoreInteraction: gate.restoreInteraction,
     submitInteraction: gate.submitInteraction,
     rejectInteraction: gate.rejectInteraction,
+    pendingClarification,
+    clarificationRemainingSeconds: clarificationGate.remainingSeconds,
+    restoreClarification: clarificationGate.restoreClarification,
+    submitClarification: clarificationGate.submitClarification,
+    skipClarification: clarificationGate.skipClarification,
+    beginPreparing: lifecycle.begin,
+    clearPreparing: lifecycle.clear,
     send,
     submitFeedback,
     stop,

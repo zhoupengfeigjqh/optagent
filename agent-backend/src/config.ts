@@ -119,6 +119,18 @@ export const INTENT_FOCUS_DEFAULTS = {
 export const RUNTIME_DEFAULTS = {
   mcpTimeoutMs: 90_000,
   mcpConnectTimeoutMs: 10_000,
+  /**
+   * 032：能力清单（`tools/list`）的独立超时，缺省 **5s**。
+   *
+   * 为什么不沿用 `mcpTimeoutMs`（90s）：那条口径是给算法类同步工具（实测 60s 上下）留的，
+   * 而「问一句你有哪些能力」是轻请求。借用 90s 会让一台无响应的服务把**首字等待**
+   * 放大到 90s × 服务数。
+   *
+   * 为什么敢收到 5s：`listTools` 超时**不再触发摘连接**（只跳过本轮这批工具，
+   * 见 `McpManager.listTools`）。因此超时值只是「本轮少用一批工具」的容忍度，
+   * 不再是「服务是否被判死」的阈值。
+   */
+  mcpListTimeoutMs: 5_000,
   llmMaxRetries: 2,
   llmRetryMaxDelayMs: 15_000,
 } as const;
@@ -128,6 +140,8 @@ export const RUNTIME_LIMITS = {
   mcpTimeoutMsMax: 600_000,
   mcpConnectTimeoutMsMin: 1_000,
   mcpConnectTimeoutMsMax: 60_000,
+  mcpListTimeoutMsMin: 1_000,
+  mcpListTimeoutMsMax: 600_000,
   llmMaxRetriesMin: 0,
   llmMaxRetriesMax: 5,
   llmRetryMaxDelayMsMin: 0,
@@ -184,6 +198,7 @@ const runtimeYamlSchema = z
   .object({
     mcp_timeout_ms: z.unknown().optional(),
     mcp_connect_timeout_ms: z.unknown().optional(),
+    mcp_list_timeout_ms: z.unknown().optional(),
     llm_max_retries: z.unknown().optional(),
     llm_retry_max_delay_ms: z.unknown().optional(),
   })
@@ -259,6 +274,8 @@ export interface AppConfig {
   mcpTimeoutMs: number;
   /** 单服务建连超时（毫秒）；超时判 failed，由退避重连接管 */
   mcpConnectTimeoutMs: number;
+  /** 032：能力清单（`tools/list`）的独立超时（毫秒），与工具执行超时解耦 */
+  mcpListTimeoutMs: number;
   /** 028：规划上限（`config.yaml` 的 `plan` 块）；装配层注入编排器 */
   planLimits: PlanLimits;
   uploadMaxMb: number;
@@ -435,6 +452,19 @@ function resolveRuntime(entry: z.infer<typeof runtimeYamlSchema> | undefined) {
       `runtime.mcp_connect_timeout_ms 不得大于 mcp_timeout_ms（当前 ${mcpConnectTimeoutMs} > ${mcpTimeoutMs}）`,
     );
   }
+  const mcpListTimeoutMs = readIntInRange(
+    e.mcp_list_timeout_ms,
+    'runtime.mcp_list_timeout_ms',
+    RUNTIME_LIMITS.mcpListTimeoutMsMin,
+    RUNTIME_LIMITS.mcpListTimeoutMsMax,
+    Math.min(RUNTIME_DEFAULTS.mcpListTimeoutMs, mcpTimeoutMs),
+    '（毫秒）',
+  );
+  if (mcpListTimeoutMs > mcpTimeoutMs) {
+    throw new ConfigError(
+      `runtime.mcp_list_timeout_ms 不得大于 mcp_timeout_ms（当前 ${mcpListTimeoutMs} > ${mcpTimeoutMs}）`,
+    );
+  }
   const llmMaxRetries = readIntInRange(
     e.llm_max_retries,
     'runtime.llm_max_retries',
@@ -450,7 +480,13 @@ function resolveRuntime(entry: z.infer<typeof runtimeYamlSchema> | undefined) {
     RUNTIME_DEFAULTS.llmRetryMaxDelayMs,
     '（毫秒）',
   );
-  return { mcpTimeoutMs, mcpConnectTimeoutMs, llmMaxRetries, llmRetryMaxDelayMs };
+  return {
+    mcpTimeoutMs,
+    mcpConnectTimeoutMs,
+    mcpListTimeoutMs,
+    llmMaxRetries,
+    llmRetryMaxDelayMs,
+  };
 }
 
 /** 028：`plan` 块解析；缺键取 `DEFAULT_PLAN_LIMITS`（= 原代码常量） */
@@ -711,6 +747,7 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
     idleTimeoutMs: e.IDLE_TIMEOUT_MS,
     mcpTimeoutMs: runtime.mcpTimeoutMs,
     mcpConnectTimeoutMs: runtime.mcpConnectTimeoutMs,
+    mcpListTimeoutMs: runtime.mcpListTimeoutMs,
     uploadMaxMb: UPLOAD_MAX_MB,
     previewMaxMb: PREVIEW_MAX_MB,
     readTruncateKb: READ_TRUNCATE_KB,

@@ -39,7 +39,8 @@ const hasMore = computed(() => props.threads.length > props.limit)
       <BaseButton variant="primary" size="sm" @click="emit('create')">新建会话</BaseButton>
     </div>
 
-    <LoadingDots v-if="loading" label="正在加载会话" />
+    <!-- 已有列表时不再用加载态替换整块（切换会话会让列表闪一下）；首载才显示占位 -->
+    <LoadingDots v-if="loading && threads.length === 0" label="正在加载会话" />
 
     <EmptyState
       v-else-if="threads.length === 0"

@@ -206,14 +206,21 @@ export async function* runAgentLoopEvents(opts: RunAgentLoopOptions): AsyncItera
     emit,
     opts.signal,
     opts.streamFn,
-  ).catch((err: unknown) => {
-    push({
-      type: 'error',
-      code: 'LOOP_ERROR',
-      message: err instanceof Error ? err.message : String(err),
+  )
+    .catch((err: unknown) => {
+      push({
+        type: 'error',
+        code: 'LOOP_ERROR',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    })
+    .finally(() => {
+      // 无论正常结束还是异常，都必须投递终止标记（恰好一次）：
+      // 缺了它，消费端会永久停在 `await new Promise(...)`，
+      // run.settled 不完成 → active 表 / activeThreads / 用户并发额度全部悬挂。
+      // 正常路径下 `agent_end` 已经投过 null，重复投递是幂等的（消费端见到第一个就 return）。
+      push(null);
     });
-    push(null);
-  });
   void loopPromise;
 
   for (;;) {

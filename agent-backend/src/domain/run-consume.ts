@@ -23,16 +23,22 @@ async function buildPrompt(
   const { userId, threadId } = opts;
   // 009：本轮数据的归属数字人＝执行本轮的实例（会话归属不可变更，故恒等于会话归属）
   const { agentName } = opts.agent.key;
+  // 032：产物清单要扫目录 + 逐个读 meta，是四路上下文里唯一有异步 IO 的一路。
+  // 先发起、再跑三路同步读，把这段 IO 藏在同步读后面（内容与顺序不变）。
+  const producedPending = deps.produced?.(userId, agentName, threadId);
+  const summaryData = deps.summary?.read(userId, agentName, threadId) ?? {
+    summary: '',
+    coveredCount: 0,
+  };
+  const allMessages = deps.history.readAll(userId, agentName, threadId);
+  const records = deps.toolEvents?.readAll(userId, agentName, threadId) ?? [];
   return buildPromptMessages({
     threadId,
-    summaryData: deps.summary?.read(userId, agentName, threadId) ?? {
-      summary: '',
-      coveredCount: 0,
-    },
-    allMessages: deps.history.readAll(userId, agentName, threadId),
+    summaryData,
+    allMessages,
     userMessage,
-    records: deps.toolEvents?.readAll(userId, agentName, threadId) ?? [],
-    producedText: (await deps.produced?.(userId, agentName, threadId)) ?? '',
+    records,
+    producedText: (await producedPending) ?? '',
     nowText: formatCurrentTime(new Date()),
     ...(opts.guidance ? { guidance: opts.guidance } : {}),
   });
@@ -47,10 +53,12 @@ export async function consumeTurn(
   const userMessage: HistoryMessage = { role: 'user', content: opts.userMessage };
   if (opts.attachments && opts.attachments.length > 0) userMessage.attachments = opts.attachments;
   if (opts.skill) userMessage.skill = opts.skill;
-  const storedUserMessage: HistoryMessage =
-    opts.displayContent === undefined
-      ? userMessage
-      : { ...userMessage, content: opts.displayContent };
+  // 落盘用的副本：幂等键只随它走，不污染交给提示词的那一份
+  const storedUserMessage: HistoryMessage = { ...userMessage };
+  if (opts.displayContent !== undefined) storedUserMessage.content = opts.displayContent;
+  if (opts.clientMessageId !== undefined) {
+    storedUserMessage.client_message_id = opts.clientMessageId;
+  }
   const runtime: RunRuntime = { availableTools: [] };
   // 007 修订：SOUL 开关判定（逐次现读）——开关开启时条数上限同时驱动
   const naConfig = ctx.deps.nextActionsConfig?.(userId, agent.key.agentName) ?? null;
@@ -67,6 +75,52 @@ export async function consumeTurn(
     (opts.guidance ?? '').trim() !== '' ||
     (opts.skill ?? '') !== '';
   let outcome: { ok: boolean; error_code?: string } = { ok: false, error_code: 'INTERNAL_ERROR' };
+  /** 032：首个对用户可见的正文增量时刻（TTFT 的终点）；未出字则保持 null */
+  let firstTokenAt: number | null = null;
+  /**
+   * 032：意图聚焦与上下文组装**并行**发起。
+   *
+   * judge 的入参不含任何上下文消息（只有 userId/threadId/messageId/userInput/skip/model/signal），
+   * 因此两者无数据依赖。原先是「先读完整份历史，再发改写请求」，把两次网络往返串成了 3-4 段；
+   * 现在历史读盘藏在改写与判定的往返里。异常在此吸收为 `null`，由调用处按"不聚焦"继续，
+   * 与原先的 try/catch 降级语义一致。
+   */
+  // 032：工具装配要问每台外部服务"你会哪些能力"，这段 RPC 原先排在聚焦之后。
+  // 它不依赖任何上下文，提前打出去，真正装配时直接命中清单缓存。
+  // 失败**一律不影响本轮**（同步抛错也吞掉）：预热是可选加速，绝不能变成功能前置条件。
+  try {
+    opts.agent.prefetchTools?.();
+  } catch {
+    // 预热失败 → 装配路径照常重新请求，行为与改造前一致
+  }
+  const judgePending =
+    intentFocus === undefined
+      ? null
+      : intentFocus
+          .judge({
+            userId,
+            agentName: agent.key.agentName,
+            threadId,
+            messageId: run.assistantMessageId,
+            userInput: opts.userMessage,
+            skip: skipFocus,
+            ...(opts.model ? { model: opts.model } : {}),
+            signal: run.controller.signal,
+          })
+          .catch((err: unknown) => {
+            ctx.deps.logger?.warn(
+              {
+                event: 'intent-focus.degraded',
+                alert: true,
+                stage: 'judge',
+                reason: 'judge_threw',
+                thread_id: threadId,
+                agent_name: agent.key.agentName,
+              },
+              `意图聚焦判定异常，本轮按不聚焦处理：${(err as Error).message}`,
+            );
+            return null;
+          });
   try {
     let prompt: { messages: HistoryMessage[]; systemExtra?: string };
     try {
@@ -94,6 +148,10 @@ export async function consumeTurn(
           agent_name: run.agentName,
         },
       });
+      // 本轮已失败：并行的聚焦请求必须一起取消。
+      // 否则额度已归还（finally → onSettled）后它还在调判定模型，并落一条对应
+      // 永不入库 messageId 的"幽灵"聚焦记录——客户端重试即可无限产生额度外消耗。
+      run.controller.abort();
       return;
     }
     let systemExtra = prompt.systemExtra;
@@ -101,37 +159,15 @@ export async function consumeTurn(
     let focusPrompt: string | undefined;
     /** 028（2026-11-29）：本体 skill + 本体行为/函数未同时聚焦 → 装配层跳过规划 */
     let focusPlanEligible = true;
-    if (intentFocus) {
-      try {
-        const focus = await intentFocus.judge({
-          userId,
-          agentName: agent.key.agentName,
-          threadId,
-          messageId: run.assistantMessageId,
-          userInput: opts.userMessage,
-          skip: skipFocus,
-          // 用户点"停止"时改写调用随之取消（不得在后台继续烧 token）。
-          ...(opts.model ? { model: opts.model } : {}),
-          signal: run.controller.signal,
-        });
+    if (judgePending !== null) {
+      const focus = await judgePending;
+      if (focus !== null) {
         focusToolTips = focus.toolTips;
         focusPlanEligible = focus.planEligible !== false;
         if (focus.prompt !== '') {
           focusPrompt = focus.prompt;
           systemExtra = systemExtra ? `${systemExtra}\n\n${focus.prompt}` : focus.prompt;
         }
-      } catch (err) {
-        ctx.deps.logger?.warn(
-          {
-            event: 'intent-focus.degraded',
-            alert: true,
-            stage: 'judge',
-            reason: 'judge_threw',
-            thread_id: threadId,
-            agent_name: agent.key.agentName,
-          },
-          `意图聚焦判定异常，本轮按不聚焦处理：${(err as Error).message}`,
-        );
       }
     }
     // 先过公共读取器再渲染，避免客户端把 systemExtra 撑大或塞进非对象条目。
@@ -165,6 +201,7 @@ export async function consumeTurn(
         case 'content_delta': {
           const visible = run.tailCapture.push(ev.delta);
           if (visible !== '') {
+            if (firstTokenAt === null) firstTokenAt = ctx.now();
             run.buffer += visible;
             run.emit({ type: 'content', data: { delta: visible } });
           }
@@ -267,7 +304,7 @@ export async function consumeTurn(
       message: 'LLM 流异常结束',
     });
   } catch (err) {
-    const alreadySettled = run.state !== 'running';
+    const alreadySettled = run.hasTerminalState();
     run.state = 'error';
     outcome = { ok: false, error_code: 'INTERNAL_ERROR' };
     ctx.deps.logger?.error(
@@ -293,12 +330,24 @@ export async function consumeTurn(
     ctx.onSettled(threadId);
     run.gate.dispose();
     const durationMs = ctx.now() - run.startedAt;
+    // 三段互斥且可加和：请求进入→开跑（t_prepare）/ 开跑→首字（t_first）/ 首字→收尾（t_tail），
+    // 相加即「请求进入→收尾」（total_ms）。`duration_ms` 仍是后两段之和，沿用旧义。
+    const prepareMs =
+      run.requestStartedAt > 0 ? Math.max(0, run.startedAt - run.requestStartedAt) : 0;
+    const ttftMs = firstTokenAt === null ? null : Math.max(0, firstTokenAt - run.startedAt);
     ctx.deps.logger?.[outcome.ok ? 'info' : 'warn'](
       {
         event: 'run.end',
         scope: 'run',
+        ...(run.turnId === '' ? {} : { turn_id: run.turnId }),
         ok: outcome.ok,
         duration_ms: durationMs,
+        t_prepare_ms: prepareMs,
+        total_ms: prepareMs + durationMs,
+        // 未出字（错误/中断）时不给首字段，避免把 0 或全量误读成「秒出」。
+        ...(ttftMs === null
+          ? {}
+          : { ttft_ms: ttftMs, t_first_ms: ttftMs, t_tail_ms: Math.max(0, durationMs - ttftMs) }),
         ...(outcome.error_code ? { error_code: outcome.error_code } : {}),
         user_id: userId,
         thread_id: threadId,

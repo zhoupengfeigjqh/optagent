@@ -16,6 +16,20 @@ export function isTransportFailure(err: unknown): boolean {
 }
 
 /**
+ * 超时是**独立的失败类别**（032）。
+ *
+ * 为什么不能沿用普通 `Error`：`isTransportFailure` 把"非 McpError"一律当连接级故障，
+ * 于是"问清单超时"会被判成"连接坏了"→ 整台服务被摘除并退避重连。一旦收紧超时，
+ * 就等于收紧掉线阈值（服务慢一次就掉线）。超时只该让**本轮**少一批工具。
+ */
+export class McpTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`MCP 调用超时（${timeoutMs}ms）`);
+    this.name = 'McpTimeoutError';
+  }
+}
+
+/**
  * 把一次调用失败归类为粗粒度枚举，供观测统计落库（`McpCallEvent.errorKind`）。
  *
  * 刻意只分三类、**不存错误原文**（长度与脱敏不可控）——要细节去 pino 运行日志。
@@ -64,6 +78,13 @@ export interface McpManagerOptions {
    * 超时按 failed 落定并交给退避重连——保证 `statusOf()` 不会永久停在 unknown。
    */
   connectTimeoutMs?: number;
+  /**
+   * 032：能力清单（`tools/list`）的独立超时（毫秒）。缺省取 `timeoutMs`（测试桩友好）。
+   *
+   * 与 `timeoutMs` 刻意分开：那条口径服务的是**工具执行**（算法类同步工具实测 60s 上下），
+   * 而问清单是轻请求；共用会把一台无响应服务的代价放大到首字等待上。
+   */
+  listTimeoutMs?: number;
   logger?: { warn(msg: string): void };
   createClient?: (cfg: McpServerConfig) => Promise<McpClientLike>;
   onStatusChange?: (server: string, status: McpConnectionStatus) => void;
@@ -125,8 +146,18 @@ export class McpManager {
   private readonly reconnecting = new Map<string, Promise<boolean>>();
   private readonly pingUnsupported = new Set<string>();
   private closed = false;
+  /**
+   * 032：能力清单缓存与并发去重。
+   *
+   * 清单在「实例存活 + 连接不断」期间不变，按实例缓存即可省掉每轮往返；
+   * 失效点只有三处（重连成功 / 降级 / 实例销毁），配置变更由既有
+   * `configFingerprint` 换实例天然覆盖——不另造失效机制。
+   */
+  private readonly toolListCache = new Map<string, McpToolInfo[]>();
+  private readonly listingFlight = new Map<string, Promise<McpToolInfo[]>>();
   private readonly timeoutMs: number;
   private readonly connectTimeoutMs: number;
+  private readonly listTimeoutMs: number;
   private readonly logger: { warn(msg: string): void } | undefined;
   private readonly createClient: (cfg: McpServerConfig) => Promise<McpClientLike>;
   private readonly onStatusChange:
@@ -136,6 +167,7 @@ export class McpManager {
   constructor(opts: McpManagerOptions) {
     this.timeoutMs = opts.timeoutMs;
     this.connectTimeoutMs = opts.connectTimeoutMs ?? opts.timeoutMs;
+    this.listTimeoutMs = opts.listTimeoutMs ?? opts.timeoutMs;
     this.logger = opts.logger;
     this.createClient = opts.createClient ?? defaultCreateClient;
     this.onStatusChange = opts.onStatusChange;
@@ -217,6 +249,8 @@ export class McpManager {
   }
 
   private adoptClient(server: string, client: McpClientLike): void {
+    // 换了一条连接：旧清单不作数（服务可能在断连期间升级了能力表）
+    this.toolListCache.delete(server);
     this.clients.set(server, client);
     this.unavailableSet.delete(server);
     this.cancelRetry(server);
@@ -227,6 +261,8 @@ export class McpManager {
 
   /** 连接断开后降级为 unavailable（幂等：已不在 clients 时不再重复通知），并进入有界重连 */
   private markUnavailable(server: string, reason: string): void {
+    // 连接已失效：缓存的清单可能对应旧连接/旧配置，必须一并作废
+    this.toolListCache.delete(server);
     if (!this.clients.delete(server)) return;
     this.unavailableSet.add(server);
     this.logger?.warn(`MCP server ${server} ${reason}，标记为不可用`);
@@ -362,13 +398,28 @@ export class McpManager {
   }
 
   async listTools(server: string): Promise<McpToolInfo[]> {
-    const client = await this.requireClient(server);
-    try {
-      const res = await this.withTimeout(client.listTools());
+    const cached = this.toolListCache.get(server);
+    if (cached !== undefined) return cached;
+    // 并发去重：同一实例上多个会话同轮装配时，只打一次 `tools/list`
+    const flight = this.listingFlight.get(server);
+    if (flight !== undefined) return flight;
+    const pending = (async () => {
+      const client = await this.requireClient(server);
+      const res = await this.withTimeout(client.listTools(), this.listTimeoutMs);
+      this.toolListCache.set(server, res.tools);
       return res.tools;
+    })();
+    this.listingFlight.set(server, pending);
+    try {
+      return await pending;
     } catch (err) {
-      this.degradeOnTransportFailure(server, err, '工具清单获取失败');
+      // 超时只跳过本轮这批工具，不摘连接：连接是否可用由 probe / callTool 判定
+      if (!(err instanceof McpTimeoutError)) {
+        this.degradeOnTransportFailure(server, err, '工具清单获取失败');
+      }
       throw err;
+    } finally {
+      this.listingFlight.delete(server);
     }
   }
 
@@ -400,16 +451,18 @@ export class McpManager {
     this.closed = true;
     for (const timer of this.retryTimers.values()) clearTimeout(timer);
     this.retryTimers.clear();
+    this.toolListCache.clear();
+    this.listingFlight.clear();
     const clients = [...this.clients.values()];
     this.clients.clear();
     await Promise.all(clients.map((c) => c.close().catch(() => {})));
   }
 
-  private withTimeout<T>(p: Promise<T>): Promise<T> {
+  private withTimeout<T>(p: Promise<T>, timeoutMs: number = this.timeoutMs): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(
-        () => reject(new Error(`MCP 调用超时（${this.timeoutMs}ms）`)),
-        this.timeoutMs,
+        () => reject(new McpTimeoutError(timeoutMs)),
+        timeoutMs,
       );
       p.then(
         (v) => {

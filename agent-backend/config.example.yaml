@@ -50,6 +50,8 @@ models:
 # runtime:
 #   mcp_timeout_ms: 90000             # 单次 MCP 工具调用上限（1000~600000）
 #   mcp_connect_timeout_ms: 10000     # 单服务建连上限（1000~60000），不得大于 mcp_timeout_ms
+#   mcp_list_timeout_ms: 15000        # 能力清单（tools/list）上限（1000~600000），不得大于 mcp_timeout_ms
+#                                     # 与工具执行超时解耦：问清单是轻请求，别借 90s 口径
 #   llm_max_retries: 2                # 主模型重试次数（0~5）
 #   llm_retry_max_delay_ms: 15000     # 单次重试等待上限（0~60000；0 = 不设上限）
 #

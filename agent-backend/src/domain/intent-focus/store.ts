@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ClarificationCandidateRecord } from './clarification.js';
 import type { IntentFocusDisposition } from './state.js';
 import type { BehaviorSource } from './types.js';
 import { threadDir } from '../dirs.js';
@@ -112,6 +113,55 @@ export interface IntentFocusRecord extends RewriteFocusRecord {
   prompt_truncated: boolean;
   warnings: string[];
   error: string | null;
+  /** 031：三层聚焦快照（可选；缺省即不写该键，旧行天然兼容） */
+  layers?: FocusLayersRecord;
+  /** 031：澄清留痕（可选；缺省即不写该键，旧行天然兼容） */
+  clarification?: ClarificationFocusRecord;
+}
+
+/** 031：三层快照的留档形状（只写不读） */
+export interface FocusLayersRecord {
+  domains: FocusDomainRecord[];
+  objects: FocusObjectRecord[];
+  capabilities: FocusCapabilityRecord[];
+}
+
+export interface FocusDomainRecord {
+  skill_name: string;
+  is_ontology: boolean;
+  ontology_id: string | null;
+  ontology_name: string | null;
+  score: number | null;
+  order: number;
+}
+
+export interface FocusObjectRecord {
+  name: string;
+  title: string;
+  ontology_id: string;
+  domain_key: string;
+}
+
+export interface FocusCapabilityRecord {
+  name: string;
+  title: string;
+  kind: 'behavior' | 'function';
+  op_type: 'command' | 'query' | null;
+  ontology_id: string;
+  domain_key: string;
+  score: number | null;
+  object_names: string[];
+  source: 'auto' | 'concept_query' | 'clarified';
+}
+
+/** 031：澄清留痕的六个字段 */
+export interface ClarificationFocusRecord {
+  triggered: boolean;
+  outcome: 'selected' | 'skipped' | 'expired' | 'aborted';
+  candidate_count: number;
+  candidates: ClarificationCandidateRecord[];
+  selected: string[];
+  wait_ms: number;
 }
 
 export type IntentFocusRecordDraft = Omit<

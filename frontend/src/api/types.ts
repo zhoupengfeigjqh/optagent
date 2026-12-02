@@ -1,5 +1,21 @@
 
 import type { ThreadNextSteps } from './threads'
+import type {
+  IntentClarificationRequestData,
+  IntentClarificationSnapshot,
+} from './clarification-types'
+import type { InteractionRequestData, InteractionSnapshot } from './interaction-types'
+
+/**
+ * 工具确认（HITL）的四件套已迁至 `api/interaction-types.ts`（本文件超 500 行上限）。
+ * 这里重导出，既有导入方零改动。
+ */
+export type {
+  InteractionRequestData,
+  InteractionSnapshot,
+  InteractionSubmitRequest,
+  InteractionSubmitResponse,
+} from './interaction-types'
 
 
 export interface ApiErrorBody {
@@ -214,6 +230,8 @@ export interface ThreadDetail extends Conversation {
   messages: Message[]
   running: boolean
   pending_interaction: InteractionSnapshot | null
+  /** 意图澄清挂起（2026-12-01）：与 `pending_interaction` 并列、语义独立 */
+  pending_clarification: IntentClarificationSnapshot | null
 }
 
 export interface ThreadCreateResponse {
@@ -234,6 +252,8 @@ export interface StopResponse {
 
 export interface SendMessageRequest {
   content: string
+  /** 033：同一用户意图的幂等键；缺省即不启用幂等 */
+  client_message_id?: string
   thinking?: boolean
   model?: string
   attachments?: FileReference[]
@@ -281,6 +301,11 @@ export interface DoneEventData {
   usage: Usage
   duration_seconds: number
   message_id: string | null
+  /** 033：与落库行同源的 user 消息标识；旧服务端不下发，前端据此回退到「等历史」 */
+  user_message_id?: string
+  user_message_ts?: string
+  /** 033：助手消息的时间戳（`message_id` 对应的那一行） */
+  message_ts?: string
   /** 本轮回答的数字人（009 起会话归属固定：数字人不可在会话中途变更；逐条标注保留以兼容存量数据） */
   agent_name: string
   next_actions?: ThreadNextSteps | null
@@ -294,42 +319,12 @@ export interface StreamErrorEventData {
   agent_name: string
 }
 
-export interface InteractionRequestData {
-  interaction_id: string
-  call_id: string
-  tool_name: string
-  tool_label?: string
-  tool_description?: string
-  title: string
-  schema: Record<string, unknown>
-  proposed_args: Record<string, unknown>
-  required: string[]
-  timeout_seconds: number
-  rules_field?: string
-}
-
 export interface RuleFileResponse {
   filename: string
   updated_at: string
   columns: string[]
   rows: Array<Record<string, unknown>>
   priority_column: string | null
-}
-
-export interface InteractionSnapshot extends InteractionRequestData {
-  remaining_seconds: number
-}
-
-export interface InteractionSubmitRequest {
-  interaction_id: string
-  action: 'submit' | 'reject'
-  args?: Record<string, unknown>
-}
-
-/** `POST /api/threads/{id}/interaction` 响应（202；重复提交幂等返回首次结果）。 */
-export interface InteractionSubmitResponse {
-  accepted: boolean
-  result: 'settled' | 'already-resolved'
 }
 
 export type StreamEvent =
@@ -339,6 +334,7 @@ export type StreamEvent =
   | { type: 'tool_call_end'; data: ToolCallEndEventData }
   | { type: 'plan_progress'; data: PlanProgressEventData }
   | { type: 'interaction_request'; data: InteractionRequestData }
+  | { type: 'intent_clarification_request'; data: IntentClarificationRequestData }
   | { type: 'done'; data: DoneEventData }
   | { type: 'error'; data: StreamErrorEventData }
 

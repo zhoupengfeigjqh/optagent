@@ -323,7 +323,7 @@ describe('RunManager × 意图聚焦：时序、跳过、降级与留档', () =>
     expect(recorder.extras[0]).toContain(
       `${PREFIX}\n技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）`,
     );
-    expect(recorder.extras[0]).toContain('关键行为\n· 创建采购单 B1');
+    expect(recorder.extras[0]).toContain('· 写行为：创建采购单 B1');
     expect(historyText()).not.toContain(PREFIX);
 
     const [record] = records();

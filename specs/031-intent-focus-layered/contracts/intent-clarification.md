@@ -74,7 +74,9 @@ data: {"clarification_id":"i_m1x2y3_abcd","title":"请问你想聚焦哪方面�
 | `action` | `'submit' \| 'reject'` | 是 | 枚举 |
 | `selected` | `string[]` | `action === 'submit'` 时是 | 每项必须是本轮候选 `id`；长度 ≥ `min_select`；MUST NOT 重复 |
 
-- 请求体为 **strict**（`additionalProperties: false`）：出现未知字段 → `400 VALIDATION_FAILED`。
+- 请求体为 **strict 语义**：出现未知字段 → `400 VALIDATION_FAILED`。
+  （实现不开 `additionalProperties: false`：Fastify 默认 `removeAdditional` 会静默删掉多余字段，
+  那样 strict 就是空话；未知字段由 handler 显式比对后拒绝，对外行为与本条一致。）
 - `action === 'reject'` 表示**跳过**：`selected` MUST NOT 出现（出现即 `400`）。
 
 ### 2.2 响应

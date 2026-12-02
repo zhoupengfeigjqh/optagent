@@ -110,7 +110,7 @@
 
 | 项 | 结论 |
 |---|---|
-| 本期是否补测 | **部分补测**。本特性实际改动了 9 个前端模块（既有 5：`api/messages.ts` / `api/types.ts` / `composables/useChatStream.ts` / `composables/useThreads.ts` / `composables/useAppSession.ts`；新建 4：`api/clarification.ts` / `api/clarification-types.ts` / `api/interaction-types.ts` / `composables/useClarificationGate.ts`）——这些模块**属「当次需求实际改动到的模块」**（澄清提交走独立的 `api/clarification.ts`，`api/threads.ts` 零改动），其补测 MUST 随本特性一并交付并计入当次验收（宪章「适用范围与不追溯」：宪章约束作用于本次改动到的模块） |
+| 本期是否补测 | **部分补测**。本特性实际改动了 10 个前端模块（既有 5：`api/messages.ts` / `api/types.ts` / `composables/useChatStream.ts` / `composables/useThreads.ts` / `composables/useAppSession.ts`；新建 5：`api/clarification.ts` / `api/clarification-types.ts` / `api/interaction-types.ts` / `composables/useClarificationGate.ts` / `composables/useChatHeartbeat.ts`）——这些模块**属「当次需求实际改动到的模块」**（澄清提交走独立的 `api/clarification.ts`，`api/threads.ts` 零改动），其补测 MUST 随本特性一并交付并计入当次验收（宪章「适用范围与不追溯」：宪章约束作用于本次改动到的模块）。`useChatHeartbeat.ts` 是实施期从 `useChatStream.ts` 抽出静默心跳（后者改完 507 行超 500 上限）时新增的，已随本特性交付同名同目录 spec |
 | 本期不补的存量 | `src/api/**` 与 `src/composables/**` 中**本特性未改动**的其余模块（如 `useChatPanel` 等）**维持 0%**，MUST NOT 借本特性发起回溯性补齐专项 |
 | 纯类型文件豁免 | `src/api/clarification-types.ts` / `src/api/interaction-types.ts` 为**纯类型声明**（无运行时行为、无可执行分支），按宪章原则三不适用「纯函数模块一一对应测试」；其正确性由 `api/clarification.spec.ts` 与 `api/messages.spec.ts` 的 wire 断言间接覆盖 |
 | 是否发起专项 | **否**。宪章「治理 § 适用范围与不追溯」明文 MUST NOT 组织回溯性补齐专项 |

@@ -23,6 +23,15 @@ export function mcpResultText(result: unknown, log?: UnsupportedBlockLog): strin
   return serializeToolResult(result).text;
 }
 
+/**
+ * MCP 规范：工具执行失败是**正常返回 + `isError: true`**，不抛异常。
+ * 只认严格的布尔 `true`——历史/第三方结果里的字符串 `"true"` 不该被当失败。
+ */
+export function isMcpToolError(result: unknown): boolean {
+  if (result === null || typeof result !== 'object') return false;
+  return (result as { isError?: unknown }).isError === true;
+}
+
 export function unwrapMcpEnvelopeText(text: string): string | undefined {
   let parsed: unknown;
   try {

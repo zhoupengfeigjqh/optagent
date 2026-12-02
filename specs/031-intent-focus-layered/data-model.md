@@ -251,7 +251,7 @@ MUST NOT 存在「挂起中但聚焦已返回」的中间态（否则会出现�
       { "id": "b:order_scheduling::submit_purchase_order", "kind": "behavior",
         "name": "submit_purchase_order", "title": "提交采购订单", "op_type": "command",
         "ontology_id": "order_scheduling", "ontology_name": "订单调度",
-        "object": "PurchaseOrder", "score": 0.62 }
+        "object_names": ["PurchaseOrder"], "score": 0.62 }
     ],
     "selected": ["b:order_scheduling::submit_purchase_order"],
     "wait_ms": 8400
@@ -261,12 +261,12 @@ MUST NOT 存在「挂起中但聚焦已返回」的中间态（否则会出现�
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `triggered` | `boolean` | 本轮是否发起过澄清 |
-| `outcome` | `'selected' \| 'skipped' \| 'expired' \| 'aborted' \| null` | 澄清结局；`triggered === false` 时为 `null` |
-| `candidate_count` | `number` | 候选总数（≤ 10） |
-| `candidates[]` | 候选明细 | `id` / 类别 / 名称 / 中文标题 / 读写 / 所属本体 / 所属对象 / 得分 |
+| `triggered` | `boolean` | 本轮是否发起过澄清（该键只在 `true` 时写入） |
+| `outcome` | `'selected' \| 'skipped' \| 'expired' \| 'aborted'` | 澄清结局；异常降级导致无结局时记 `aborted` |
+| `candidate_count` | `number` | **实际下发**的候选数（≤ 10）；与 `candidates.length` 恒等 |
+| `candidates[]` | 候选明细 | 只收下发的那些候选，字段与 `ClarificationCapabilityRecord` 同构：`id` / `kind` / `name` / `title` / `op_type` / `ontology_id` / `ontology_name` / `object_names[]` / `score` |
 | `selected` | `string[]` | 用户勾选的候选 `id`；跳过 / 超时 / 中断时为空数组 |
-| `wait_ms` | `number \| null` | 挂起等待时长（**不计入聚焦预算**，仅留档观测） |
+| `wait_ms` | `number` | 挂起等待时长（**不计入聚焦预算**，仅留档观测）；恒为数字 |
 
 ### 3.3 向后兼容
 
@@ -291,7 +291,7 @@ MUST NOT 存在「挂起中但聚焦已返回」的中间态（否则会出现�
 
 ### 4.2 `POST /api/threads/:id/clarification`
 
-**请求体**（strict）：
+**请求体**（strict 语义：出现未知字段即 `400`）：
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -340,4 +340,4 @@ MUST NOT 存在「挂起中但聚焦已返回」的中间态（否则会出现�
 | 后端候选回填 | 勾选项 MUST 存在于本轮候选集合 | 未知 `id` 视为无效选择 → `400` |
 | 三层构建 | §1.5 的 5 条不变量 | 违反即视为构造缺陷 → 落档 `warning`，不阻断本轮 |
 | 留档 | `layers` / `clarification` 为可选字段 | 缺省即不写该键 |
-| 端点 body | `additionalProperties: false` 的 strict 对象 | `400 VALIDATION_FAILED`（未知字段直接拒） |
+| 端点 body | strict 语义：只接受 `clarification_id` / `action` / `selected`，未知字段由 handler 显式拒绝（schema 不开 `additionalProperties: false`——Fastify 默认 `removeAdditional` 会把多余字段静默删掉，strict 就成了空话） | `400 VALIDATION_FAILED`（未知字段直接拒） |

@@ -8,6 +8,7 @@ import {
   MAX_TOOL_TIPS_PER_ACTION,
   NextActionsStore,
   PROMPT_MAX_CHARS,
+  buildFocusToolTips,
   buildTailInstruction,
   effectiveNextActionsMax,
   isCompliantPrompt,
@@ -19,7 +20,11 @@ import {
 } from '../../src/domain/next-actions.js';
 import { TailCapture } from '../../src/domain/next-actions-tail.js';
 import { threadDir } from '../../src/domain/dirs.js';
-import type { FocusToolTip } from '../../src/domain/intent-focus/types.js';
+import type {
+  CapabilitySelection,
+  ExpandedBehavior,
+  FocusToolTip,
+} from '../../src/domain/intent-focus/types.js';
 
 const TOOL_TIPS: FocusToolTip[] = [
   {
@@ -527,5 +532,82 @@ describe('effectiveNextActionsMax —— 本轮是否追加尾部指令的唯一
   it('开关开启且本轮有能力 → 返回本轮上限（照常追加）', () => {
     expect(effectiveNextActionsMax(MAX_ACTIONS, TOOL_TIPS)).toBe(MAX_ACTIONS);
     expect(effectiveNextActionsMax(2, TOOL_TIPS)).toBe(2);
+  });
+});
+
+/**
+ * 卡片候选口径（FR-040，031 回归）。
+ *
+ * 候选 = 直接命中行为 + 下游发散行为；函数与取数行为不进卡片。
+ */
+describe('buildFocusToolTips —— 卡片候选口径（FR-040）', () => {
+  const SELECTION: CapabilitySelection = {
+    behaviors: [
+      {
+        name: 'QueryInventory',
+        title: '查询库存数量',
+        ontologyId: '1',
+        ontologyName: '采购管理',
+        concept: 'Inventory',
+        score: 0.9,
+        index: 0,
+      },
+    ],
+    functions: [
+      {
+        name: 'calcTotal',
+        title: '计算采购总额',
+        ontologyId: '1',
+        ontologyName: '采购管理',
+        score: 0.8,
+        relatedConcepts: ['Inventory'],
+        index: 0,
+      },
+    ],
+    conceptQueries: [
+      {
+        name: 'QueryPurchaseRecords',
+        title: '查询采购订单信息',
+        ontologyId: '1',
+        ontologyName: '采购管理',
+        concept: 'PurchaseRecord',
+        index: 0,
+      },
+    ],
+  };
+
+  const DOWNSTREAM: ExpandedBehavior[] = [
+    {
+      ontologyId: '1',
+      ontologyName: '采购管理',
+      name: 'CreateReorder',
+      title: '生成补货单',
+      concept: 'Inventory',
+      hop: 1,
+      viaConcept: 'Inventory',
+      fromConcept: 'Reorder',
+    },
+  ];
+
+  it('候选 = 直接命中行为 + 下游发散行为（顺序沿用判定序 → 下游序）', () => {
+    const tips = buildFocusToolTips(SELECTION, DOWNSTREAM);
+    expect(tips.map((tip) => tip.name)).toEqual(['QueryInventory', 'CreateReorder']);
+    expect(tips[0]).toEqual({
+      name: 'QueryInventory',
+      title: '查询库存数量',
+      ontology_id: '1',
+      ontology_name: '采购管理',
+    });
+  });
+
+  it('函数与取数行为不进卡片', () => {
+    const tips = buildFocusToolTips(SELECTION, []);
+    expect(tips.map((tip) => tip.name)).toEqual(['QueryInventory']);
+    expect(tips.map((tip) => tip.name)).not.toContain('calcTotal');
+    expect(tips.map((tip) => tip.name)).not.toContain('QueryPurchaseRecords');
+  });
+
+  it('无直接命中且无下游 → 卡片候选为空', () => {
+    expect(buildFocusToolTips({ behaviors: [], functions: [], conceptQueries: [] }, [])).toEqual([]);
   });
 });

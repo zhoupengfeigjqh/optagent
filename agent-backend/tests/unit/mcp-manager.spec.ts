@@ -443,3 +443,105 @@ describe('McpManager —— 建连有界超时与落定信号（2026-10-18）', 
     await manager.closeAll();
   });
 });
+
+/**
+ * 032：能力清单缓存与独立超时。
+ *
+ * 清单在「实例存活 + 连接不断」期间不变，没必要每轮重问；
+ * 而它是**轻请求**，不该借用工具执行的 90s 口径——否则一台无响应的服务
+ * 会把首字等待放大到 90s × 服务数。
+ */
+describe('McpManager —— 能力清单缓存与独立超时（032）', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('同一实例重复取清单只打一次 tools/list（每轮装配不再重复往返）', async () => {
+    const listTools = vi.fn(async () => ({ tools: [{ name: 'submit' }] }));
+    const manager = new McpManager({
+      timeoutMs: 1000,
+      createClient: async () => fakeClient({ listTools }),
+    });
+    await manager.connectAll([CFG]);
+
+    const first = await manager.listTools('ocr');
+    const second = await manager.listTools('ocr');
+
+    expect(listTools).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+    await manager.closeAll();
+  });
+
+  it('并发取清单只打一次（多会话同轮装配去重）', async () => {
+    let release: ((v: { tools: McpToolInfo[] }) => void) | undefined;
+    const listTools = vi.fn(
+      () =>
+        new Promise<{ tools: McpToolInfo[] }>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const manager = new McpManager({
+      timeoutMs: 1000,
+      createClient: async () => fakeClient({ listTools }),
+    });
+    await manager.connectAll([CFG]);
+
+    const a = manager.listTools('ocr');
+    const b = manager.listTools('ocr');
+    // 让 `requireClient` 的微任务先落地，请求才真正打出（否则 release 还是空的）
+    await vi.advanceTimersByTimeAsync(0);
+    release?.({ tools: [{ name: 'submit' }] });
+
+    await expect(a).resolves.toEqual([{ name: 'submit' }]);
+    await expect(b).resolves.toEqual([{ name: 'submit' }]);
+    expect(listTools).toHaveBeenCalledTimes(1);
+    await manager.closeAll();
+  });
+
+  it('清单超时独立于工具执行超时：60s 的执行口径下仍在 listTimeoutMs 到点失败', async () => {
+    const manager = new McpManager({
+      timeoutMs: 60_000,
+      listTimeoutMs: 1_000,
+      createClient: async () =>
+        fakeClient({ listTools: () => new Promise<{ tools: McpToolInfo[] }>(() => {}) }),
+    });
+    await manager.connectAll([CFG]);
+
+    const pending = manager.listTools('ocr');
+    const assertion = expect(pending).rejects.toThrow('1000ms');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await assertion;
+    // 超时只让本轮少一批工具，不得把服务判死（否则收紧超时 = 收紧掉线阈值）
+    expect(manager.statusOf('ocr')).toBe('connected');
+    await manager.closeAll();
+  });
+
+  it('连接断开后缓存作废：重连成功再取清单会重新问一次', async () => {
+    let onCloseCb: (() => void) | undefined;
+    const listTools = vi.fn(async () => ({ tools: [{ name: 'submit' }] }));
+    const manager = new McpManager({
+      timeoutMs: 1000,
+      createClient: async () => ({
+        listTools,
+        callTool: async () => 'ok',
+        close: async () => {},
+        onClose: (cb: () => void) => {
+          onCloseCb = cb;
+        },
+      }),
+    });
+    await manager.connectAll([CFG]);
+
+    await manager.listTools('ocr');
+    await manager.listTools('ocr');
+    expect(listTools).toHaveBeenCalledTimes(1);
+
+    onCloseCb?.();
+    expect(manager.statusOf('ocr')).toBe('failed');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(manager.statusOf('ocr')).toBe('connected');
+
+    await manager.listTools('ocr');
+    expect(listTools).toHaveBeenCalledTimes(2);
+    await manager.closeAll();
+  });
+});

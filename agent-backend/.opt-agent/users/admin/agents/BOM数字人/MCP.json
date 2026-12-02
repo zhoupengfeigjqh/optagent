@@ -1,0 +1,19 @@
+{
+  "servers": [
+    {
+      "name": "bom-service",
+      "transport": "http",
+      "url": "http://localhost:8102/mcp",
+      "file_args": {
+        "bom_merge": {
+          "master_path": "url",
+          "children_zip_path": "url"
+        }
+      },
+      "confirmation": "always",
+      "allowed_tools": [
+        "bom_merge"
+      ]
+    }
+  ]
+}

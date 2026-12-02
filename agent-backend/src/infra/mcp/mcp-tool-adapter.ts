@@ -18,7 +18,7 @@ import {
 } from './async-result-url.js';
 import type { McpManager, McpToolInfo } from './mcp-manager.js';
 import { classifyMcpError, McpUnavailableError } from './mcp-manager.js';
-import { mcpResultText } from './mcp-result-text.js';
+import { isMcpToolError, mcpResultText } from './mcp-result-text.js';
 import {
   exposeSchema,
   hideSchemaPaths,
@@ -111,6 +111,25 @@ export function mcpToolsAsAgentTools(
         const startedAt = Date.now();
         try {
           const result = await manager.callTool(serverName, t.name, finalParams);
+          // 信封——否则业务字段（如 viewUrl）被压进字符串，抽取与结构化展示都够不着（见 mcp-result-text.ts）
+          const text = mcpResultText(result, { logger, service: serverName, tool: t.name });
+          // MCP 规范里工具失败是 **正常返回 + isError:true**，不抛异常；不判这个标记会把失败记成成功
+          if (isMcpToolError(result)) {
+            onCall?.({
+              service: serverName,
+              tool: t.name,
+              ok: false,
+              durationMs: Date.now() - startedAt,
+              errorKind: 'protocol',
+              userId: runtime?.uid ?? null,
+              threadId: runtime?.sid ?? null,
+            });
+            logger?.warn(
+              { alert: true, event: 'mcp.tool.error', scope: 'run', service: serverName, tool: t.name },
+              `MCP 工具返回错误：${serverName}.${t.name}`,
+            );
+            return toolErrorResult(text, 'MCP_TOOL_ERROR');
+          }
           onCall?.({
             service: serverName,
             tool: t.name,
@@ -123,8 +142,6 @@ export function mcpToolsAsAgentTools(
             { event: 'mcp.tool.call', scope: 'run', service: serverName, tool: t.name, ok: true },
             `MCP 工具调用成功：${serverName}.${t.name}`,
           );
-          // 信封——否则业务字段（如 viewUrl）被压进字符串，抽取与结构化展示都够不着（见 mcp-result-text.ts）
-          const text = mcpResultText(result, { logger, service: serverName, tool: t.name });
           return { content: [{ type: 'text', text }], details: {} };
         } catch (err) {
           // 真的发起了调用但失败：计入失败次数（含"服务不可用"）

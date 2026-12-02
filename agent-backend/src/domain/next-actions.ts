@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { threadDir } from './dirs.js';
 import { removeFileSafe } from './fs-safe.js';
-import type { FocusToolTip } from './intent-focus/types.js';
+import type { CapabilitySelection, ExpandedBehavior, FocusToolTip } from './intent-focus/types.js';
 import { NEXT_ACTION_HINTS_DEFAULT } from './soul.js';
 
 /** 卡片提示词长度上限（FR-003） */
@@ -214,6 +214,34 @@ export class NextActionsStore {
   }
 }
 
+
+/**
+ * 卡片候选 = 直接命中 + 下游发散（019）。
+ *
+ * **纯搬运**：顺序沿用"判定结果（分数降序）→ 下游发散序"，不做去重 / 不查本体是否存在 /
+ * 不裁剪条数——条数上限（5）是卡片铸造侧的硬约束，不在这里提前砍。
+ *
+ * 上游发散**不进**这里：它是"模型该参考什么"，与"能建议用户做什么"是两件事。
+ */
+export function buildFocusToolTips(
+  selection: CapabilitySelection,
+  downstream: readonly ExpandedBehavior[],
+): FocusToolTip[] {
+  return [
+    ...selection.behaviors.map((decision) => ({
+      name: decision.name,
+      title: decision.title,
+      ontology_id: decision.ontologyId,
+      ontology_name: decision.ontologyName,
+    })),
+    ...downstream.map((behavior) => ({
+      name: behavior.name,
+      title: behavior.title,
+      ontology_id: behavior.ontologyId,
+      ontology_name: behavior.ontologyName,
+    })),
+  ];
+}
 
 /**
  * 本轮**生效**的提示条数上限：SOUL 开关开启（`max !== undefined`）**且**本轮有 Laya 能力时才生效。

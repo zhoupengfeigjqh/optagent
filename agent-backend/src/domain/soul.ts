@@ -103,6 +103,28 @@ export function parseSoulMeta(raw: string): SoulMeta {
   };
 }
 
+/**
+ * 032：SOUL.md 的解析缓存（按文件 `mtime+size` 失效）。
+ *
+ * 一轮对话里开关会被问 6 次（收尾卡片、聚焦开关、聚焦深度、改写开关、
+ * 规则闸门、规划开关），每次都 `readFileSync` + `parseYaml` 同一份文件。
+ *
+ * 为什么不用 TTL：开关的契约是「改完立即生效」（部署后即生效），TTL 会在一段时间内
+ * 读到旧值。改用文件签名后，只省掉「重复读盘 + 重复解析」，不改变生效时机——
+ * 每次仍然 `statSync` 一次（比读整份文件 + 解析便宜一个数量级）。
+ */
+const soulMetaCache = new Map<string, { signature: string; meta: SoulMeta }>();
+
+function readSoulMetaCached(file: string): SoulMeta {
+  const stat = fs.statSync(file);
+  const signature = `${stat.mtimeMs}:${stat.size}`;
+  const hit = soulMetaCache.get(file);
+  if (hit !== undefined && hit.signature === signature) return hit.meta;
+  const meta = parseSoulMeta(fs.readFileSync(file, 'utf8'));
+  soulMetaCache.set(file, { signature, meta });
+  return meta;
+}
+
 function readSoulField<T>(
   optAgentRoot: string,
   userId: string,
@@ -113,11 +135,7 @@ function readSoulField<T>(
   logger?: { warn(msg: string): void },
 ): T {
   try {
-    const raw = fs.readFileSync(
-      path.join(agentDir(optAgentRoot, userId, agentName), 'SOUL.md'),
-      'utf8',
-    );
-    return pick(parseSoulMeta(raw));
+    return pick(readSoulMetaCached(path.join(agentDir(optAgentRoot, userId, agentName), 'SOUL.md')));
   } catch (err) {
     logger?.warn(
       `${failureLabel}（user=${userId} agent=${agentName}）：${err instanceof Error ? err.message : String(err)}`,

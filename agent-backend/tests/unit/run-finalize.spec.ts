@@ -96,18 +96,23 @@ describe('RunFinalizer.done', () => {
       usage: { input_tokens: 11, output_tokens: 22 },
     });
     expect(usage.rows).toHaveLength(1);
-    expect(events).toEqual([
-      {
-        type: 'done',
-        data: {
-          finish_reason: 'completed',
-          usage: { input_tokens: 11, output_tokens: 22 },
-          duration_seconds: 4,
-          message_id: 'm-assistant',
-          agent_name: 'demo',
-        },
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: 'done',
+      data: {
+        finish_reason: 'completed',
+        usage: { input_tokens: 11, output_tokens: 22 },
+        duration_seconds: 4,
+        message_id: 'm-assistant',
+        agent_name: 'demo',
       },
-    ]);
+    });
+
+    // 033：三字段必须与刚落库的 user 行同源（前端据此本地补齐，重复写靠 id 去重）
+    const done = events[0]!.data as Record<string, unknown>;
+    expect(done.user_message_id).toBe(history.appended[0]!.message.id);
+    expect(done.user_message_ts).toBe(history.appended[0]!.message.ts);
+    expect(done.message_ts).toBe(history.appended[1]!.message.ts);
   });
 
   it('全量依赖：工具记录 flush、摘要触发；卡片定稿先于广播并随 done 直推（007 修订）', async () => {

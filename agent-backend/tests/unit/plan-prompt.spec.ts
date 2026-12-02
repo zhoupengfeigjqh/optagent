@@ -8,6 +8,8 @@ import {
   ROLE_PROMPT,
 } from '../../src/domain/plan/prompt.js';
 import type { OntologyDefinition, OntologyIndex } from '../../src/domain/intent-focus/types.js';
+import { composeFocusPrompt } from '../../src/domain/intent-focus/prompt.js';
+import type { FocusLayers } from '../../src/domain/intent-focus/types.js';
 import { buildToolNameIndex } from '../../src/domain/plan/normalize.js';
 import type { BehaviorLookup } from '../../src/domain/rule-gate/types.js';
 
@@ -231,5 +233,91 @@ describe('buildPlanPrompt', () => {
   it('技能文件正文不进任何段落', () => {
     const { system } = buildPlanPrompt({ ...BASE, history: [], userInput: 'x' });
     expect(system).not.toContain('## 技能');
+  });
+});
+
+describe('规划提示词消费同一份三层字符串（031）', () => {
+  const LAYERS: FocusLayers = {
+    domains: [
+      {
+        skillName: 'onto-skill',
+        isOntology: true,
+        ontologyId: '1',
+        ontologyName: '原材料采购和库存',
+        score: 0.9,
+        order: 0,
+      },
+    ],
+    objects: [
+      { name: 'PurchaseRecord', title: '原材料采购记录', ontologyId: '1', domainKey: '1' },
+    ],
+    capabilities: [
+      {
+        name: 'CreatePurchaseRecord',
+        title: '创建原材料采购单',
+        kind: 'behavior',
+        opType: 'command',
+        ontologyId: '1',
+        domainKey: '1',
+        score: 0.9,
+        objectNames: ['PurchaseRecord'],
+        source: 'auto',
+      },
+      {
+        name: 'QueryPurchaseRecords',
+        title: '查询原材料采购单信息',
+        kind: 'behavior',
+        opType: 'query',
+        ontologyId: '1',
+        domainKey: '1',
+        score: 0.8,
+        objectNames: ['PurchaseRecord'],
+        source: 'auto',
+      },
+      {
+        name: 'SumQty',
+        title: '统计数量',
+        kind: 'function',
+        opType: null,
+        ontologyId: '1',
+        domainKey: '1',
+        score: 0.7,
+        objectNames: ['PurchaseRecord'],
+        source: 'auto',
+      },
+    ],
+  };
+
+  it('直接命中段与 composeFocusPrompt 的输出是同一份字符串（原样带入）', () => {
+    const focusPrompt = composeFocusPrompt(LAYERS).prompt;
+
+    const { system } = buildPlanPrompt({ ...BASE, focusPrompt, history: [], userInput: 'x' });
+
+    expect(system).toContain(focusPrompt);
+  });
+
+  it('层级顺序与条目逐一对应：领域 → 对象 → 行为 → 函数', () => {
+    const focusPrompt = composeFocusPrompt(LAYERS).prompt;
+
+    const { system } = buildPlanPrompt({ ...BASE, focusPrompt, history: [], userInput: 'x' });
+
+    const positions = [
+      system.indexOf('技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）'),
+      system.indexOf('对象 原材料采购记录（PurchaseRecord）'),
+      system.indexOf('· 写行为：创建原材料采购单 CreatePurchaseRecord'),
+      system.indexOf('· 读行为：查询原材料采购单信息 QueryPurchaseRecords'),
+      system.indexOf('· 函数：统计数量 SumQty'),
+    ];
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((left, right) => left - right)).toEqual(positions);
+  });
+
+  it('规划提示词不另铸一份三层文本（同一份字符串，不重复渲染）', () => {
+    const focusPrompt = composeFocusPrompt(LAYERS).prompt;
+
+    const { system } = buildPlanPrompt({ ...BASE, focusPrompt, history: [], userInput: 'x' });
+
+    const occurrences = system.split(focusPrompt).length - 1;
+    expect(occurrences).toBe(1);
   });
 });

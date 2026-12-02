@@ -1093,7 +1093,7 @@ rules:
         operator: eq
         values:
         - 'true'
-    pass_message: 关联订单校验通过，可创建采购单
+    pass_message: 关联订单校验通过，可以创建采购单
     fail_message: 关联订单不存在，禁止创建采购单
 processes:
 - name: ProcureAndReceiveRawMaterial

@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { listOntologyDirs, readYamlObject } from '../ontology-files.js';
+import { listOntologyDirs, ontologyDirSignature, readYamlObject } from '../ontology-files.js';
 import type {
   OntologyBehavior,
   OntologyConcept,
@@ -10,7 +10,24 @@ import type {
   OntologyRelation,
 } from './types.js';
 
+/**
+ * 032：本体索引按 **数字人目录 + 目录签名** 缓存。
+ *
+ * 一轮对话里同一批 `ontology.yaml` 会被解析两遍：意图聚焦的 `runner`
+ * 与规划的 `ontology-facts` 各自 `loadOntologyIndex`，互不知道对方。缓存把
+ * 2×N 次读盘压回 N 次，并且与权限/规则闸门用同一个签名判据（目录级原子改名即失效）。
+ *
+ * 返回的是**只读共享数据**（`all` / `byId` 直接复用），`warnings` 单独复制一份：
+ * 调用方普遍会 `[...index.warnings]` 展开，但万一有人往里 push，也不该污染缓存。
+ */
+const indexCache = new Map<string, { signature: string; index: OntologyIndex }>();
+
 export function loadOntologyIndex(agentDir: string): OntologyIndex {
+  const signature = ontologyDirSignature(agentDir);
+  const hit = indexCache.get(agentDir);
+  if (hit !== undefined && hit.signature === signature) {
+    return { byId: hit.index.byId, all: hit.index.all, warnings: [...hit.index.warnings] };
+  }
   const index: OntologyIndex = { byId: new Map(), all: [], warnings: [] };
   for (const ref of listOntologyDirs(agentDir, index.warnings, 'ontology')) {
     const file = path.join(ref.dir, 'ontology.yaml');
@@ -21,7 +38,8 @@ export function loadOntologyIndex(agentDir: string): OntologyIndex {
     if (bucket) bucket.push(parsed);
     else index.byId.set(parsed.ontologyId, [parsed]);
   }
-  return index;
+  indexCache.set(agentDir, { signature, index });
+  return { byId: index.byId, all: index.all, warnings: [...index.warnings] };
 }
 
 function loadOntologyFile(file: string, warnings: string[]): OntologyDefinition | null {

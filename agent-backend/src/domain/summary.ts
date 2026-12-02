@@ -100,11 +100,17 @@ export class SummaryStore {
       const archived = messages.slice(coveredCount, coveredCount + this.batchSize);
       const next = await this.rewrite(summary, archived);
       fs.mkdirSync(path.dirname(this.filePath(userId, agentName, threadId)), { recursive: true });
+      // 032：与 next-actions 统一用「临时文件 + rename」原子替换。
+      // 直写会在进程异常退出时留下半截 JSON，下一轮读失败即降级为
+      // `coveredCount=0`，把已归档的整段历史重放进 prompt。
+      const target = this.filePath(userId, agentName, threadId);
+      const tmp = `${target}.tmp`;
       fs.writeFileSync(
-        this.filePath(userId, agentName, threadId),
+        tmp,
         JSON.stringify({ summary: next, covered_count: coveredCount + archived.length }, null, 2),
         'utf8',
       );
+      fs.renameSync(tmp, target);
     } catch (err) {
       this.deps.logger?.warn(
         `摘要生成失败，沿用旧摘要（user=${userId} agent=${agentName} thread=${threadId}）：${err instanceof Error ? err.message : String(err)}`,

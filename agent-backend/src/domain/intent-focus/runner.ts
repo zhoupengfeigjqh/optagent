@@ -1,18 +1,8 @@
 import type { IntentFocusConfig } from '../../config.js';
-import type { ModelSelection } from '../../types.js';
 import { agentDir } from '../dirs.js';
-import {
-  runRewriteStage,
-  toRewriteRecordFields,
-  type ReadHistory,
-  type RewriteLlm,
-} from './rewrite.js';
-import {
-  EMPTY_REASON,
-  MAX_QUESTIONS_PER_BATCH,
-  decideDisposition,
-  prepareState,
-} from './state.js';
+import { buildFocusToolTips } from '../next-actions.js';
+import { loadSkillHeaders } from '../skill-header.js';
+import { BatchDecider } from './batch-decider.js';
 import {
   batchQuestions,
   buildCapabilityCandidates,
@@ -21,51 +11,39 @@ import {
   buildSkillQuestions,
   selectedOntologyIds,
 } from './candidates.js';
-import { BatchDecider, type DecideClient } from './batch-decider.js';
 import { resolveConceptQueries } from './concept-queries.js';
-import { clampDepth, expandNeighborhood } from './expansion.js';
+import { clampDepth } from './expansion.js';
+import { expansionStartBehaviors, runExpansionStage } from './expansion-stage.js';
+import { buildOntologyIndexView, directConceptEntries } from './ontology-index.js';
 import { loadOntologyIndex } from './ontology-loader.js';
-import { buildFocusPaths } from './paths.js';
-import {
-  composeFocusPrompt,
-  maxPromptChars,
-  type PromptOntology,
-  type PromptSkill,
-} from './prompt.js';
-import type { ConceptEntry } from './record.js';
+import { composeFocusPrompt, maxPromptChars } from './prompt.js';
+import { buildFocusLayers, mergeClarified } from './layers.js';
+import { buildClarificationCandidates } from './clarification.js';
+import { runClarificationStage } from './clarification-orchestrator.js';
 import { FocusRecordWriter } from './run-record.js';
+import { EMPTY_SELECTION, FocusOutcomeWriter } from './run-outcomes.js';
+import type {
+  IntentFocusInput,
+  IntentFocusPort,
+  IntentFocusResult,
+  IntentFocusRunnerDeps,
+} from './runner.types.js';
+import { runRewriteStage, toRewriteRecordFields } from './rewrite.js';
 import { selectCapabilities, selectSkills } from './selection.js';
+import { EMPTY_REASON, MAX_QUESTIONS_PER_BATCH, decideDisposition, prepareState } from './state.js';
 import type {
   CapabilitySelection,
-  ExpandedBehavior,
-  ExpansionResult,
-  FocusToolTip,
-  OntologyDefinition,
-  SkillCandidate,
   SkillDecision,
 } from './types.js';
-import { loadSkillHeaders } from '../skill-header.js';
 
-const EMPTY_SELECTION: CapabilitySelection = { behaviors: [], functions: [], conceptQueries: [] };
-
-const EMPTY_EXPANSION: ExpansionResult = {
-  upstream: { concepts: [], behaviors: [], directEdges: [] },
-  downstream: { concepts: [], behaviors: [], directEdges: [] },
-  warnings: [],
-  truncated: false,
-};
-
-export interface IntentFocusResult {
-  prompt: string;
-  toolTips: FocusToolTip[];
-  /**
-   * 028（2026-11-29）：本轮是否具备规划资格（本体 skill + 本体行为或函数）。
-   *
-   * `false` = 无可依附的起点，消费方 MUST 跳过规划；缺席 = 允许（未接入该规则的调用方）。
-   * 只认直接命中：上游/下游发散是参考背景，不是本轮可执行的行为。
-   */
-  planEligible?: boolean;
-}
+export type {
+  IntentFocusClient,
+  IntentFocusInput,
+  IntentFocusPort,
+  IntentFocusResult,
+  IntentFocusRunnerDeps,
+  IntentFocusRunnerLogger,
+} from './runner.types.js';
 
 /** 统一空态：开关关闭 / 跳过 / 未配置 / 降级 / 无可用能力 */
 const EMPTY_RESULT: IntentFocusResult = {
@@ -74,66 +52,19 @@ const EMPTY_RESULT: IntentFocusResult = {
   planEligible: false,
 };
 
-export interface IntentFocusInput {
-  userId: string;
-  agentName: string;
-  threadId: string;
-  messageId: string | null;
-  userInput: string;
-  skip: boolean;
-  model?: ModelSelection;
-  signal?: AbortSignal;
-}
-
-export interface IntentFocusPort {
-  judge(input: IntentFocusInput): Promise<IntentFocusResult>;
-}
-
-export type IntentFocusClient = DecideClient;
-
-export interface IntentFocusRunnerLogger {
-  info(obj: Record<string, unknown>, msg: string): void;
-  warn(obj: Record<string, unknown>, msg: string): void;
-}
-
-export interface IntentFocusRunnerDeps {
-  root: string;
-  /** 缺省 = 判定模型未配置（功能不可用，fail-closed） */
-  config?: IntentFocusConfig;
-  /** 缺省 = 未装配 → 视为不可用 */
-  client?: IntentFocusClient;
-  store?: {
-    append(
-      userId: string,
-      agentName: string,
-      threadId: string,
-      draft: import('./store.js').IntentFocusRecordDraft,
-    ): Promise<void>;
-  };
-  isEnabled: (userId: string, agentName: string) => boolean;
-  getDepth?: (userId: string, agentName: string) => number;
-  /**
-   * 027：输入改写开关（逐次现读）；缺省 = 改写不可用。
-   *
-   * 调用方（`server-attachments`）已保证"意图聚焦关闭则本开关不生效"，
-   * 因此这里只读 `input_rewrite` 一个键即可。
-   */
-  isRewriteEnabled?: (userId: string, agentName: string) => boolean;
-  readHistory?: ReadHistory;
-  /** 027：一次性文本生成端口；缺省 = 改写不可用（本轮按原文聚焦） */
-  rewriteLlm?: RewriteLlm;
-  logger?: IntentFocusRunnerLogger;
-  now?: () => number;
-}
-
 export class IntentFocusRunner implements IntentFocusPort {
   private readonly now: () => number;
   private readonly recorder: FocusRecordWriter;
+  private readonly outcomes: FocusOutcomeWriter;
 
   constructor(private readonly deps: IntentFocusRunnerDeps) {
     this.now = deps.now ?? Date.now;
     this.recorder = new FocusRecordWriter({
       ...(deps.store ? { store: deps.store } : {}),
+      ...(deps.logger ? { logger: deps.logger } : {}),
+    });
+    this.outcomes = new FocusOutcomeWriter({
+      recorder: this.recorder,
       ...(deps.logger ? { logger: deps.logger } : {}),
     });
   }
@@ -152,40 +83,18 @@ export class IntentFocusRunner implements IntentFocusPort {
     };
 
     if (input.skip) {
-      await this.recorder.write(target, prepared.state, prepared.truncated, {
+      await this.outcomes.write(target, prepared.state, prepared.truncated, {
         ...decideDisposition({ kind: 'skipped', reason: 'skip:preset_action' }),
-        model: null,
-        roundMs: null,
-        candidateCount: 0,
-        batches: 0,
-        truncated: false,
-        skills: [],
-        capabilities: EMPTY_SELECTION,
-        prompt: '',
-        promptTruncated: false,
-        warnings: [],
-        error: null,
       });
-      this.log(input, 'skipped', 'skip:preset_action', 0, 0, this.now() - startedAt);
+      this.outcomes.log(target, 'skipped', 'skip:preset_action', 0, 0, this.now() - startedAt);
       return EMPTY_RESULT;
     }
 
     const config = this.deps.config;
     const client = this.deps.client;
     if (!config || !client) {
-      await this.recorder.write(target, prepared.state, prepared.truncated, {
+      await this.outcomes.write(target, prepared.state, prepared.truncated, {
         ...decideDisposition({ kind: 'unconfigured', reason: 'no_config' }),
-        model: null,
-        roundMs: null,
-        candidateCount: 0,
-        batches: 0,
-        truncated: false,
-        skills: [],
-        capabilities: EMPTY_SELECTION,
-        prompt: '',
-        promptTruncated: false,
-        warnings: [],
-        error: null,
       });
       this.deps.logger?.warn(
         {
@@ -224,7 +133,12 @@ export class IntentFocusRunner implements IntentFocusPort {
     } catch (err) {
       // 兜底：目录不可读、YAML 结构异常等未预期错误一律降级（FR-054）
       const message = (err as Error)?.message ?? String(err);
-      await this.fail(input, prepared.state, prepared.truncated, config, 'unexpected_error', message, startedAt);
+      await this.outcomes.fail(target, prepared.state, prepared.truncated, {
+        reason: 'unexpected_error',
+        message,
+        model: config.model,
+        roundMs: this.now() - startedAt,
+      });
       return EMPTY_RESULT;
     }
   }
@@ -240,6 +154,8 @@ export class IntentFocusRunner implements IntentFocusPort {
     startedAt: number,
     depth: number,
   ): Promise<IntentFocusResult> {
+    // 澄清挂起期间用户停留不计入聚焦预算：截止时间按停留时长顺延
+    let focusDeadline = deadline;
     const target = {
       userId: input.userId,
       agentName: input.agentName,
@@ -252,7 +168,7 @@ export class IntentFocusRunner implements IntentFocusPort {
     const skillResult = buildSkillCandidates(headers.skills, index, config.maxSkills);
 
     if (headers.skills.length === 0) {
-      await this.recorder.write(target, state, inputTruncated, {
+      await this.outcomes.write(target, state, inputTruncated, {
         ...decideDisposition({
           kind: 'ok',
           skillCount: 0,
@@ -261,22 +177,14 @@ export class IntentFocusRunner implements IntentFocusPort {
         }),
         model: config.model,
         roundMs: 0,
-        candidateCount: 0,
-        batches: 0,
-        truncated: false,
-        skills: [],
-        capabilities: EMPTY_SELECTION,
-        prompt: '',
-        promptTruncated: false,
         warnings,
-        error: null,
       });
-      this.log(input, 'done', EMPTY_REASON.noSkills, 0, 0, this.now() - startedAt);
+      this.outcomes.log(target, 'done', EMPTY_REASON.noSkills, 0, 0, this.now() - startedAt);
       return EMPTY_RESULT;
     }
 
     if (skillResult.candidates.length === 0) {
-      await this.recorder.write(target, state, inputTruncated, {
+      await this.outcomes.write(target, state, inputTruncated, {
         ...decideDisposition({
           kind: 'ok',
           skillCount: headers.skills.length,
@@ -285,17 +193,12 @@ export class IntentFocusRunner implements IntentFocusPort {
         }),
         model: config.model,
         roundMs: 0,
-        candidateCount: 0,
         batches: 1,
         truncated: skillResult.truncated,
         skills: skillResult.excluded,
-        capabilities: EMPTY_SELECTION,
-        prompt: '',
-        promptTruncated: false,
         warnings,
-        error: null,
       });
-      this.log(input, 'done', EMPTY_REASON.noFocusableSkills, 0, 0, this.now() - startedAt);
+      this.outcomes.log(target, 'done', EMPTY_REASON.noFocusableSkills, 0, 0, this.now() - startedAt);
       return EMPTY_RESULT;
     }
 
@@ -327,11 +230,11 @@ export class IntentFocusRunner implements IntentFocusPort {
       buildSkillQuestions(skillResult.candidates),
       MAX_QUESTIONS_PER_BATCH,
     );
-    const skillDecided = await decider.decideAll(focusState, skillBatches, deadline, 'skill');
+    const skillDecided = await decider.decideAll(focusState, skillBatches, focusDeadline, 'skill');
 
     if (Object.keys(skillDecided.scores).length === 0) {
       const reason = skillDecided.failureReason ?? 'all_batches_failed';
-      await this.recorder.write(target, state, inputTruncated, {
+      await this.outcomes.write(target, state, inputTruncated, {
         ...decideDisposition({ kind: 'failed', reason }),
         model: config.model,
         roundMs: this.now() - startedAt,
@@ -339,15 +242,12 @@ export class IntentFocusRunner implements IntentFocusPort {
         batches: skillBatches.length,
         truncated: skillResult.truncated,
         skills: skillResult.excluded,
-        capabilities: EMPTY_SELECTION,
-        prompt: '',
-        promptTruncated: false,
         warnings,
         rewrite: rewriteFields,
         // 走到这里必然是全批失败，失败清单不可能为空
         error: skillDecided.failures.join('; '),
       });
-      this.degradedLog(input, 'skill', reason, skillDecided.failures);
+      this.outcomes.degraded(target, 'skill', reason, skillDecided.failures);
       return EMPTY_RESULT;
     }
 
@@ -361,7 +261,7 @@ export class IntentFocusRunner implements IntentFocusPort {
     );
 
     if (selectedCandidates.length === 0) {
-      await this.recorder.write(target, state, inputTruncated, {
+      await this.outcomes.write(target, state, inputTruncated, {
         ...decideDisposition({
           kind: 'ok',
           skillCount: headers.skills.length,
@@ -374,15 +274,12 @@ export class IntentFocusRunner implements IntentFocusPort {
         batches: skillBatches.length,
         truncated: skillResult.truncated,
         skills: allSkillDecisions,
-        capabilities: EMPTY_SELECTION,
-        prompt: '',
-        promptTruncated: false,
         warnings,
         rewrite: rewriteFields,
         error: skillDecided.failures.join('; ') || null,
       });
-      this.log(
-        input,
+      this.outcomes.log(
+        target,
         'done',
         EMPTY_REASON.belowThreshold,
         skillResult.candidates.length,
@@ -408,17 +305,18 @@ export class IntentFocusRunner implements IntentFocusPort {
 
     let capabilitySelection: CapabilitySelection = EMPTY_SELECTION;
     let capabilityFailures: string[] = [];
+    let capabilityScores: Record<string, number> = {};
     if (capabilityBatches.length > 0) {
       const capabilityDecided = await decider.decideAll(
         focusState,
         capabilityBatches,
-        deadline,
+        focusDeadline,
         'capability',
       );
       // 能力全批失败：技能已经选出来了，但本轮不给提示（FR-043：全部失败即降级）
       if (Object.keys(capabilityDecided.scores).length === 0) {
         const reason = capabilityDecided.failureReason ?? 'all_batches_failed';
-        await this.recorder.write(target, state, inputTruncated, {
+        await this.outcomes.write(target, state, inputTruncated, {
           ...decideDisposition({ kind: 'failed', reason }),
           model: config.model,
           roundMs: this.now() - startedAt,
@@ -426,14 +324,11 @@ export class IntentFocusRunner implements IntentFocusPort {
           batches: skillBatches.length + capabilityBatches.length,
           truncated: skillResult.truncated || capabilityResult.truncated,
           skills: allSkillDecisions,
-          capabilities: EMPTY_SELECTION,
-          prompt: '',
-          promptTruncated: false,
           warnings,
           rewrite: rewriteFields,
           error: capabilityDecided.failures.join('; '),
         });
-        this.degradedLog(input, 'capability', reason, capabilityDecided.failures);
+        this.outcomes.degraded(target, 'capability', reason, capabilityDecided.failures);
         return EMPTY_RESULT;
       }
       const picked = selectCapabilities(capabilityResult.candidates, capabilityDecided.scores, {
@@ -445,58 +340,73 @@ export class IntentFocusRunner implements IntentFocusPort {
         conceptQueries: resolveConceptQueries(picked.functions, selectedOntologies, picked.behaviors),
       };
       capabilityFailures = capabilityDecided.failures;
+      capabilityScores = capabilityDecided.scores;
     }
 
-    const scoreByName = new Map(skillDecisions.map((decision) => [decision.header.name, decision.score]));
-    const promptSkills: PromptSkill[] = selectedCandidates.map((candidate, order) => ({
-      name: candidate.header.name,
-      isOntology: candidate.isOntologySkill,
-      ontology: pickOntology(candidate),
-      score: scoreByName.get(candidate.header.name) ?? null,
-      order,
-    }));
+    let layers = buildFocusLayers({
+      skills: skillDecisions.filter((decision) => decision.selected),
+      behaviors: capabilitySelection.behaviors,
+      functions: capabilitySelection.functions,
+      conceptQueries: capabilitySelection.conceptQueries,
+      ontologies: selectedOntologies,
+    });
 
-    const directConcepts = directConceptEntries(capabilitySelection, selectedOntologies);
-    const expansion =
-      depth > 0
-        ? expandNeighborhood({
-            behaviors: capabilitySelection.behaviors.map((decision) => ({
-              ontologyId: decision.ontologyId,
-              name: decision.name,
-              concept: decision.concept,
-            })),
-            ontologies: selectedOntologies,
-            depth,
-          })
-        : EMPTY_EXPANSION;
+    const ontologyView = buildOntologyIndexView(selectedOntologies);
 
-    const focusPaths =
-      depth > 0
-        ? buildFocusPaths({
-            behaviors: capabilitySelection.behaviors.map((decision) => ({
-              ontologyId: decision.ontologyId,
-              name: decision.name,
-              title: decision.title,
-              concept: decision.concept,
-              score: decision.score,
-            })),
-            ontologies: selectedOntologies,
-            expansion,
-          })
-        : [];
-    const composed = composeFocusPrompt(promptSkills, capabilitySelection, {
+    // 澄清阶段（2026-12-01）：领域命中本体但行为与函数同时未命中 → 挂起问一次。
+    // 用户停留时长不计入聚焦预算：截止时间顺延相同的毫秒数。
+    const clarificationCandidates = buildClarificationCandidates(
+      capabilityResult.candidates,
+      capabilityScores,
+      ontologyView,
+    );
+    const clarification = await runClarificationStage(
+      { layers, candidates: clarificationCandidates },
+      { ...(this.deps.gate ? { gate: this.deps.gate } : {}), now: this.now },
+    );
+    focusDeadline += clarification.pausedMs;
+    // 顺延后仍超预算：说明处理本身耗时过长（与用户停留无关），记一条降级
+    if (this.now() > focusDeadline) {
+      this.outcomes.degraded(target, 'run', 'focus_budget_exhausted', []);
+    }
+    this.outcomes.clarificationRound(target, {
+      triggered: clarification.triggered,
+      outcome: clarification.outcome,
+      candidate_count: clarification.candidates.length,
+      wait_ms: clarification.waitMs,
+    });
+    if (clarification.selectedIds.length > 0) {
+      const merged = mergeClarified(
+        layers,
+        clarification.selectedIds,
+        clarificationCandidates,
+        ontologyView,
+        selectedOntologies,
+      );
+      layers = {
+        domains: layers.domains,
+        objects: [...layers.objects, ...merged.objects],
+        capabilities: [...layers.capabilities, ...merged.capabilities],
+      };
+    }
+    const directConcepts = directConceptEntries(capabilitySelection, ontologyView);
+    const directBehaviors = expansionStartBehaviors(capabilitySelection.behaviors, layers);
+    const { expansion, focusPaths } = runExpansionStage({
+      behaviors: directBehaviors,
+      ontologies: selectedOntologies,
+      depth,
+    });
+    const composed = composeFocusPrompt(layers, {
       paths: focusPaths,
       maxChars: maxPromptChars(depth),
     });
     const roundMs = this.now() - startedAt;
     const allWarnings = [...warnings, ...expansion.warnings];
 
-    const hasOntologySkill = selectedCandidates.some((candidate) => candidate.isOntologySkill);
-    const hasCapability =
-      capabilitySelection.behaviors.length > 0 || capabilitySelection.functions.length > 0;
-    const planEligible = hasOntologySkill && hasCapability;
+    const hasOntologyDomain = layers.domains.some((domain) => domain.isOntology);
+    const planEligible = hasOntologyDomain && layers.capabilities.length > 0;
 
-    await this.recorder.write(target, state, inputTruncated, {
+    await this.outcomes.write(target, state, inputTruncated, {
       ...decideDisposition({
         kind: 'ok',
         skillCount: headers.skills.length,
@@ -531,6 +441,18 @@ export class IntentFocusRunner implements IntentFocusPort {
       warnings: allWarnings,
       rewrite: rewriteFields,
       error: [...skillDecided.failures, ...capabilityFailures].join('; ') || null,
+      layers,
+      ...(clarification.triggered
+        ? {
+            clarification: {
+              triggered: true,
+              outcome: clarification.outcome,
+              candidates: clarification.recordCandidates,
+              selected: clarification.selectedIds,
+              waitMs: clarification.waitMs,
+            },
+          }
+        : {}),
     });
 
     this.deps.logger?.info(
@@ -559,173 +481,9 @@ export class IntentFocusRunner implements IntentFocusPort {
 
     return {
       prompt: composed.prompt,
-      toolTips: buildToolTips(capabilitySelection, expansion.downstream.behaviors),
+      toolTips: buildFocusToolTips(capabilitySelection, expansion.downstream.behaviors),
       planEligible,
     };
   }
 
-  private async fail(
-    input: IntentFocusInput,
-    state: string,
-    inputTruncated: boolean,
-    config: IntentFocusConfig,
-    reason: string,
-    message: string,
-    startedAt: number,
-  ): Promise<void> {
-    await this.recorder.write(
-      {
-        userId: input.userId,
-        agentName: input.agentName,
-        threadId: input.threadId,
-        messageId: input.messageId,
-      },
-      state,
-      inputTruncated,
-      {
-        ...decideDisposition({ kind: 'failed', reason }),
-        model: config.model,
-        roundMs: this.now() - startedAt,
-        candidateCount: 0,
-        batches: 0,
-        truncated: false,
-        skills: [],
-        capabilities: EMPTY_SELECTION,
-        prompt: '',
-        promptTruncated: false,
-        warnings: [],
-        error: message,
-      },
-    );
-    this.deps.logger?.warn(
-      {
-        event: 'intent-focus.degraded',
-        alert: true,
-        stage: 'run',
-        reason,
-        thread_id: input.threadId,
-        agent_name: input.agentName,
-        detail: message,
-      },
-      `意图聚焦异常，本轮按不聚焦处理：${message}`,
-    );
-  }
-
-  private log(
-    input: IntentFocusInput,
-    stage: string,
-    reason: string | null,
-    candidates: number,
-    batches: number,
-    roundMs: number,
-  ): void {
-    this.deps.logger?.info(
-      {
-        event: 'intent-focus.done',
-        thread_id: input.threadId,
-        agent_name: input.agentName,
-        stage,
-        reason,
-        candidates,
-        batches,
-        round_ms: roundMs,
-      },
-      reason === null ? '意图聚焦完成' : `意图聚焦：${reason}`,
-    );
-  }
-
-  private degradedLog(
-    input: IntentFocusInput,
-    stage: string,
-    reason: string,
-    failures: readonly string[],
-  ): void {
-    this.deps.logger?.warn(
-      {
-        event: 'intent-focus.degraded',
-        alert: true,
-        stage,
-        reason,
-        thread_id: input.threadId,
-        agent_name: input.agentName,
-        failed: failures.length,
-        detail: failures.join('; '),
-      },
-      `意图聚焦（${stage}）失败，本轮按不聚焦处理`,
-    );
-  }
 }
-
-/**
- * 卡片候选 = 直接命中 + 下游发散（019）。
- *
- * **纯搬运**：顺序沿用"判定结果（分数降序）→ 下游发散序"，不做去重 / 不查本体是否存在 /
- * 不裁剪条数——条数上限（5）是卡片铸造侧的硬约束，不在这里提前砍。
- *
- * 上游发散**不进**这里：它是"模型该参考什么"，与"能建议用户做什么"是两件事。
- */
-function buildToolTips(
-  selection: CapabilitySelection,
-  downstream: readonly ExpandedBehavior[],
-): FocusToolTip[] {
-  return [
-    ...selection.behaviors.map((decision) => ({
-      name: decision.name,
-      title: decision.title,
-      ontology_id: decision.ontologyId,
-      ontology_name: decision.ontologyName,
-    })),
-    ...downstream.map((behavior) => ({
-      name: behavior.name,
-      title: behavior.title,
-      ontology_id: behavior.ontologyId,
-      ontology_name: behavior.ontologyName,
-    })),
-  ];
-}
-
-/**
- * 直接命中的概念（发散起点）——按行为顺序去重，标题取本体 `concepts[]`。
- *
- * 概念在 `concepts[]` 里找不到时以 name 兜底（提示不留空；断链已由发散 warning 记录）。
- */
-function directConceptEntries(
-  selection: CapabilitySelection,
-  ontologies: readonly OntologyDefinition[],
-): ConceptEntry[] {
-  const titles = new Map<string, string>();
-  for (const ontology of ontologies) {
-    for (const concept of ontology.concepts) {
-      titles.set(`${ontology.ontologyId}\u0000${concept.name}`, concept.title);
-    }
-  }
-
-  const seen = new Set<string>();
-  const entries: ConceptEntry[] = [];
-  for (const decision of selection.behaviors) {
-    if (!decision.concept) continue;
-    const key = `${decision.ontologyId}\u0000${decision.concept}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    entries.push({
-      ontologyId: decision.ontologyId,
-      ontologyName: decision.ontologyName,
-      name: decision.concept,
-      title: titles.get(key) ?? decision.concept,
-      source: 'direct',
-      hop: 0,
-      viaConcept: null,
-    });
-  }
-  return entries;
-}
-
-function pickOntology(candidate: SkillCandidate): PromptOntology | null {
-  const first = candidate.matchedOntologies[0];
-  if (!first) return null;
-  return {
-    id: first.ontologyId,
-    name: first.ontologyName ?? candidate.header.metadata.ontologyName,
-  };
-}
-

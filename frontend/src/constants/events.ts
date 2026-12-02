@@ -7,6 +7,8 @@ export const SSE_EVENT = {
   /** 028 FR-034：计划进度（单行，只带当前步；不落盘、不进历史） */
   PLAN_PROGRESS: 'plan_progress',
   INTERACTION_REQUEST: 'interaction_request',
+  /** 031：意图聚焦的轮内澄清（与工具确认互斥，另一类弹窗） */
+  INTENT_CLARIFICATION_REQUEST: 'intent_clarification_request',
   DONE: 'done',
   ERROR: 'error',
 } as const
@@ -27,6 +29,8 @@ export type FinishReason = (typeof FINISH_REASON)[keyof typeof FINISH_REASON]
 
 export const RUN_PHASE = {
   IDLE: 'idle',
+  /** 033：本地校验已通过、请求未发出（术语确认 / MCP / 附件落盘 / 建会话） */
+  PREPARING: 'preparing',
   STREAMING: 'streaming',
   COMPLETED: 'completed',
   FAILED: 'failed',

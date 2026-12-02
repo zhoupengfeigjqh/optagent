@@ -37,6 +37,8 @@ function makeSession() {
       lastRetryableTurn: ref(null),
       pendingInteraction: ref(null),
       send,
+      beginPreparing: vi.fn(),
+      clearPreparing: vi.fn(),
       stop: noop,
       recover,
       submitFeedback: noop,
@@ -347,5 +349,55 @@ describe('useChatPanel —— 发送前 MCP 就绪门（2026-10-18）', () => {
 
     expect(chat.send).toHaveBeenCalledTimes(1)
     expect(toast.push).toHaveBeenCalledWith('info', 'MCP 服务连接超时，本轮可能缺少相关工具')
+  })
+})
+
+/**
+ * 033：同一次意图共用同一个幂等键——重试复用，重新生成换新。
+ * 复用值来自 `lastRetryableTurn`，即「这一轮的用户消息」自身携带的键。
+ */
+describe('useChatPanel —— 033 幂等键的复用边界', () => {
+  interface ChatState {
+    phase: { value: string }
+    lastRetryableTurn: { value: { content: string; attachments: FileReference[]; clientMessageId?: string } | null }
+    send: ReturnType<typeof vi.fn>
+  }
+
+  it('「重试本轮」复用该轮的键', async () => {
+    const session = makeSession()
+    const { panel } = mountHarness(session)
+    const chat = session.chat as unknown as ChatState
+    chat.lastRetryableTurn.value = {
+      content: '帮我看看这份计划',
+      attachments: [ATTACHMENT],
+      clientMessageId: 'c_retry_0001',
+    }
+
+    panel.onRetryTurn({ content: '帮我看看这份计划', attachments: [ATTACHMENT] })
+    await flush()
+
+    expect(chat.send).toHaveBeenCalledWith(
+      expect.objectContaining({ clientMessageId: 'c_retry_0001' }),
+    )
+  })
+
+  it('「重新生成」不带旧键（服务端据此开新轮，而不是回放上一轮）', async () => {
+    const session = makeSession()
+    const { panel } = mountHarness(session)
+    const chat = session.chat as unknown as ChatState
+    chat.phase.value = RUN_PHASE.FAILED
+    chat.lastRetryableTurn.value = {
+      content: '帮我看看这份计划',
+      attachments: [ATTACHMENT],
+      clientMessageId: 'c_old_0001',
+    }
+
+    await panel.onRegenerate()
+    await flush()
+
+    expect(chat.send).toHaveBeenCalledWith({
+      content: '帮我看看这份计划',
+      attachments: [ATTACHMENT],
+    })
   })
 })

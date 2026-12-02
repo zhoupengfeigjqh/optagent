@@ -10,6 +10,10 @@ import {
   type IntentFocusInput,
 } from '../../src/domain/intent-focus/runner.js';
 import type { IntentFocusRecordDraft } from '../../src/domain/intent-focus/store.js';
+import type {
+  ClarificationOutcome,
+  ClarificationRequestInput,
+} from '../../src/domain/interaction-gate.js';
 
 const USER = 'u1';
 const AGENT = '生产计划助手';
@@ -69,6 +73,31 @@ const ONTOLOGY_YAML = [
   '    data_supplements: [Q1, Q2]',
   '  - behavior: Q1',
   '    data_supplements: [Q2]',
+].join('\n');
+
+/** 031：带对象与函数关联概念的本体——用于验证「选中函数补取数行为」 */
+const OBJECT_ONTOLOGY_YAML = [
+  'metadata:',
+  '  ontology_id: 1',
+  '  ontology_name: 原材料采购和库存',
+  '  scenario_id: 2',
+  '  scenario_name: 生产调度',
+  'concepts:',
+  '  - name: PurchaseRecord',
+  '    title: 原材料采购记录',
+  'functions:',
+  '  - name: F1',
+  '    title: 校验采购单位一致性',
+  '    related_concepts: [PurchaseRecord]',
+  'behaviors:',
+  '  - name: B1',
+  '    title: 创建采购单',
+  '    op_type: command',
+  '    concept: PurchaseRecord',
+  '  - name: Q1',
+  '    title: 查询采购记录',
+  '    op_type: query',
+  '    concept: PurchaseRecord',
 ].join('\n');
 
 function makeSkill(name: string, description: string, ontologyId?: string): string {
@@ -155,6 +184,9 @@ interface HarnessOptions {
   withStore?: boolean;
   storeThrows?: boolean;
   depth?: number;
+  gate?: {
+    requestClarification(input: ClarificationRequestInput): Promise<ClarificationOutcome>;
+  };
   logger?: { info: (obj: Record<string, unknown>, msg: string) => void; warn: (obj: Record<string, unknown>, msg: string) => void };
   rewrite?: {
     enabled?: boolean;
@@ -196,6 +228,7 @@ function harness(root: string, options: HarnessOptions = {}) {
     isEnabled: () => options.enabled ?? true,
     getDepth: () => options.depth ?? 0,
     isRewriteEnabled: () => options.rewrite?.enabled === true,
+    ...(options.gate ? { gate: options.gate } : {}),
     ...(options.rewrite
       ? {
           readHistory: () => options.rewrite!.history ?? [],
@@ -313,10 +346,8 @@ describe('成功链路', () => {
     expect(prompt).toBe(
       `${FOCUS_PREFIX}\n` +
         '技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）\n\n' +
-        '关键行为\n' +
-        '· 创建采购单 B1\n\n' +
-        '关键函数\n' +
-        '· 校验采购单位一致性 F1',
+        '· 写行为：创建采购单 B1\n\n' +
+        '· 函数：校验采购单位一致性 F1',
     );
     // 卡片候选范围＝入选行为（顺序沿判定结果，字段原样透传）；函数 F1 不得出现
     expect(toolTips).toEqual([
@@ -461,8 +492,8 @@ describe('聚焦阶数（019）', () => {
 
     expect(prompt).toBe(
       `${FOCUS_PREFIX}\n技能 inventory-skill → 本体 原材料采购和库存（ontology_id=7）\n\n` +
-        '关键行为\n' +
-        '· 查询原材料库存信息 QueryInventory @RawMaterialInventory',
+        '对象 原材料库存（RawMaterialInventory）\n' +
+        '· 读行为：查询原材料库存信息 QueryInventory',
     );
     expect(toolTips).toEqual([
       { name: 'QueryInventory', title: '查询原材料库存信息', ontology_id: '7', ontology_name: '原材料采购和库存' },
@@ -539,6 +570,95 @@ describe('聚焦阶数（019）', () => {
       // 下游：via_concept 是终点（采购单），from_concept 才说明"因为问的是原材料"
       ['CreatePurchaseRecord', 'downstream', null, 'PurchaseRecord', 'RawMaterial'],
     ]);
+  });
+});
+
+describe('取数行为作为发散起点（031 FR-034）', () => {
+  const CONCEPT_QUERY_ONTOLOGY_YAML = [
+    'metadata:',
+    '  ontology_id: 7',
+    '  ontology_name: 原材料采购和库存',
+    '  scenario_id: 2',
+    '  scenario_name: 生产调度',
+    'concepts:',
+    '  - name: PurchaseRecord',
+    '    title: 原材料采购记录',
+    '  - name: RawMaterial',
+    '    title: 原材料',
+    'relations:',
+    '  - name: RecordsRawMaterial',
+    '    source: PurchaseRecord',
+    '    target: RawMaterial',
+    '    cardinality: N:1',
+    '    relation_type: [Functional]',
+    'functions:',
+    '  - name: CheckUnit',
+    '    title: 校验采购单位一致性',
+    '    related_concepts: [PurchaseRecord]',
+    'behaviors:',
+    '  - name: QueryPurchaseRecords',
+    '    title: 查询原材料采购记录',
+    '    op_type: query',
+    '    concept: PurchaseRecord',
+    '  - name: QueryRawMaterials',
+    '    title: 查询原材料基本信息',
+    '    op_type: query',
+    '    concept: RawMaterial',
+  ].join('\n');
+
+  /** 只命中函数：派生出的取数行为是唯一的发散起点 */
+  const functionOnlyDecide: IntentFocusClient['decide'] = async (_state, questions) => {
+    const scores: Record<string, number> = {};
+    for (const [qid, question] of Object.entries(questions)) {
+      const text = (question as { instructions: string }).instructions;
+      if (text.includes('库存本体技能')) scores[qid] = 0.9;
+      else if (text.includes('校验采购单位一致性')) scores[qid] = 0.9;
+      else scores[qid] = 0.05;
+    }
+    return { ok: true, scores, model: 'm' };
+  };
+
+  function conceptQueryFixture(): Fixture {
+    return fixture({
+      skills: [
+        { dir: 'inv', name: 'inventory-skill', description: '库存本体技能', ontologyId: '7' },
+      ],
+      ontologyYaml: CONCEPT_QUERY_ONTOLOGY_YAML,
+    });
+  }
+
+  it('函数派生的取数行为纳入起点：其对象与上游发散均出现在留档里', async () => {
+    const { root } = conceptQueryFixture();
+    const { runner, records } = harness(root, { decide: functionOnlyDecide, depth: 1 });
+
+    await runner.judge(input());
+
+    const record = records[0]!;
+    expect(record.layers?.capabilities.map((entry) => [entry.name, entry.source])).toEqual([
+      ['QueryPurchaseRecords', 'concept_query'],
+      ['CheckUnit', 'auto'],
+    ]);
+    // 起点对象记作直接命中概念，随后沿 PurchaseRecord → RawMaterial 上游发散
+    expect(record.concepts.map((item) => [item.name, item.source, item.hop])).toEqual([
+      ['PurchaseRecord', 'direct', 0],
+      ['RawMaterial', 'upstream', 1],
+    ]);
+    expect(record.behaviors.map((item) => [item.name, item.source, item.via_concept])).toEqual([
+      ['QueryPurchaseRecords', 'concept_query', 'PurchaseRecord'],
+      ['QueryRawMaterials', 'upstream', 'RawMaterial'],
+    ]);
+  });
+
+  it('阶数 0：取数行为只作三层条目，不发起发散', async () => {
+    const { root } = conceptQueryFixture();
+    const { runner, records } = harness(root, { decide: functionOnlyDecide });
+
+    await runner.judge(input());
+
+    const record = records[0]!;
+    expect(record.layers?.capabilities.map((entry) => entry.name)).toContain('QueryPurchaseRecords');
+    expect(record.concepts.map((item) => item.name)).toEqual(['PurchaseRecord']);
+    expect(record.behaviors.map((item) => item.name)).toEqual(['QueryPurchaseRecords']);
   });
 });
 
@@ -900,4 +1020,357 @@ describe('028 规划资格（纯规则）', () => {
     expect(h.records[0]).not.toHaveProperty('plan_score');
     expect(h.records[0]).not.toHaveProperty('plan_round_ms');
   });
+});
+
+describe('三层聚焦结果（031）', () => {
+  it('提示只呈现过阈值的本体领域，非本体技能不产生对象与功能段', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root);
+    const { prompt } = await runner.judge(input());
+
+    expect(prompt).toContain('技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）');
+    expect(prompt).not.toContain('plain-skill');
+    expect(prompt).not.toContain('关键行为');
+  });
+
+  it('行为聚焦结果贯通到提示：行为按读写类别呈现', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root);
+    const { prompt } = await runner.judge(input());
+
+    expect(prompt).toContain('· 写行为：创建采购单 B1');
+  });
+
+  it('功能聚焦结果贯通到提示：函数条目独立成行', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root);
+    const { prompt } = await runner.judge(input());
+
+    expect(prompt).toContain('· 函数：校验采购单位一致性 F1');
+  });
+
+  it('既有留档 behaviors[] / functions[] 映射不变', async () => {
+    const { root } = fixture();
+    const { runner, records } = harness(root);
+    await runner.judge(input());
+
+    const record = records[0]!;
+    expect(record.behaviors.map((item) => item.name)).toEqual(['B1']);
+    expect(record.functions.map((item) => item.name)).toEqual(['F1']);
+  });
+
+  it('判定模型调用次数不因分层增加（KFR-002）', async () => {
+    const { root } = fixture();
+    let calls = 0;
+    const { runner } = harness(root, {
+      decide: async (_state, questions) => {
+        calls += 1;
+        const scores: Record<string, number> = {};
+        for (const [qid, question] of Object.entries(questions)) {
+          scores[qid] = scoreOf((question as { instructions: string }).instructions);
+        }
+        return { ok: true, scores, model: 'm' };
+      },
+    });
+    await runner.judge(input());
+
+    expect(calls).toBe(2);
+  });
+});
+describe('澄清阶段接入（031）', () => {
+  const lowScoreDecide: IntentFocusClient['decide'] = async (_state, questions) => {
+    const scores: Record<string, number> = {};
+    for (const [qid, question] of Object.entries(questions)) {
+      const instructions = (question as { instructions: string }).instructions;
+      scores[qid] = instructions.includes('原材料采购和库存本体技能') ? 0.9 : 0.05;
+    }
+    return { ok: true, scores, model: 'm' };
+  };
+
+  it('领域命中本体且行为与函数同时未命中 → 恰好发起一次澄清', async () => {
+    const { root } = fixture();
+    const requests: ClarificationRequestInput[] = [];
+    const { runner, records } = harness(root, {
+      decide: lowScoreDecide,
+      gate: {
+        requestClarification: async (input) => {
+          requests.push(input);
+          return { kind: 'submit', selected: [input.options[0]!.id] };
+        },
+      },
+    });
+
+    const { prompt } = await runner.judge(input());
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.options.length).toBeGreaterThan(0);
+    expect(requests[0]?.title).toBe('请问你想聚焦哪方面信息（可多选）');
+    expect(prompt).toContain(requests[0]!.options[0]!.label);
+
+    const record = records[0]!;
+    expect(record.clarification?.triggered).toBe(true);
+    expect(record.clarification?.outcome).toBe('selected');
+    expect(record.clarification?.selected).toEqual([requests[0]!.options[0]!.id]);
+    // 留档候选保留下发项的数据层全量字段（弹窗只渲染 label）
+    expect(record.clarification?.candidate_count).toBe(record.clarification?.candidates.length);
+    expect(record.clarification?.candidates[0]).toMatchObject({
+      id: requests[0]!.options[0]!.id,
+      kind: 'behavior',
+      ontology_id: '1',
+    });
+    const clarified = record.layers?.capabilities.find((entry) => entry.source === 'clarified');
+    expect(clarified).toBeDefined();
+    for (const objectName of clarified!.object_names) {
+      expect(record.layers?.objects.map((object) => object.name)).toContain(objectName);
+    }
+  });
+
+  it('选中函数 → 补出其关联对象的取数行为（与判定命中函数同等待遇）', async () => {
+    const { root } = fixture({ ontologyYaml: OBJECT_ONTOLOGY_YAML });
+    const { runner, records } = harness(root, {
+      decide: lowScoreDecide,
+      gate: {
+        requestClarification: async (input) => ({
+          kind: 'submit',
+          selected: [input.options.find((option) => option.id.startsWith('f:'))!.id],
+        }),
+      },
+    });
+
+    const { prompt } = await runner.judge(input());
+
+    expect(records[0]?.layers?.capabilities.map((entry) => [entry.name, entry.source])).toEqual([
+      ['F1', 'clarified'],
+      ['Q1', 'concept_query'],
+    ]);
+    expect(prompt).toContain('· 读行为：查询采购记录 Q1');
+  });
+
+  it('跳过 → 只有领域层，本轮不中断', async () => {
+    const { root } = fixture();
+    const { runner, records } = harness(root, {
+      decide: lowScoreDecide,
+      gate: {
+        requestClarification: async () => ({ kind: 'reject', reason: 'user' }),
+      },
+    });
+
+    const { prompt } = await runner.judge(input());
+
+    expect(prompt).toContain('原材料采购和库存');
+    expect(prompt).not.toContain('· 写行为：');
+    expect(records[0]?.clarification?.outcome).toBe('skipped');
+    expect(records[0]?.clarification?.selected).toEqual([]);
+  });
+
+  it('超时 → 只有领域层，本轮不中断', async () => {
+    const { root } = fixture();
+    const { runner, records } = harness(root, {
+      decide: lowScoreDecide,
+      gate: {
+        requestClarification: async () => ({ kind: 'expired' }),
+      },
+    });
+
+    await runner.judge(input());
+
+    expect(records[0]?.clarification?.outcome).toBe('expired');
+    expect(records[0]?.clarification?.selected).toEqual([]);
+  });
+
+  it('能力全批失败 → 零发起（早退分支）', async () => {
+    const { root } = fixture();
+    let called = false;
+    const { runner } = harness(root, {
+      decide: async (_state, questions) => {
+        const instructions = Object.values(questions).map(
+          (question) => (question as { instructions: string }).instructions,
+        );
+        if (instructions.some((text) => text.includes('原材料采购和库存本体技能'))) {
+          const scores: Record<string, number> = {};
+          for (const [qid, question] of Object.entries(questions)) {
+            scores[qid] = (question as { instructions: string }).instructions.includes(
+              '原材料采购和库存本体技能',
+            )
+              ? 0.9
+              : 0.05;
+          }
+          return { ok: true, scores, model: 'm' };
+        }
+        return { ok: false, error: '模型不可用' };
+      },
+      gate: {
+        requestClarification: async () => {
+          called = true;
+          return { kind: 'submit', selected: [] };
+        },
+      },
+    });
+
+    await runner.judge(input());
+
+    expect(called).toBe(false);
+  });
+
+  it('闸门缺省 → 不发起澄清，本轮按只有领域层继续', async () => {
+    const { root } = fixture();
+    const { runner, records } = harness(root, { decide: lowScoreDecide });
+
+    await runner.judge(input());
+
+    expect(records[0]?.clarification).toBeUndefined();
+  });
+});
+describe('规划资格与开关回归（031）', () => {
+  const lowScoreDecide: IntentFocusClient['decide'] = async (_state, questions) => {
+    const scores: Record<string, number> = {};
+    for (const [qid, question] of Object.entries(questions)) {
+      const instructions = (question as { instructions: string }).instructions;
+      scores[qid] = instructions.includes('原材料采购和库存本体技能') ? 0.9 : 0.05;
+    }
+    return { ok: true, scores, model: 'm' };
+  };
+
+  const plainOnlyDecide: IntentFocusClient['decide'] = async (_state, questions) => {
+    const scores: Record<string, number> = {};
+    for (const [qid, question] of Object.entries(questions)) {
+      const instructions = (question as { instructions: string }).instructions;
+      scores[qid] = instructions.includes('原材料采购和库存本体技能') ? 0.05 : 0.9;
+    }
+    return { ok: true, scores, model: 'm' };
+  };
+
+  it('规划资格：本体领域 + 能力条目 → 可规划（纯规则判定）', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root);
+
+    const result = await runner.judge(input());
+
+    expect(result.planEligible).toBe(true);
+  });
+
+  it('规划资格：澄清选中的聚焦点计入资格', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root, {
+      decide: lowScoreDecide,
+      gate: {
+        requestClarification: async (input) => ({
+          kind: 'submit',
+          selected: [input.options[0]!.id],
+        }),
+      },
+    });
+
+    const result = await runner.judge(input());
+
+    expect(result.planEligible).toBe(true);
+  });
+
+  it('规划资格：仅非本体领域 → 不可规划', async () => {
+    const { root } = fixture();
+    const { runner } = harness(root, { decide: plainOnlyDecide });
+
+    const result = await runner.judge(input());
+
+    expect(result.planEligible).toBe(false);
+  });
+
+  it('意图聚焦关闭：零判定调用、零新增留档字段、零澄清挂起', async () => {
+    const { root } = fixture();
+    let calls = 0;
+    const { runner, records } = harness(root, {
+      enabled: false,
+      decide: async () => {
+        calls += 1;
+        return { ok: true, scores: {}, model: 'm' };
+      },
+      gate: {
+        requestClarification: async () => {
+          throw new Error('意图聚焦关闭时不应发起澄清');
+        },
+      },
+    });
+
+    const result = await runner.judge(input());
+
+    expect(calls).toBe(0);
+    expect(result.prompt).toBe('');
+    expect(result.planEligible).toBe(false);
+    expect(records[0]?.layers).toBeUndefined();
+    expect(records[0]?.clarification).toBeUndefined();
+  });
+});
+describe('系统侧聚焦耗时（031 性能口径）', () => {
+  const lowScoreDecide: IntentFocusClient['decide'] = async (_state, questions) => {
+    const scores: Record<string, number> = {};
+    for (const [qid, question] of Object.entries(questions)) {
+      const instructions = (question as { instructions: string }).instructions;
+      scores[qid] = instructions.includes('原材料采购和库存本体技能') ? 0.9 : 0.05;
+    }
+    return { ok: true, scores, model: 'm' };
+  };
+
+  const SAMPLES = 30;
+
+  const p95 = (samples: readonly number[]): number => {
+    const sorted = [...samples].sort((left, right) => left - right);
+    return sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)]!;
+  };
+
+  const median = (samples: readonly number[]): number => {
+    const sorted = [...samples].sort((left, right) => left - right);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 0
+      ? (sorted[middle - 1]! + sorted[middle]!) / 2
+      : sorted[middle]!;
+  };
+
+  it('澄清阶段引入的系统侧增量 ≤ 20%（不含用户停留时长）', async () => {
+    const { root } = fixture();
+
+    const runOnce = async (withGate: boolean): Promise<number> => {
+      const { runner } = harness(root, {
+        decide: lowScoreDecide,
+        ...(withGate
+          ? {
+              gate: {
+                requestClarification: async () => ({
+                  kind: 'reject' as const,
+                  reason: 'user' as const,
+                }),
+              },
+            }
+          : {}),
+      });
+      const startedAt = performance.now();
+      await runner.judge(input());
+      return performance.now() - startedAt;
+    };
+
+    // 成对交错采样：每轮紧邻测"基线 → 含澄清"，环境负载漂移对两者等价；
+    // 全量套件并发下分段测量的 P95 会被瞬时负载放大数倍，只能用于报告、不能用于比对。
+    const baseline: number[] = [];
+    const withClarification: number[] = [];
+    const deltas: number[] = [];
+    for (let index = 0; index < SAMPLES; index += 1) {
+      const base = await runOnce(false);
+      const test = await runOnce(true);
+      baseline.push(base);
+      withClarification.push(test);
+      deltas.push(test - base);
+    }
+
+    const baseMedian = median(baseline);
+    const delta = median(deltas);
+    const ratio = delta / baseMedian;
+
+    console.log(
+      `[聚焦耗时] 成对样本 ${SAMPLES} 轮：基线中位 ${baseMedian.toFixed(2)}ms / 含澄清中位 ` +
+        `${median(withClarification).toFixed(2)}ms / 增量中位 ${delta.toFixed(2)}ms（${(ratio * 100).toFixed(1)}%）；` +
+        `P95 基线 ${p95(baseline).toFixed(2)}ms / 含澄清 ${p95(withClarification).toFixed(2)}ms`,
+    );
+
+    // 两侧都在 1~2ms 量级时，20% 的比例判据低于计时器分辨率，故留 1ms 绝对下限
+    expect(delta).toBeLessThanOrEqual(Math.max(baseMedian * 0.2, 1));
+  }, 60_000);
 });

@@ -204,3 +204,54 @@ export interface ExpansionResult {
   warnings: string[];
   truncated: boolean;
 }
+
+/** 领域（命中的技能）；`ontologyId` 非本体技能恒为 `null` */
+export interface FocusDomain {
+  skillName: string;
+  isOntology: boolean;
+  ontologyId: string | null;
+  ontologyName: string | null;
+  /** 技能判分；未判分时 `null` */
+  score: number | null;
+  /** 展示序（分数降序后的稳定序） */
+  order: number;
+}
+
+/** 对象（本体概念）；`title` 缺省时以 `name` 兜底 */
+export interface FocusObject {
+  name: string;
+  title: string;
+  ontologyId: string;
+  /** 归属领域键 */
+  domainKey: string;
+}
+
+export type FocusCapabilityKind = 'behavior' | 'function';
+
+export type FocusCapabilitySource = 'auto' | 'concept_query' | 'clarified';
+
+/** 功能（行为 / 函数）；函数恒为 `opType: null` */
+export interface FocusCapability {
+  name: string;
+  title: string;
+  kind: FocusCapabilityKind;
+  /** 读写类别；本体未声明时按只读 */
+  opType: 'command' | 'query' | null;
+  ontologyId: string;
+  domainKey: string;
+  /** 判分；取数行为与用户澄清选中项各有取值为 `null` / 候选得分 */
+  score: number | null;
+  /** 关联对象（概念标识）；行为至多 1 个，函数可多个 */
+  objectNames: string[];
+  source: FocusCapabilitySource;
+}
+
+/** 三层聚焦结果的唯一载体 */
+export interface FocusLayers {
+  domains: FocusDomain[];
+  objects: FocusObject[];
+  capabilities: FocusCapability[];
+}
+
+/** 澄清结局；`skipped` / `expired` / `aborted` 在业务上等价于「无用户选择」 */
+export type ClarificationOutcome = 'selected' | 'skipped' | 'expired' | 'aborted';

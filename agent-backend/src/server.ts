@@ -154,6 +154,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
     logger: loggers.logger,
     mcpTimeoutMs: config.mcpTimeoutMs,
     mcpConnectTimeoutMs: config.mcpConnectTimeoutMs,
+    mcpListTimeoutMs: config.mcpListTimeoutMs,
     // 028：规划上限（yaml `plan` 块；缺省 = 原代码常量）
     planLimits: config.planLimits,
     // 2026-10-15：请求级模型覆盖的临时 provider 用同一份重试口径（与默认模型单例同源）

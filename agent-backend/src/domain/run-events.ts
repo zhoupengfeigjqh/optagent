@@ -1,4 +1,4 @@
-import type { InteractionRequestPayload } from './interaction-gate.js';
+import type { ClarificationWirePayload, InteractionRequestPayload } from './interaction-gate.js';
 import type { NextActionsView } from './next-actions.js';
 import type { HistoryErrorInfo } from '../types.js';
 
@@ -9,6 +9,16 @@ export type ResolveInteractionResult =
   | {
       ok: false;
       code: 'NOT_FOUND' | 'EXPIRED' | 'VALIDATION_FAILED';
+      message: string;
+      errors?: string[];
+    };
+
+/** 澄清落定结果（2026-12-01）：与工具确认并列，错误码各自独立 */
+export type ResolveClarificationResult =
+  | { ok: true; result: 'settled' | 'already-resolved' }
+  | {
+      ok: false;
+      code: 'CLARIFICATION_NOT_FOUND' | 'CLARIFICATION_EXPIRED' | 'CLARIFICATION_INVALID';
       message: string;
       errors?: string[];
     };
@@ -33,6 +43,8 @@ export type SsePayload =
       data: { seq_id: number; label: string; phase: 'running' | 'replanned' | 'done' };
     }
   | { type: 'interaction_request'; data: InteractionRequestPayload }
+  /** 意图聚焦的轮内澄清（2026-12-01）：与工具确认分属两类弹窗 */
+  | { type: 'intent_clarification_request'; data: ClarificationWirePayload }
   | {
       type: 'done';
       data: {
@@ -42,6 +54,10 @@ export type SsePayload =
         message_id: string | null;
         /** 本轮回答的数字人（009 起会话归属固定；逐条标注保留以兼容存量数据） */
         agent_name: string;
+        /** 033：与落库行同源，供前端本地补齐（旧客户端忽略） */
+        user_message_id?: string;
+        user_message_ts?: string;
+        message_ts?: string;
         next_actions?: NextActionsView;
       };
     }

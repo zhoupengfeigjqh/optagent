@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Logger } from 'pino';
 import { extractViewLinks } from '../../src/domain/view-links.js';
 import type { McpManager } from '../../src/infra/mcp/mcp-manager.js';
-import { mcpResultText, unwrapMcpEnvelopeText } from '../../src/infra/mcp/mcp-result-text.js';
+import {
+  isMcpToolError,
+  mcpResultText,
+  unwrapMcpEnvelopeText,
+} from '../../src/infra/mcp/mcp-result-text.js';
 import { mcpToolsAsAgentTools } from '../../src/infra/mcp/mcp-tool-adapter.js';
 
 const TOOL = {
@@ -131,6 +135,24 @@ describe('mcpResultText —— 被跳过的块必须可观测（原则九）', (
     );
 
     expect(warns).toEqual([]);
+  });
+});
+
+describe('isMcpToolError —— 失败标记判定', () => {
+  it('isError 为 true → 失败（MCP 规范里错误是正常返回，不抛异常）', () => {
+    expect(isMcpToolError({ content: [{ type: 'text', text: 'boom' }], isError: true })).toBe(true);
+  });
+
+  it('isError 缺失 / false / 非布尔 → 成功（不把字符串 "true" 当失败）', () => {
+    expect(isMcpToolError({ content: [] })).toBe(false);
+    expect(isMcpToolError({ content: [], isError: false })).toBe(false);
+    expect(isMcpToolError({ content: [], isError: 'true' })).toBe(false);
+  });
+
+  it('非对象结果 → 成功（字符串等旧结果没有失败标记通道）', () => {
+    expect(isMcpToolError('boom')).toBe(false);
+    expect(isMcpToolError(null)).toBe(false);
+    expect(isMcpToolError(undefined)).toBe(false);
   });
 });
 

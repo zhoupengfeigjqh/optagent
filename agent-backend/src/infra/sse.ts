@@ -7,6 +7,19 @@
  */
 export const SSE_HEARTBEAT_MS = 15_000;
 
+/**
+ * 聊天 SSE 的响应头，主端点与幂等回放共用（避免两处清单漂移）。
+ *
+ * `x-accel-buffering: no` 关掉 Nginx 的响应缓冲：否则注释帧与增量会被攒着不发，
+ * 「流式」退化为一次性返回。
+ */
+export const SSE_HEADERS = {
+  'content-type': 'text/event-stream; charset=utf-8',
+  'cache-control': 'no-cache, no-transform',
+  connection: 'keep-alive',
+  'x-accel-buffering': 'no',
+} as const;
+
 export interface SseRawSink {
   write(chunk: string): boolean;
   end(...args: []): unknown;

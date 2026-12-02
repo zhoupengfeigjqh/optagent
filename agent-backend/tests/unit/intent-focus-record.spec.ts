@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { buildRecordDraft } from '../../src/domain/intent-focus/record.js';
-import type { CapabilityDecision, CapabilitySelection, SkillDecision } from '../../src/domain/intent-focus/types.js';
+import { buildRecordDraft, type RecordInput } from '../../src/domain/intent-focus/record.js';
+import { composeFocusPrompt } from '../../src/domain/intent-focus/prompt.js';
+import type { ClarificationCandidateRecord } from '../../src/domain/intent-focus/clarification.js';
+import type {
+  CapabilityDecision,
+  CapabilitySelection,
+  FocusLayers,
+  SkillDecision,
+} from '../../src/domain/intent-focus/types.js';
+
+const CLARIFICATION_CANDIDATE: ClarificationCandidateRecord = {
+  id: 'b:ont-1::B1',
+  kind: 'behavior',
+  name: 'B1',
+  title: '创建采购单',
+  op_type: 'command',
+  ontology_id: 'ont-1',
+  ontology_name: '原材料采购和库存',
+  object_names: ['PurchaseRecord'],
+  score: 0.8,
+};
 
 function skill(selected: boolean): SkillDecision {
   return {
@@ -281,5 +300,195 @@ describe('buildRecordDraft', () => {
     });
     expect(draft.input_truncated).toBe(true);
     expect(draft.error).toBe('timeout');
+  });
+});
+
+describe('留档扩展（031）', () => {
+  const LAYERS: FocusLayers = {
+    domains: [
+      {
+        skillName: 'onto-skill',
+        isOntology: true,
+        ontologyId: 'ont-1',
+        ontologyName: '原材料采购和库存',
+        score: 0.9,
+        order: 0,
+      },
+    ],
+    objects: [
+      { name: 'PurchaseRecord', title: '原材料采购记录', ontologyId: 'ont-1', domainKey: 'ont-1' },
+    ],
+    capabilities: [
+      {
+        name: 'B1',
+        title: '创建采购单',
+        kind: 'behavior',
+        opType: 'command',
+        ontologyId: 'ont-1',
+        domainKey: 'ont-1',
+        score: 0.8,
+        objectNames: ['PurchaseRecord'],
+        source: 'clarified',
+      },
+    ],
+  };
+
+  const BASE: RecordInput = {
+    threadId: 't1',
+    agentName: '生产计划助手',
+    messageId: 'm-1',
+    input: '帮我创建一笔采购单',
+    inputTruncated: false,
+    disposition: 'focused',
+    reason: null,
+    model: 'laya-multilingual',
+    roundMs: 120,
+    candidateCount: 4,
+    batches: 2,
+    truncated: false,
+    skills: [],
+    capabilities: { behaviors: [], functions: [], conceptQueries: [] },
+    prompt: '【意图聚焦】\n技能 onto-skill',
+    promptTruncated: false,
+    warnings: [],
+    error: null,
+  };
+
+  it('layers 三层快照逐条落盘', () => {
+    const draft = buildRecordDraft({ ...BASE, layers: LAYERS });
+
+    expect(draft.layers).toEqual({
+      domains: [
+        {
+          skill_name: 'onto-skill',
+          is_ontology: true,
+          ontology_id: 'ont-1',
+          ontology_name: '原材料采购和库存',
+          score: 0.9,
+          order: 0,
+        },
+      ],
+      objects: [
+        {
+          name: 'PurchaseRecord',
+          title: '原材料采购记录',
+          ontology_id: 'ont-1',
+          domain_key: 'ont-1',
+        },
+      ],
+      capabilities: [
+        {
+          name: 'B1',
+          title: '创建采购单',
+          kind: 'behavior',
+          op_type: 'command',
+          ontology_id: 'ont-1',
+          domain_key: 'ont-1',
+          score: 0.8,
+          object_names: ['PurchaseRecord'],
+          source: 'clarified',
+        },
+      ],
+    });
+  });
+
+  it('clarification 六字段落盘：选择结局', () => {
+    const draft = buildRecordDraft({
+      ...BASE,
+      clarification: {
+        triggered: true,
+        outcome: { kind: 'submit', selected: ['b:ont-1::B1'] },
+        candidates: [CLARIFICATION_CANDIDATE],
+        selected: ['b:ont-1::B1'],
+        waitMs: 1_200,
+      },
+    });
+
+    expect(draft.clarification).toEqual({
+      triggered: true,
+      outcome: 'selected',
+      candidate_count: 1,
+      // 留档候选保留数据层全量字段（弹窗渲染只取 label）
+      candidates: [CLARIFICATION_CANDIDATE],
+      selected: ['b:ont-1::B1'],
+      wait_ms: 1_200,
+    });
+  });
+
+  it('clarification 结局：跳过 / 超时 / 中断时 selected 为空数组', () => {
+    const skipped = buildRecordDraft({
+      ...BASE,
+      clarification: {
+        triggered: true,
+        outcome: { kind: 'reject', reason: 'user' },
+        candidates: [CLARIFICATION_CANDIDATE],
+        selected: [],
+        waitMs: 100,
+      },
+    });
+    expect(skipped.clarification?.outcome).toBe('skipped');
+    expect(skipped.clarification?.selected).toEqual([]);
+
+    const expired = buildRecordDraft({
+      ...BASE,
+      clarification: {
+        triggered: true,
+        outcome: { kind: 'expired' },
+        candidates: [],
+        selected: [],
+        waitMs: 300_000,
+      },
+    });
+    expect(expired.clarification?.outcome).toBe('expired');
+
+    const aborted = buildRecordDraft({
+      ...BASE,
+      clarification: {
+        triggered: true,
+        outcome: { kind: 'reject', reason: 'aborted' },
+        candidates: [],
+        selected: [],
+        waitMs: 10,
+      },
+    });
+    expect(aborted.clarification?.outcome).toBe('aborted');
+  });
+
+  it('未触发澄清时该键缺席', () => {
+    const draft = buildRecordDraft({ ...BASE });
+
+    expect(draft.clarification).toBeUndefined();
+    expect('clarification' in draft).toBe(false);
+  });
+
+  it('既有字段与改造前同构', () => {
+    const draft = buildRecordDraft({ ...BASE });
+
+    expect(draft.behaviors).toEqual([]);
+    expect(draft.functions).toEqual([]);
+    expect(draft.concepts).toEqual([]);
+    expect(draft.tool_tip_behaviors).toEqual([]);
+    expect(draft.prompt).toBe('【意图聚焦】\n技能 onto-skill');
+  });
+
+  it('新增字段不被提示词拼装链路读回（只写不读）', () => {
+    const draft = buildRecordDraft({
+      ...BASE,
+      layers: LAYERS,
+      clarification: {
+        triggered: true,
+        outcome: { kind: 'submit', selected: ['b:ont-1::B1'] },
+        candidates: [CLARIFICATION_CANDIDATE],
+        selected: ['b:ont-1::B1'],
+        waitMs: 10,
+      },
+    });
+
+    const prompt = composeFocusPrompt(LAYERS, { paths: [], maxChars: 2_000 });
+
+    expect(prompt).not.toContain('b:ont-1::B1');
+    expect(prompt).not.toContain('candidate_count');
+    expect(prompt).not.toContain('wait_ms');
+    expect(draft.prompt).toBe(BASE.prompt);
   });
 });

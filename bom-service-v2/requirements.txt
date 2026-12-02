@@ -1,0 +1,6 @@
+mcp==1.25.0
+httpx==0.28.1
+openpyxl==3.1.5
+xlrd==2.0.2
+torch==2.7.1
+transformers==4.57.6
