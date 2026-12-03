@@ -74,9 +74,13 @@ function onExport(): void {
   emit('export', props.thread.thread_id)
 }
 
-/** 删除意图：与 select 一样对 `disabled` 兜底（原生 `disabled` 之外再挡一层） */
+/**
+ * 删除意图：对 `disabled` 与 `running` 双重兜底。
+ *
+ * 034：进行中的会话只禁删除，不禁切换——别的会话在跑不该拖住当前空闲会话的操作。
+ */
 function onRemove(): void {
-  if (props.disabled) {
+  if (props.disabled || props.running) {
     return
   }
   emit('remove', props.thread.thread_id)
@@ -114,7 +118,7 @@ function onRemove(): void {
         <span class="history-item__title">{{ displayTitle }}</span>
       </span>
       <span class="history-item__meta">
-        <span v-if="running" class="history-item__running">进行中</span>
+        <span v-if="running" class="history-item__running" title="本轮仍在生成">进行中</span>
         <span class="history-item__time">{{ formattedTime }}</span>
       </span>
     </button>
@@ -145,9 +149,9 @@ function onRemove(): void {
       <button
         type="button"
         class="history-item__action history-item__remove"
-        :disabled="disabled"
+        :disabled="disabled || running"
         :aria-label="`删除会话：${displayTitle}`"
-        :title="`删除会话：${displayTitle}`"
+        :title="running ? '本轮仍在生成，暂时不能删除' : `删除会话：${displayTitle}`"
         @click="onRemove"
       >
         <BaseIcon name="trash" :size="14" />

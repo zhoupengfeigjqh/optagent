@@ -38,7 +38,7 @@
 | IC-006 | 澄清的「跳过 / 超时 / 中断」三种结局在业务上等价，一律映射为「无用户选择」；落定通道复用 gate 的 `submit` / `reject` / `expired` 三态，MUST NOT 新增第四种结局态 | data-model §2.3、`research.md` R-003 |
 | IC-007 | 聚焦耗时预算在澄清挂起期间**暂停计时**：`deadline += pausedMs`；澄清挂起时限**独立计时**，两者互不影响 | spec FR-046 ~ FR-048 / KFR-007 |
 | IC-008 | 澄清 MUST 在「能力判分之后、发散与铸提示之前」发起：触发条件依赖「对象与功能均为空」的判定结果，且澄清选中的行为要作为直接命中参与发散 | `src/domain/intent-focus/runner.ts` |
-| IC-009 | 用户勾选的聚焦点**一次性**并入三层结果（绕过阈值、来源记 `clarified`、补全关联对象）；MUST NOT 存在二次应用路径 | spec FR-022、`research.md` R-010 |
+| IC-009 | 用户勾选的聚焦点**一次性**并入三层结果（绕过阈值、来源记 `user`（036 起字段名为 `origin`）、补全关联对象）；MUST NOT 存在二次应用路径 | spec FR-022、`research.md` R-010 |
 | IC-010 | 计划资格仍为纯规则（本体领域 + 至少一条直接命中的功能）；用户勾选的功能计入直接命中 ⇒ 计入资格；跳过澄清则不满足 ⇒ `plan.skipped(no_focus_capability)` | spec FR-041、`src/domain/plan-gate.ts` |
 
 ## 3. 与既有模块的只读契约

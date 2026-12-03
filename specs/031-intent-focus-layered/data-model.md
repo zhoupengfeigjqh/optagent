@@ -62,18 +62,20 @@ FocusLayers
 | `domainKey` | `string` | 非空 | 归属领域键 |
 | `score` | `number \| null` | `0 ≤ score ≤ 1` | 判分；取数行为为 `null`，用户澄清选中项为候选得分 |
 | `objectNames` | `string[]` | 行为 ≤ 1，函数 ≥ 0 | 关联对象（概念标识）；无对象时为空数组 |
-| `source` | `'auto' \| 'concept_query' \| 'clarified'` | — | 来源（见下表） |
+| `origin` | `'judged' \| 'rule' \| 'user'` | — | 来源（见下表）；036 起取代 `source` |
 
-`source` 三态：
+`origin` 三态（036 起；旧 `source` 由迁移映射归一，见 `specs/036-intent-focus-origin-normalization/data-model.md`）：
 
 | 值 | 含义 | `score` | 典型来源 |
 |---|---|---|---|
-| `auto` | 自动命中且过阈值 | 实际得分 | 行为聚焦 / 功能聚焦的入选条目 |
-| `concept_query` | 由命中函数反查出的取数行为（**不判分**） | `null` | `concept-queries.ts` 的 `resolveConceptQueries` |
-| `clarified` | 用户在澄清弹窗中勾选（**绕过阈值**） | 候选得分 | 澄清提交（FR-022） |
+| `judged` | 判定模型直接命中且过阈值 | 实际得分 | 行为聚焦 / 功能聚焦的入选条目 |
+| `rule` | 由命中函数反查出的取数行为（**不判分**） | `null` | `concept-queries.ts` 的 `resolveConceptQueries` |
+| `user` | 用户在澄清弹窗中勾选（**绕过阈值**） | 候选得分 | 澄清提交（FR-022） |
 
 > 去重口径：同一 `(ontologyId, name, kind)` 只保留一条；用户勾选与自动命中重复时
-> **来源记为 `clarified`**（规格「边界情况」明确口径）。
+> **来源记为 `user`**（规格「边界情况」明确口径）。
+>
+> 036 起 `source` 不再落盘；行为与概念条目的「方向」独立为 `direction`（`self` / `upstream` / `downstream`），本层（`layers.capabilities`）不写该字段。
 
 ### 1.5 `FocusLayers`（三层聚焦结果）
 
@@ -224,10 +226,10 @@ MUST NOT 存在「挂起中但聚焦已返回」的中间态（否则会出现�
     "capabilities": [
       { "name": "submit_purchase_order", "title": "提交采购订单", "kind": "behavior",
         "op_type": "command", "ontology_id": "order_scheduling", "domain_key": "order_scheduling",
-        "score": 0.88, "objects": ["PurchaseOrder"], "source": "auto" },
+        "score": 0.88, "objects": ["PurchaseOrder"], "origin": "judged" },
       { "name": "query_stock", "title": "查询库存", "kind": "behavior",
         "op_type": "query", "ontology_id": "order_scheduling", "domain_key": "order_scheduling",
-        "score": null, "objects": ["Stock"], "source": "concept_query" }
+        "score": null, "objects": ["Stock"], "origin": "rule" }
     ]
   }
 }

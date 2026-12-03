@@ -62,6 +62,8 @@ function makeSession(options: { agentSelected?: boolean; activeThread?: string |
     },
     threads: {
       messages: ref([]),
+      // 034：发送守卫的判据之一（缺省会读 undefined.value）
+      running: ref(false),
       activeId: ref<string | null>(
         options.activeThread === undefined ? 'th_1' : options.activeThread,
       ),

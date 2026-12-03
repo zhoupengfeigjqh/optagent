@@ -428,7 +428,7 @@ export class IntentFocusRunner implements IntentFocusPort {
           ontologyName: concept.ontologyName,
           name: concept.name,
           title: concept.title,
-          source: 'upstream' as const,
+          direction: 'upstream' as const,
           hop: concept.hop,
           viaConcept: concept.viaConcept,
           edges: concept.edges.map((edge) => ({ from: edge.from, relation: edge.relation })),

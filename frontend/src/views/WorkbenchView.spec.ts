@@ -62,6 +62,7 @@ const stubs = {
       '<button class="sidebar-create" @click="$emit(\'create\')" />',
       "<button class=\"sidebar-rename\" @click=\"$emit('rename', { threadId: 't1', title: '改名后' })\" />",
       '<button class="sidebar-export" @click="$emit(\'export\', \'t1\')" />',
+      '<button class="sidebar-remove" @click="$emit(\'remove\', \'t1\')" />',
       '</aside>',
     ].join(''),
   },
@@ -78,13 +79,18 @@ const stubs = {
     ].join(''),
   },
   ToastHost: true,
-  ConfirmDialog: true,
+  // 034：把二次确认文案暴露出来，便于断言「进行中会中断本轮」的提示
+  ConfirmDialog: {
+    name: 'ConfirmDialog',
+    props: { open: Boolean, message: String },
+    template: '<div v-if="open" class="confirm-stub">{{ message }}</div>',
+  },
   // 015：覆盖层是铺满视口的原生 dialog，与本视图的接线无关 → 打桩
   SchedulePanel: true,
 }
 
 /** 只造本视图会触碰的字段；其余由 `useSession()` 的消费方（子组件）负责，这里已打桩 */
-function makeSession(initialThreadId: string | null, threadIds: string[]) {
+function makeSession(initialThreadId: string | null, threadIds: string[], runningIds: string[] = []) {
   // 与真实装配同起点：装配期 ref 为 null，恢复是"事后"由 select 写入（见 useAppSession）
   const activeThreadId = ref<string | null>(null)
   // 011：放大态的三个派生值与两个动作，按真实 `usePreview` 的语义模拟（懒切换、退出幂等）
@@ -103,7 +109,13 @@ function makeSession(initialThreadId: string | null, threadIds: string[]) {
       }),
     },
     threads: {
-      list: ref(threadIds.map((id) => ({ thread_id: id, title: id }))),
+      list: ref(
+        threadIds.map((id) => ({
+          thread_id: id,
+          title: id,
+          ...(runningIds.includes(id) ? { running: true } : {}),
+        })),
+      ),
       activeId: activeThreadId,
       limit: ref(10),
       loading: ref(false),
@@ -111,7 +123,7 @@ function makeSession(initialThreadId: string | null, threadIds: string[]) {
       messages: ref([]),
       error: ref<string | null>(null),
       loadList: vi.fn().mockResolvedValue(undefined),
-      select: vi.fn().mockResolvedValue(undefined),
+      select: vi.fn().mockResolvedValue(true),
       create: vi.fn(),
       // 009：「新建对话」＝视图态清空（不调创建接口）
       startNew: vi.fn(() => {
@@ -219,6 +231,41 @@ describe('WorkbenchView —— 会话上下文与刷新恢复', () => {
     expect(session.threads.select).not.toHaveBeenCalled()
     expect(session.threads.clearActive).toHaveBeenCalled()
     expect(session.rememberActiveThread).toHaveBeenCalledWith(null)
+  })
+
+  it('034：select 返回 false（会话已删 404）→ 静默回空态并清除痕迹', async () => {
+    const session = makeSession('t1', ['t1'])
+    session.threads.select.mockResolvedValue(false)
+    h.session = session
+
+    mountView()
+    await flushPromises()
+
+    expect(session.threads.select).toHaveBeenCalledWith('t1')
+    expect(session.threads.clearActive).toHaveBeenCalled()
+    expect(session.rememberActiveThread).toHaveBeenCalledWith(null)
+  })
+
+  it('034：select 成功时不回退（判据是返回值，而不是 error 是否为空）', async () => {
+    const session = makeSession('t1', ['t1'])
+    h.session = session
+
+    mountView()
+    await flushPromises()
+
+    expect(session.threads.clearActive).not.toHaveBeenCalled()
+  })
+
+  it('034：空壳会话（无消息、未运行）→ 中栏保持空态布局，可继续输入', async () => {
+    const session = makeSession('t1', ['t1'])
+    session.threads.messages.value = []
+    session.chat.phase.value = RUN_PHASE.IDLE
+    h.session = session
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.findComponent(ChatPanelStub).props('expanded')).toBe(false)
   })
 
   it('无 initialThreadId → 只拉列表，不选中任何会话', async () => {
@@ -457,6 +504,36 @@ describe('WorkbenchView —— 放大 / 缩小接线（011）', () => {
 
     expect(chatMounts).toBe(mountsBefore)
     expect(wrapper.find('.chat-stub').element).toBe(chatNode)
+    wrapper.unmount()
+  })
+})
+
+describe('034 —— 删除确认按条目判据（FR-022）', () => {
+  it('删除进行中的会话：二次确认文案提示会中断本轮', async () => {
+    const session = makeSession(null, ['t1'], ['t1'])
+    h.session = session
+
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.sidebar-remove').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.confirm-stub').text()).toContain('会中断本轮')
+    wrapper.unmount()
+  })
+
+  it('删除空闲会话：即便别的会话在跑也不提示中断（判据取目标条目自身）', async () => {
+    const session = makeSession(null, ['t1', 't2'], ['t2'])
+    h.session = session
+
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.sidebar-remove').trigger('click')
+    await flushPromises()
+
+    const text = wrapper.find('.confirm-stub').text()
+    expect(text).toContain('确定要删除')
+    expect(text).not.toContain('会中断本轮')
     wrapper.unmount()
   })
 })

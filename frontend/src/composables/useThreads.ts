@@ -9,6 +9,7 @@ import type {
   FeedbackValue,
   InteractionSnapshot,
   Message,
+  ThreadDetail,
   ThreadSource,
 } from '../api/types'
 import {
@@ -51,7 +52,8 @@ export interface ThreadsStore {
   showMore(): void
   create(): Promise<void>
   startNew(): void
-  select(id: string): Promise<void>
+  /** 返回值＝本次恢复是否成功（034） */
+  select(id: string): Promise<boolean>
   loadMore(): Promise<void>
   refresh(): Promise<void>
   /**
@@ -68,6 +70,13 @@ export interface ThreadsStore {
   patchFeedback(messageId: string, value: FeedbackValue): void
   /** 033：把本轮两条消息并进列表（按 id 去重；供 `done` 到达时即时补齐） */
   appendTurn(user: Message, assistant: Message): void
+  /**
+   * 034：静默写入一次详情快照（轮询用）。
+   *
+   * 与 `refresh` 的差别：不写 `error`（否则轮询失败会每 3s 闪一次错误）；
+   * `merge` 时按 `id` 合并，避免把用户 `loadMore` 展开的历史折叠回尾部一页。
+   */
+  applySnapshot(detail: ThreadDetail, opts?: { merge?: boolean }): void
 }
 
 export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
@@ -182,9 +191,16 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     }
   }
 
-  async function select(id: string): Promise<void> {
+  /**
+   * 034：返回值＝"这次恢复是否成功"，供刷新恢复据此决定是否回空态。
+   *
+   * 不引入新的错误通道：`refresh` 失败会写 `error`（成功时清空），而过期响应会
+   * 因 `activeThreadId` 已变而被丢弃——两种情况都不算恢复成功。
+   */
+  async function select(id: string): Promise<boolean> {
     deps.activeThreadId.value = id
     await refresh()
+    return deps.activeThreadId.value === id && error.value === null
   }
 
   async function loadMore(): Promise<void> {
@@ -315,6 +331,24 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     total.value += next.length
   }
 
+  function applySnapshot(detail: ThreadDetail, opts: { merge?: boolean } = {}): void {
+    // 迟到响应不得覆盖已切走的会话（与 `refresh` 同口径）
+    if (deps.activeThreadId.value !== detail.thread_id) return
+    total.value = detail.total
+    running.value = detail.running
+    pendingInteraction.value = detail.pending_interaction
+    if (opts.merge === true) {
+      const byId = new Map(messages.value.map((message) => [message.id, message]))
+      for (const message of detail.messages) byId.set(message.id, message)
+      messages.value = [...byId.values()]
+    } else {
+      messages.value = detail.messages
+    }
+    if (detail.pending_clarification) {
+      deps.restoreClarification?.(detail.pending_clarification)
+    }
+  }
+
   return {
     list,
     visible,
@@ -341,6 +375,7 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     exportMarkdown,
     patchFeedback,
     appendTurn,
+    applySnapshot,
   }
 }
 

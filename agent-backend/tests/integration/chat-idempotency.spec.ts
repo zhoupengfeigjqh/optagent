@@ -148,7 +148,7 @@ describe('033 幂等：同一 client_message_id 只落一次库', () => {
     expect(messages[3]?.content).toBe(`回答${before + 2}`);
   });
 
-  it('只有 user 没有 assistant（上次中断）：按新请求开跑并复用同一键', async () => {
+  it('只有 user 没有 assistant（上次中断）：复用该 user 行，只新增 assistant', async () => {
     const threadId = newThread();
     const clientId = 'c_interrupted_001';
     const before = modelRuns;
@@ -165,8 +165,11 @@ describe('033 幂等：同一 client_message_id 只落一次库', () => {
 
     expect(modelRuns).toBe(before + 1);
     const messages = ctx().history.readAll(USER, AGENT, threadId);
-    expect(messages).toHaveLength(3);
-    expect(messages.filter((m) => m.role === 'user')).toHaveLength(2);
+    // 034：同一 client_message_id 的未完成轮次重试 → 只有一条 user 行 + 一条 assistant
+    expect(messages).toHaveLength(2);
+    expect(messages.filter((m) => m.role === 'user')).toHaveLength(1);
+    expect(messages[0]?.content).toBe('中断的问题');
+    expect(messages[1]?.role).toBe('assistant');
   });
 
   it('非法 client_message_id：400 VALIDATION_FAILED', async () => {

@@ -499,8 +499,8 @@ describe('聚焦阶数（019）', () => {
       { name: 'QueryInventory', title: '查询原材料库存信息', ontology_id: '7', ontology_name: '原材料采购和库存' },
     ]);
     expect(records[0]!.depth).toBe(0);
-    expect(records[0]!.concepts.map((item) => [item.name, item.source, item.hop])).toEqual([
-      ['RawMaterialInventory', 'direct', 0],
+    expect(records[0]!.concepts.map((item) => [item.name, item.origin, item.hop])).toEqual([
+      ['RawMaterialInventory', 'judged', 0],
     ]);
     expect(records[0]!.behaviors.map((item) => item.name)).toEqual(['QueryInventory']);
     expect(records[0]!.tool_tip_behaviors.map((item) => item.name)).toEqual(['QueryInventory']);
@@ -525,13 +525,13 @@ describe('聚焦阶数（019）', () => {
 
     const record = records[0]!;
     expect(record.depth).toBe(1);
-    expect(record.concepts.map((item) => [item.name, item.source, item.hop])).toEqual([
-      ['RawMaterialInventory', 'direct', 0],
-      ['RawMaterial', 'upstream', 1],
+    expect(record.concepts.map((item) => [item.name, item.origin, item.hop])).toEqual([
+      ['RawMaterialInventory', 'judged', 0],
+      ['RawMaterial', 'judged', 1],
     ]);
-    expect(record.behaviors.map((item) => [item.name, item.source, item.score])).toEqual([
-      ['QueryInventory', 'direct', 0.9],
-      ['QueryRawMaterials', 'upstream', null],
+    expect(record.behaviors.map((item) => [item.name, item.origin, item.score])).toEqual([
+      ['QueryInventory', 'judged', 0.9],
+      ['QueryRawMaterials', 'judged', null],
     ]);
     expect(record.tool_tip_behaviors.map((item) => item.name)).toEqual(['QueryInventory']);
   });
@@ -559,16 +559,16 @@ describe('聚焦阶数（019）', () => {
     expect(
       record.tool_tip_behaviors.map((item) => [
         item.name,
-        item.source,
+        item.origin,
         item.score,
         item.via_concept,
         item.from_concept,
       ]),
     ).toEqual([
-      ['QueryInventory', 'direct', 0.9, 'RawMaterialInventory', null],
-      ['QueryRawMaterials', 'direct', 0.9, 'RawMaterial', null],
+      ['QueryInventory', 'judged', 0.9, 'RawMaterialInventory', null],
+      ['QueryRawMaterials', 'judged', 0.9, 'RawMaterial', null],
       // 下游：via_concept 是终点（采购单），from_concept 才说明"因为问的是原材料"
-      ['CreatePurchaseRecord', 'downstream', null, 'PurchaseRecord', 'RawMaterial'],
+      ['CreatePurchaseRecord', 'judged', null, 'PurchaseRecord', 'RawMaterial'],
     ]);
   });
 });
@@ -634,18 +634,18 @@ describe('取数行为作为发散起点（031 FR-034）', () => {
     await runner.judge(input());
 
     const record = records[0]!;
-    expect(record.layers?.capabilities.map((entry) => [entry.name, entry.source])).toEqual([
-      ['QueryPurchaseRecords', 'concept_query'],
-      ['CheckUnit', 'auto'],
+    expect(record.layers?.capabilities.map((entry) => [entry.name, entry.origin])).toEqual([
+      ['QueryPurchaseRecords', 'rule'],
+      ['CheckUnit', 'judged'],
     ]);
     // 起点对象记作直接命中概念，随后沿 PurchaseRecord → RawMaterial 上游发散
-    expect(record.concepts.map((item) => [item.name, item.source, item.hop])).toEqual([
-      ['PurchaseRecord', 'direct', 0],
-      ['RawMaterial', 'upstream', 1],
+    expect(record.concepts.map((item) => [item.name, item.origin, item.hop])).toEqual([
+      ['PurchaseRecord', 'judged', 0],
+      ['RawMaterial', 'judged', 1],
     ]);
-    expect(record.behaviors.map((item) => [item.name, item.source, item.via_concept])).toEqual([
-      ['QueryPurchaseRecords', 'concept_query', 'PurchaseRecord'],
-      ['QueryRawMaterials', 'upstream', 'RawMaterial'],
+    expect(record.behaviors.map((item) => [item.name, item.origin, item.via_concept])).toEqual([
+      ['QueryPurchaseRecords', 'rule', 'PurchaseRecord'],
+      ['QueryRawMaterials', 'judged', 'RawMaterial'],
     ]);
   });
 
@@ -1118,7 +1118,7 @@ describe('澄清阶段接入（031）', () => {
       kind: 'behavior',
       ontology_id: '1',
     });
-    const clarified = record.layers?.capabilities.find((entry) => entry.source === 'clarified');
+    const clarified = record.layers?.capabilities.find((entry) => entry.origin === 'user');
     expect(clarified).toBeDefined();
     for (const objectName of clarified!.object_names) {
       expect(record.layers?.objects.map((object) => object.name)).toContain(objectName);
@@ -1139,9 +1139,9 @@ describe('澄清阶段接入（031）', () => {
 
     const { prompt } = await runner.judge(input());
 
-    expect(records[0]?.layers?.capabilities.map((entry) => [entry.name, entry.source])).toEqual([
-      ['F1', 'clarified'],
-      ['Q1', 'concept_query'],
+    expect(records[0]?.layers?.capabilities.map((entry) => [entry.name, entry.origin])).toEqual([
+      ['F1', 'user'],
+      ['Q1', 'rule'],
     ]);
     expect(prompt).toContain('· 读行为：查询采购记录 Q1');
   });

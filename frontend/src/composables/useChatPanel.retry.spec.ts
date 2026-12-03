@@ -50,6 +50,8 @@ function makeSession() {
     },
     threads: {
       messages: ref([]),
+      // 034：发送守卫的判据之一（缺省会读 undefined.value）
+      running: ref(false),
       activeId: ref<string | null>('th_1'),
       hasMore: ref(false),
       pendingInteraction: ref(null),
@@ -190,6 +192,48 @@ describe('useChatPanel —— 历史失败轮「重试本轮」（TR-58）', () 
     expect(chat.send).not.toHaveBeenCalled()
     // 关键：`onSend` 会先清草稿再被 `chat.send` 的并发校验挡下，故这里必须在更早处拦掉
     expect(chat.draft.value).toBe('我正在输入的内容')
+  })
+})
+
+/**
+ * 034：刷新后本端未接流，但服务端那一轮还在跑 —— 同一会话不能并发起第二轮。
+ * 判据由 `blockedByRunningTurn` 单点提供（纯函数另有单测）。
+ */
+describe('useChatPanel —— 034 服务端在跑时的发送守卫', () => {
+  it('running=true 且本端空闲：拦下、不发请求、保留草稿', async () => {
+    const session = makeSession()
+    const { panel } = mountHarness(session)
+    const chat = session.chat as unknown as {
+      draft: { value: string }
+      send: ReturnType<typeof vi.fn>
+      phase: { value: string }
+    }
+    ;(session.threads as unknown as { running: { value: boolean } }).running.value = true
+    chat.phase.value = RUN_PHASE.IDLE
+    chat.draft.value = '新问题'
+
+    const ok = await panel.onSend({ content: '新问题', attachments: [] })
+
+    expect(ok).toBe(false)
+    expect(chat.send).not.toHaveBeenCalled()
+    expect(chat.draft.value).toBe('新问题')
+  })
+
+  it('running=true 但本端在流式中：不拦（那是同一轮，Esc 走 stop）', async () => {
+    const session = makeSession()
+    const { panel } = mountHarness(session)
+    const chat = session.chat as unknown as {
+      send: ReturnType<typeof vi.fn>
+      phase: { value: string }
+    }
+    ;(session.threads as unknown as { running: { value: boolean } }).running.value = true
+    chat.phase.value = RUN_PHASE.STREAMING
+
+    await panel.onSend({ content: '新问题', attachments: [] })
+    await flush()
+
+    // 流式中由 `chat.send` 自身拒绝重复发送，但守卫不额外拦
+    expect(chat.send).toHaveBeenCalledTimes(1)
   })
 })
 

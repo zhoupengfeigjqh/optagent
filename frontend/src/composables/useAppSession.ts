@@ -23,10 +23,12 @@ import { createPreviewStore, type PreviewStore } from './usePreview'
 import { createProducedStore, type ProducedStore } from './useProduced'
 import { createScheduledTasksStore, type ScheduledTasksStore } from './useScheduledTasks'
 import { createSessionSearchStore, type SessionSearchStore } from './useSessionSearch'
+import { useRunningThreadWatch, type RunningThreadWatch } from './useRunningThreadWatch'
 import { createThreadsStore, type ThreadsStore } from './useThreads'
 import { createToastStore, type ToastStore } from './useToast'
 import { createUploadsStore, type UploadsStore } from './useUploads'
 import { createWorkspaceStore, type WorkspaceStore } from './useWorkspace'
+import { MESSAGE_PAGE_SIZE } from '../constants/limits'
 import {
   readStoredThread,
   readThreadFromSearch,
@@ -45,6 +47,8 @@ export interface AppSessionOptions {
 export interface AppSession {
   readonly agents: AgentsStore
   readonly threads: ThreadsStore
+  /** 034：刷新后对本端未接流、服务端仍在跑的轮次做有界轮询 */
+  readonly runningWatch: RunningThreadWatch
   readonly schedule: ScheduledTasksStore
   readonly chat: ChatStreamStore
   readonly models: ModelsStore
@@ -207,6 +211,22 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     fetchImpl: client.fetchImpl,
   })
 
+  /**
+   * 034：轮询只在「本端未接流但服务端在跑」时启动（`watch` 在 composable 内部）。
+   * 依赖注入而非直接拿 `threads`：轮询模块可独立单测，读/写职责都留在 `useThreads`。
+   */
+  const runningWatch = useRunningThreadWatch({
+    activeThreadId,
+    running: threads.running,
+    messages: threads.messages,
+    detail: (threadId, opts) => threadsApi.detail(threadId, opts),
+    applySnapshot: (detail, opts) => threads.applySnapshot(detail, opts),
+    pageSize: MESSAGE_PAGE_SIZE,
+    loadList: () => threads.loadList(),
+    stopRun: (threadId) => threadsApi.stop(threadId).then(() => undefined),
+    toast,
+  })
+
   const agents = createAgentsStore({
     agents: agentsApi,
     getPhase: () => chat.phase.value,
@@ -228,6 +248,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
   return {
     agents,
     threads,
+    runningWatch,
     schedule,
     chat,
     models,

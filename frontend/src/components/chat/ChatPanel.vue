@@ -33,6 +33,7 @@ import ProducedBell from './ProducedBell.vue'
 import SkillPicker from './SkillPicker.vue'
 import SessionSearch from './SessionSearch.vue'
 import TermNormalizeDialog from './TermNormalizeDialog.vue'
+import TurnRecoveryNotice from './TurnRecoveryNotice.vue'
 import UploadHintBubble from './UploadHintBubble.vue'
 import UploadMenu from './UploadMenu.vue'
 
@@ -126,6 +127,11 @@ const {
   onRemoveSkill,
   // 015：定时任务设置页的开合状态（入口按钮在本组件，覆盖层由 `WorkbenchView` 渲染）
   schedule,
+  // 034：刷新后本端未接流的两态（进行中 / 未完成）
+  runningWithoutStream,
+  unfinishedTurn,
+  onStopRecovery,
+  onRetryUnfinished,
 } = useChatPanel()
 
 /**
@@ -146,6 +152,8 @@ const toolbarCanSend = computed(
     !sending.value &&
     !preparing.value,
 )
+
+
 
 /* ---------- 首屏引导（004） ---------- */
 
@@ -312,6 +320,20 @@ useChatEscape({
         @retry="onRetryFailedRun"
       />
 
+      <!-- 034：刷新后重进的两态提示（进行中可停止 / 未完成可重试） -->
+      <TurnRecoveryNotice
+        v-if="runningWithoutStream"
+        class="chat-panel__recovery"
+        mode="running"
+        @stop="onStopRecovery"
+      />
+      <TurnRecoveryNotice
+        v-else-if="unfinishedTurn"
+        class="chat-panel__recovery"
+        mode="unfinished"
+        @retry="onRetryUnfinished"
+      />
+
       <!-- 028 FR-034：计划进度条（单行，贴输入区；本轮结束淡出，不进历史） -->
       <PlanProgressBar :items="chat.planProgress.value" :active="sending" />
 
@@ -332,7 +354,7 @@ useChatEscape({
       <Composer
         :model-value="chat.draft.value"
         :sending="sending"
-        :disabled="sending || preparing"
+        :disabled="sending || preparing || runningWithoutStream"
         :references="mention.references.value"
         :mention-open="mention.open.value"
         :skill="skill.selected.value"

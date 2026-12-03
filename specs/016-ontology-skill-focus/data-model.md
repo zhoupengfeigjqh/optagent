@@ -256,7 +256,7 @@ interface IntentFocusRecord {
   batches: number;
   truncated: boolean;
   skills: SkillFocusRecord[];
-  behaviors: CapabilityFocusRecord[];   // 只写入选行为（含 source='concept_query' 的取数项）
+  behaviors: CapabilityFocusRecord[];   // 只写入选行为（含 origin='rule' 的取数项；036 起取代 source）
   functions: FunctionFocusRecord[];     // 只写入选函数（2026-11-20）
   prompt: string;
   prompt_truncated: boolean;
@@ -309,11 +309,12 @@ interface IntentFocusRecordDraft extends Omit<IntentFocusRecord, 'at' | 'seq'> {
 - `candidates` 计数包含技能与行为候选；`batches` 只计实际调用的批数。
 - `skipped` / `unconfigured` 不读取技能与本体：`candidates=0`、`batches=0`、`round_ms` 接近 0；
   `skills` / `behaviors` 为空数组，`warnings` 可为空。
-- `behaviors` 只写入选行为（2026-11-20 起含 `source: 'concept_query'` 的取数项，`score` 为 `null`）；
+- `behaviors` 只写入选行为（2026-11-20 起含取数项，`score` 为 `null`）；
   不写 `kind` / `selected`，记录不出现 `data_supplements`。
 - `functions` 只写入选函数；未入选函数与未入选行为一样不落档（`FR-070`）。
-- 019 引入的 `source` / `hop` / `via_concept` / `from_concept` 与 `tool_tip_behaviors` 字段
+- 019 引入的 `hop` / `via_concept` / `from_concept` 与 `tool_tip_behaviors` 字段
   以 `FR-051` 与 `intent-focus/store.ts` 为准（本节为 016 初版形态，未逐条回写）。
+- **036 覆盖（2026-12-03）**：行为/概念条目的 `source` 枚举（`direct` / `auto` / `upstream` / `downstream` / `concept_query` / `clarified`）已由 `origin`（`judged` / `rule` / `user`）+ `direction`（`self` / `upstream` / `downstream`）取代；留档行新增 `schema_version: 2`，旧行读取时归一化。本文其余处出现的 `source` 字段名以此为准则。详见 `specs/036-intent-focus-origin-normalization/`。
 - `warnings` 最多 50 条（超出的尾部丢弃），避免坏文件很多时单条记录失控。
 
 ### 5.3 记录示例

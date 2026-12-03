@@ -1,0 +1,34 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+
+import TurnRecoveryNotice from './TurnRecoveryNotice.vue'
+
+describe('TurnRecoveryNotice —— 两态提示（US1 / US5）', () => {
+  it('running：说明本轮仍在生成，并提供「停止本轮」', async () => {
+    const wrapper = mount(TurnRecoveryNotice, { props: { mode: 'running' } })
+
+    expect(wrapper.get('[role="status"]').text()).toContain('本轮仍在生成中')
+    const stop = wrapper.get('button')
+    expect(stop.text()).toBe('停止本轮')
+    await stop.trigger('click')
+    expect(wrapper.emitted('stop')).toHaveLength(1)
+  })
+
+  it('unfinished：说明本轮未生成回复，并提供「重试」', async () => {
+    const wrapper = mount(TurnRecoveryNotice, { props: { mode: 'unfinished' } })
+
+    expect(wrapper.get('[role="status"]').text()).toContain('本轮未生成回复')
+    const retry = wrapper.get('button')
+    expect(retry.text()).toBe('重试')
+    await retry.trigger('click')
+    expect(wrapper.emitted('retry')).toHaveLength(1)
+  })
+
+  it('两态互斥：running 不渲染「重试」，unfinished 不渲染「停止本轮」', () => {
+    const running = mount(TurnRecoveryNotice, { props: { mode: 'running' } })
+    const unfinished = mount(TurnRecoveryNotice, { props: { mode: 'unfinished' } })
+
+    expect(running.findAll('button').map((b) => b.text())).toEqual(['停止本轮'])
+    expect(unfinished.findAll('button').map((b) => b.text())).toEqual(['重试'])
+  })
+})

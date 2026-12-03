@@ -62,7 +62,7 @@ X 的下游邻居 = { Y | 存在关系 e：e 的上游端 = X，Y = e 的下游�
 | **FR-001** | 发散起点 MUST 为**入选行为所属概念**（`behaviors[].concept`）；无概念的行为不参与发散 | 概念缺失时零发散，且记 warning |
 | **FR-002** | 阶数 MUST 取数字人设计态参数 `intent_focus_depth`（0~2，缺省 0）；阶数 0 MUST NOT 遍历 `concepts` / `relations` | 阶数 0 的产物与 `016` 语义一致；0 阶不解析关系 |
 | **FR-003** | 上游发散 MUST 只进聚焦提示（概念 + 行为）；下游发散 MUST 只进 `focusToolTips` | 两通道互不串台（提示无下游、卡片无上游） |
-| **FR-004** | 发散行为 MUST NOT 再判分（`score = null`）；被判分否决过的行为可以经发散复活 | 记录中发散项 `score` 为 `null`，`source` 标 `upstream` / `downstream` |
+| **FR-004** | 发散行为 MUST NOT 再判分（`score = null`）；被判分否决过的行为可以经发散复活 | 记录中发散项 `score` 为 `null`，`direction` 标 `upstream` / `downstream`（036 起；`origin` 恒 `judged`） |
 | **FR-005** | 概念 MUST 全量进入**留档**，不设上限、不截断；提示中概念 MUST 随**图路径**出现（2026-11-13 起不再单独成段；2026-11-24 起该段名为 `图路径（上游 N 跳…）`，概念节点写成裸 `name`，起点行为带 `@起点概念`） | 200 个概念仍全部落留档，且不触发 `truncated`；提示 MUST NOT 出现 `关联概念：` / `上游概念：` 段 |
 | **FR-006** | 提示长度上限 MUST 按阶数分档（0→4000 / 1→5000 / 2→6000，2026-11-26 上调；2026-11-20 为 2000 / 3000 / 4000）；超限 MUST **按整行丢图路径行**（顺序：链尾无行为 → 跳数大 → 起点得分低），且每个入选行为的**第 1 跳行至少保留一条**；路径行丢完后才按 `取数条目 → 关键函数条目 → 关键行为条目` 继续丢 | 三档超限用例：整行丢弃、无半截路径、每起点行为至少一行 |
 | **FR-007** | 发散行为单通道 MUST 有上限（`MAX_EXPANDED_BEHAVIORS = 32`），超限按「概念序 → 行为原序」截断并记 `truncated` | 超限用例：条数等于上限、记录标注 |
@@ -100,8 +100,8 @@ X 的下游邻居 = { Y | 存在关系 e：e 的上游端 = X，Y = e 的下游�
 - `FocusPath { ontologyId, behavior, fromConcept, relation, direction, readability, toConcept, toBehavior|null, hop, score|null }`
   （2026-11-13 新增：一条五元组；`direction` = `upstream` / `downstream`，`readability` = `forward`（顺
   `source→target` 读）/ `reverse`（反读），两者分开表达方向与关系名读向）
-- 记录新增 `depth`、`concepts[]`、`tool_tip_behaviors[]`；行为记录新增 `source` / `hop` / `via_concept`，
-  `score` 变为 `number | null`
+- 记录新增 `depth`、`concepts[]`、`tool_tip_behaviors[]`；行为记录新增 `hop` / `via_concept`，
+  `score` 变为 `number | null`；来源与方向自 036 起为 `origin`（`judged` / `rule` / `user`）+ `direction`（`self` / `upstream` / `downstream`）
 
 ---
 

@@ -55,7 +55,7 @@ const hasMore = computed(() => props.threads.length > props.limit)
         :thread="thread"
         :active="thread.thread_id === activeId"
         :disabled="busy"
-        :running="busy && thread.thread_id === activeId"
+        :running="thread.running === true"
         @select="emit('select', $event)"
         @rename="emit('rename', $event)"
         @export="emit('export', $event)"

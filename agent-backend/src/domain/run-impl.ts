@@ -1,3 +1,4 @@
+import type { HistoryMessage } from '../types.js';
 import { InteractionGate } from './interaction-gate.js';
 import { TailCapture } from './next-actions-tail.js';
 import type { RunState, SsePayload } from './run-events.js';
@@ -39,6 +40,15 @@ export class RunImpl implements Run {
    * 而工具调用发生在收尾之前，所以 id 必须提前存在。
    */
   assistantMessageId = '';
+  /**
+   * 034：本轮 user 行（开跑时定稿，`id`/`ts` 此后不再变化）。
+   *
+   * 写入先行后 user 行由 `startRun` 落盘，收尾只写 assistant；
+   * 收尾事件里的 `user_message_id` / `user_message_ts` 必须取自这一份。
+   */
+  userRecord: HistoryMessage = { role: 'user', content: '' };
+  /** 034：user 行落盘结果；`false` 时由收尾补写，不阻断本轮 */
+  userPersisted: Promise<boolean> = Promise.resolve(true);
   readonly toolCalls = new Map<
     string,
     { name: string; label?: string; startedAt: string; startedAtMs: number }

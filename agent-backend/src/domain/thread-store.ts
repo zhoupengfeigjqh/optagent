@@ -45,6 +45,13 @@ export interface ThreadMeta {
   title: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * 首次轮次开始时刻（034）。
+   *
+   * 「已开始过一轮」的持久事实：写入一次后不再改写（后续只动 `updatedAt`）。
+   * 缺省 = 从未开跑（新建后没发消息，或配额占用后未开跑即失败）。
+   */
+  firstTurnAt?: string;
   source?: ThreadSource;
 }
 
@@ -62,6 +69,7 @@ interface MetaFile {
   title: string | null;
   created_at: string;
   updated_at: string;
+  first_turn_at?: string;
   source?: {
     type: 'scheduled_task';
     task_id: string;
@@ -129,6 +137,7 @@ export class ThreadStore {
       title: m.title ?? null,
       createdAt: m.created_at,
       updatedAt: m.updated_at,
+      ...(typeof m.first_turn_at === 'string' ? { firstTurnAt: m.first_turn_at } : {}),
       ...(isValidSource(m.source)
         ? {
             source: {
@@ -190,7 +199,38 @@ export class ThreadStore {
     }
   }
 
-  list(userId: string, agentName: string): ThreadMeta[] {
+  /**
+   * 轮次开始（034）：推进 `updated_at`，并在首次开跑时写入 `first_turn_at`。
+   *
+   * 与 `touch` 分开而不是加参数：可见性判据依赖「写一次即不可变」这一语义，
+   * 若允许覆写 `first_turn_at`，崩溃窗口的定向校验（`updatedAt === firstTurnAt`）
+   * 就会失去判据。返回 false 表示写入失败，由调用方记日志（不阻断本轮）。
+   */
+  markTurnStarted(userId: string, agentName: string, threadId: string): boolean {
+    try {
+      const meta = this.get(userId, agentName, threadId);
+      const now = new Date().toISOString();
+      meta.updatedAt = now;
+      if (meta.firstTurnAt == null) meta.firstTurnAt = now;
+      return this.writeMeta(userId, agentName, meta);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 可见性判据（034）：已开始过至少一轮，或当前有活跃轮次。
+   *
+   * - `isActive` 由路由注入（`runManager.hasActive`），覆盖「已占额度、尚未开跑」的等待窗口；
+   * - 存量兼容：本次改造前的会话没有 `first_turn_at`，仍按 `updated_at !== created_at` 视为已开始；
+   * - 崩溃窗口：`updated_at === first_turn_at` 表示本轮尚未收尾，此时才定向读一次
+   *   `history.jsonl` 是否存在内容——只作用于进行中的极少数会话，不构成 N+1。
+   */
+  list(
+    userId: string,
+    agentName: string,
+    opts: { isActive?: (threadId: string) => boolean } = {},
+  ): ThreadMeta[] {
     const dir = this.threadsRoot(userId, agentName);
     if (!fs.existsSync(dir)) return [];
     const metas: ThreadMeta[] = [];
@@ -198,7 +238,19 @@ export class ThreadStore {
       if (!entry.isDirectory()) continue;
       try {
         const m = this.get(userId, agentName, entry.name);
-        if (m.createdAt === m.updatedAt) continue;
+        const active = opts.isActive?.(m.threadId) === true;
+        const started = m.firstTurnAt != null || m.updatedAt !== m.createdAt;
+        if (!started && !active) continue;
+        if (
+          started &&
+          !active &&
+          m.firstTurnAt != null &&
+          m.updatedAt === m.firstTurnAt &&
+          this.history !== undefined &&
+          !this.history.hasAny(userId, agentName, m.threadId)
+        ) {
+          continue;
+        }
         metas.push(m);
       } catch {
         // 损坏的会话目录跳过
@@ -260,13 +312,21 @@ export class ThreadStore {
     }
   }
 
-  private writeMeta(userId: string, agentName: string, meta: ThreadMeta): void {
+  /**
+   * 原子替换写：先写 `meta.json.tmp` 再 rename。
+   *
+   * 034 起 `updated_at` 每轮写两次（开始 + 收尾），半写窗口随之翻倍；meta 一旦损坏，
+   * `get` 会抛 404，会话直接从列表消失。rename 在 Windows/Linux 都是替换语义；
+   * 被杀毒/索引短暂占用（EPERM）时降级直写，并返回 false 供调用方告警。
+   */
+  private writeMeta(userId: string, agentName: string, meta: ThreadMeta): boolean {
     const file: MetaFile = {
       thread_id: meta.threadId,
       agent_name: meta.agentName,
       title: meta.title,
       created_at: meta.createdAt,
       updated_at: meta.updatedAt,
+      ...(meta.firstTurnAt != null ? { first_turn_at: meta.firstTurnAt } : {}),
       // 有值才写：普通会话的 meta MUST NOT 出现 `source` 键（契约 thread-source.md §1）
       ...(meta.source
         ? {
@@ -279,10 +339,24 @@ export class ThreadStore {
           }
         : {}),
     };
-    fs.writeFileSync(
-      this.metaPath(userId, agentName, meta.threadId),
-      JSON.stringify(file, null, 2),
-      'utf8',
-    );
+    const target = this.metaPath(userId, agentName, meta.threadId);
+    const json = JSON.stringify(file, null, 2);
+    const tmp = `${target}.tmp`;
+    try {
+      fs.writeFileSync(tmp, json, 'utf8');
+      fs.renameSync(tmp, target);
+      return true;
+    } catch {
+      try {
+        fs.writeFileSync(target, json, 'utf8');
+        return false;
+      } finally {
+        try {
+          fs.unlinkSync(tmp);
+        } catch {
+          // 临时文件不存在/已随 rename 消失，忽略
+        }
+      }
+    }
   }
 }

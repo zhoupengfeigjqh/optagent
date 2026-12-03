@@ -46,7 +46,7 @@
 | TR-2 | 用户消息 MUST 持久化 `client_message_id`（`HistoryMessage` 可选字段）；存量数据无此字段不影响读取 | 单测：落盘行含该字段；读取旧行得到 `undefined` 且不报错 |
 | TR-3 | 服务端 MUST 在**占用并发额度之前**判定重复：同 `(threadId, client_message_id)` 已存在**且 `content` 与首次一致**时，以既有结果应答；`content` 不一致时 MUST 按新请求执行（否则会把旧问题的答案回给新问题） | 集成：同 id 同内容提交两次 → 历史仍只有一对消息、第二次不调用模型；同 id 不同内容 → 正常开跑并新增一对消息 |
 | TR-4 | 重复命中且该轮 assistant 已完成时，MUST 以 SSE 回放该轮结果（`content` 一次性全量 + `done`），并在 `done` 中给出**原始** `message_id` / `usage` / `duration_seconds` | 集成：回放内容与首次一致；占用额度不变；`threadStore.updated_at` 不被刷新 |
-| TR-5 | 重复命中但该轮 assistant 缺失（上次中断）时，MUST 按新请求正常执行，并复用同一 `client_message_id` 落库 | 单测：只有 user 消息的历史 → 正常开跑；最终仅一条 user 记录 |
+| TR-5 | 重复命中但该轮 assistant 缺失（上次中断）时，MUST 按新请求正常执行，并复用同一 `client_message_id` 落库；**MUST NOT 重复追加 user 行**——034 的写入先行使"历史里只有 user 行"成为每轮的正常中间态，重试 MUST 复用该行（`reuseUserMessage`） | 单测：只有 user 消息的历史 → 正常开跑；集成：重试后仅一条 user 记录 + 一条 assistant；收尾只写 assistant（`run-finalize` 单测） |
 | TR-6 | 前端 MUST 在「同一次用户意图」内复用同一 `client_message_id`：首发送生成，失败/中断后的重试复用，用户主动「重新生成」与重新输入则生成新值 | 单测：重试路径复用；重新生成不复用；两次独立发送不同 |
 
 ### 4.2 发送状态机（P2）

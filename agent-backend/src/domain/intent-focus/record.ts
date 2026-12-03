@@ -13,9 +13,10 @@ import {
   type SkillFocusRecord,
 } from './store.js';
 import type {
-  BehaviorSource,
+  BehaviorDirection,
   CapabilityDecision,
   CapabilitySelection,
+  ConceptDirection,
   ConceptQueryDecision,
   ExpandedBehavior,
   FocusLayers,
@@ -28,7 +29,8 @@ export interface ConceptEntry {
   ontologyName: string | null;
   name: string;
   title: string;
-  source: 'direct' | 'upstream';
+  /** 概念只有起点与上游两种位置；来源恒为判定 */
+  direction: ConceptDirection;
   hop: number;
   viaConcept: string | null;
   edges?: ReadonlyArray<{ from: string; relation: string }>;
@@ -92,6 +94,15 @@ export function buildRecordDraft(input: RecordInput): IntentFocusRecordDraft {
 
   const direct: CapabilityFocusRecord[] = input.capabilities.behaviors.map(toDirectRecord);
   const conceptQueryRecords = input.capabilities.conceptQueries.map(toConceptQueryRecord);
+  // 澄清条目在 layers 里已归一为 origin='user'，此处补进两个数组：
+  // 澄清行为确实参与了提示与发散，留档缺它会让下游发散条目的概念引用无法反查
+  const clarifiedBehaviors = toClarifiedBehaviorRecords(input.layers, direct);
+  const conceptRecords = (input.concepts ?? []).map(toConceptRecord);
+  const clarifiedConcepts = toClarifiedConceptRecords(
+    input.layers,
+    clarifiedBehaviors,
+    conceptRecords,
+  );
 
   return {
     thread_id: input.threadId,
@@ -108,14 +119,20 @@ export function buildRecordDraft(input: RecordInput): IntentFocusRecordDraft {
     truncated: input.truncated,
     depth: input.depth ?? 0,
     skills,
-    concepts: (input.concepts ?? []).map(toConceptRecord),
+    concepts: [
+      ...conceptRecords.filter((entry) => entry.direction === 'self'),
+      ...clarifiedConcepts,
+      ...conceptRecords.filter((entry) => entry.direction !== 'self'),
+    ],
     behaviors: [
       ...direct,
       ...conceptQueryRecords,
+      ...clarifiedBehaviors,
       ...(input.upstreamBehaviors ?? []).map(toExpandedRecord('upstream')),
     ],
     tool_tip_behaviors: [
       ...direct,
+      ...clarifiedBehaviors,
       ...(input.downstreamBehaviors ?? []).map(toExpandedRecord('downstream')),
     ],
     functions: input.capabilities.functions.map(toFunctionRecord),
@@ -143,7 +160,8 @@ function toDirectRecord(decision: CapabilityDecision): CapabilityFocusRecord {
     ontology_id: decision.ontologyId,
     ontology_name: decision.ontologyName,
     score: decision.score,
-    source: 'direct',
+    origin: 'judged',
+    direction: 'self',
     hop: 0,
     via_concept: decision.concept,
     from_concept: null,
@@ -151,7 +169,7 @@ function toDirectRecord(decision: CapabilityDecision): CapabilityFocusRecord {
 }
 
 function toExpandedRecord(
-  source: Exclude<BehaviorSource, 'direct'>,
+  direction: Exclude<BehaviorDirection, 'self'>,
 ): (behavior: ExpandedBehavior) => CapabilityFocusRecord {
   return (behavior) => ({
     name: behavior.name,
@@ -159,7 +177,8 @@ function toExpandedRecord(
     ontology_id: behavior.ontologyId,
     ontology_name: behavior.ontologyName,
     score: null,
-    source,
+    origin: 'judged',
+    direction,
     hop: behavior.hop,
     via_concept: behavior.viaConcept,
     from_concept: behavior.fromConcept,
@@ -184,7 +203,8 @@ function toConceptQueryRecord(query: ConceptQueryDecision): CapabilityFocusRecor
     ontology_id: query.ontologyId,
     ontology_name: query.ontologyName,
     score: null,
-    source: 'concept_query',
+    origin: 'rule',
+    direction: 'self',
     hop: 0,
     via_concept: query.concept,
     from_concept: null,
@@ -197,11 +217,89 @@ function toConceptRecord(entry: ConceptEntry): ConceptFocusRecord {
     title: entry.title,
     ontology_id: entry.ontologyId,
     ontology_name: entry.ontologyName,
-    source: entry.source,
+    origin: 'judged',
+    direction: entry.direction,
     hop: entry.hop,
     via_concept: entry.viaConcept,
     via_edges: (entry.edges ?? []).map((edge) => ({ from: edge.from, relation: edge.relation })),
   };
+}
+
+/** `layers.domains` 的 ontologyId → ontologyName（`FocusCapability` 自身不带本体名） */
+function ontologyNameMap(layers: FocusLayers): Map<string, string | null> {
+  const map = new Map<string, string | null>();
+  for (const domain of layers.domains) {
+    if (domain.ontologyId) map.set(domain.ontologyId, domain.ontologyName);
+  }
+  return map;
+}
+
+/**
+ * 澄清选中的行为：从 `layers.capabilities` 取 `origin='user'` 的行为，与判定命中项去重。
+ *
+ * 只收行为：澄清选中的函数由 functions 通道承载，塞进 behaviors 会让两个数组语义重叠。
+ */
+function toClarifiedBehaviorRecords(
+  layers: FocusLayers | undefined,
+  existing: readonly CapabilityFocusRecord[],
+): CapabilityFocusRecord[] {
+  if (!layers) return [];
+  const names = ontologyNameMap(layers);
+  const taken = new Set(existing.map((entry) => `${entry.ontology_id}/${entry.name}`));
+  const records: CapabilityFocusRecord[] = [];
+  for (const capability of layers.capabilities) {
+    if (capability.origin !== 'user' || capability.kind !== 'behavior') continue;
+    const key = `${capability.ontologyId}/${capability.name}`;
+    if (taken.has(key)) continue;
+    taken.add(key);
+    records.push({
+      name: capability.name,
+      title: capability.title,
+      ontology_id: capability.ontologyId,
+      ontology_name: names.get(capability.ontologyId) ?? null,
+      score: capability.score,
+      origin: 'user',
+      direction: 'self',
+      hop: 0,
+      via_concept: capability.objectNames[0] ?? null,
+      from_concept: null,
+    });
+  }
+  return records;
+}
+
+/** 澄清行为关联的对象：从 `layers.objects` 取，与既有概念去重，避免 via_concept 悬空 */
+function toClarifiedConceptRecords(
+  layers: FocusLayers | undefined,
+  clarifiedBehaviors: readonly CapabilityFocusRecord[],
+  existing: readonly ConceptFocusRecord[],
+): ConceptFocusRecord[] {
+  if (!layers || clarifiedBehaviors.length === 0) return [];
+  const wanted = new Set(
+    clarifiedBehaviors
+      .filter((entry) => entry.via_concept !== null)
+      .map((entry) => `${entry.ontology_id}/${entry.via_concept}`),
+  );
+  const names = ontologyNameMap(layers);
+  const taken = new Set(existing.map((entry) => `${entry.ontology_id}/${entry.name}`));
+  const records: ConceptFocusRecord[] = [];
+  for (const object of layers.objects) {
+    const key = `${object.ontologyId}/${object.name}`;
+    if (!wanted.has(key) || taken.has(key)) continue;
+    taken.add(key);
+    records.push({
+      name: object.name,
+      title: object.title,
+      ontology_id: object.ontologyId,
+      ontology_name: names.get(object.ontologyId) ?? null,
+      origin: 'judged',
+      direction: 'self',
+      hop: 0,
+      via_concept: null,
+      via_edges: [],
+    });
+  }
+  return records;
 }
 
 /** 031：三层快照的留档映射（只写不读） */
@@ -230,7 +328,7 @@ function toLayersRecord(layers: FocusLayers): FocusLayersRecord {
       domain_key: capability.domainKey,
       score: capability.score,
       object_names: [...capability.objectNames],
-      source: capability.source,
+      origin: capability.origin,
     })),
   };
 }

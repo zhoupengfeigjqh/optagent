@@ -174,3 +174,21 @@ describe('HistoryStore.findByClientMessageId（033）', () => {
     expect(history.findByClientMessageId(USER, AGENT, THREAD, 'c_0004')).toBeNull();
   });
 });
+
+describe('hasAny（034 崩溃窗口的定向校验）', () => {
+  it('文件不存在 → false', () => {
+    expect(history.hasAny(USER, AGENT, THREAD)).toBe(false);
+  });
+
+  it('文件存在但为空白 → false（半写/空文件不算有内容）', () => {
+    writeRaw('\n  \n');
+
+    expect(history.hasAny(USER, AGENT, THREAD)).toBe(false);
+  });
+
+  it('有已落盘的行 → true', async () => {
+    await history.append(USER, AGENT, THREAD, { role: 'user', content: '你好' });
+
+    expect(history.hasAny(USER, AGENT, THREAD)).toBe(true);
+  });
+});

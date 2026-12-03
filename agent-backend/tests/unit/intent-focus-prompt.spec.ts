@@ -43,7 +43,7 @@ function capability(overrides: Partial<FocusCapability> = {}): FocusCapability {
     domainKey: '1',
     score: 0.8,
     objectNames: [],
-    source: 'auto',
+    origin: 'judged',
     ...overrides,
   };
 }
@@ -278,7 +278,7 @@ describe('composeFocusPrompt · 裁剪优先级（FR-035）', () => {
     const source = layers({
       capabilities: [
         capability({ name: 'B1', title: '直接命中行为' }),
-        capability({ name: 'Q1', title: '取数行为', source: 'concept_query', score: null }),
+        capability({ name: 'Q1', title: '取数行为', origin: 'rule', direction: 'self', score: null }),
         capability({ name: 'F1', title: '某函数', kind: 'function', opType: null }),
       ],
     });

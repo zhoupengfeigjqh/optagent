@@ -22,7 +22,7 @@ import { ThreadRunActiveError, type Run } from '../domain/run-manager.js';
 import { SSE_HEADERS, onSseDisconnect, openSseConnection } from '../infra/sse.js';
 import { ApiError } from '../server.js';
 import type { FileReference } from '../types.js';
-import { maybeReplayHit } from './chat-runs.js';
+import { findReusableUserRow, maybeReplayHit } from './chat-runs.js';
 
 const MAX_ATTACHMENTS = 10;
 
@@ -259,6 +259,31 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
         return reply;
       }
 
+      // 034：上一轮已落盘但未收尾（仅 user 行）→ 复用该行，保证一轮最多一条 user 记录
+      const reusableUserRow =
+        clientId === undefined
+          ? null
+          : findReusableUserRow(ctx, {
+              userId,
+              agentName,
+              threadId,
+              clientId,
+              content: body.content,
+            });
+      if (reusableUserRow !== null) {
+        ctx.loggers.logger.info(
+          {
+            event: 'chat.user_message.reused',
+            user_id: userId,
+            agent_name: agentName,
+            thread_id: threadId,
+            client_message_id: clientId,
+            message_id: reusableUserRow.id,
+          },
+          '复用已落盘的 user 行（上一轮未收尾）',
+        );
+      }
+
       // 2026-11-26：判定前移到配额之前——否则关闭期每个请求仍要取实例、等一次 MCP 超时
       // （默认 10s）才返回 503，期间还白占一个并发名额。
       if (ctx.runManager.isDraining()) {
@@ -333,6 +358,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
           requestStartedAt,
           userMessage: body.content,
           ...(clientId !== undefined ? { clientMessageId: clientId } : {}),
+          ...(reusableUserRow !== null ? { reuseUserMessage: reusableUserRow } : {}),
           thinking: body.thinking ?? false,
           ...(body.attachments && body.attachments.length > 0
             ? { attachments: body.attachments }

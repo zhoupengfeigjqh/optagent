@@ -93,7 +93,7 @@ data: {"clarification_id":"i_m1x2y3_abcd","title":"请问你想聚焦哪方面�
 
 | `action` | 后端行为 | 对聚焦的影响 |
 |---|---|---|
-| `submit` + 合法 `selected` | 落定 `submit`，`args = { selected }` | 勾选项**绕过阈值**并入直接命中（来源 `clarified`），并补全其关联对象（FR-022） |
+| `submit` + 合法 `selected` | 落定 `submit`，`args = { selected }` | 勾选项**绕过阈值**并入直接命中（来源 `user`），并补全其关联对象（FR-022） |
 | `reject` | 落定 `reject` | 无用户选择 → 本轮按「只有领域层」继续，不中断对话（FR-021） |
 | 超时（服务端） | 落定 `expired` | 同 `reject` |
 | 中断（用户停止 / 断连） | `gate.drain()` 落定 `reject/aborted` | 同 `reject`（FR-024） |

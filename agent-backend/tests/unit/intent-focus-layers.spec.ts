@@ -297,7 +297,7 @@ describe('buildFocusLayers · 功能层', () => {
       ontologyId: 'ont-1',
       domainKey: 'ont-1',
       objectNames: ['PurchaseRecord', 'RawMaterial'],
-      source: 'auto',
+      origin: 'judged',
     });
   });
 
@@ -334,7 +334,7 @@ describe('buildFocusLayers · 功能层', () => {
     );
     expect(layers.capabilities[0]).toMatchObject({
       name: 'QueryPurchaseRecords',
-      source: 'concept_query',
+      origin: 'rule',
       score: null,
       objectNames: ['PurchaseRecord'],
     });
@@ -423,7 +423,7 @@ describe('三层只含直接命中（FR-033）', () => {
     });
 
     // 三层只有「直接命中」：来源全是 auto，来源为 direct/upstream/downstream 的发散条目不在其中
-    expect(result.capabilities.map((entry) => entry.source)).toEqual(['auto']);
+    expect(result.capabilities.map((entry) => entry.origin)).toEqual(['judged']);
     expect(result.objects.map((object) => object.name)).toEqual(['PurchaseRecord']);
     // 图路径是独立段，不占三层的位置
     expect(Object.keys(result).sort()).toEqual(['capabilities', 'domains', 'objects']);
@@ -447,7 +447,7 @@ describe('三层只含直接命中（FR-033）', () => {
       ontologies: [ONTOLOGY],
     });
 
-    expect(result.capabilities.map((entry) => entry.source)).toEqual(['concept_query']);
+    expect(result.capabilities.map((entry) => entry.origin)).toEqual(['rule']);
     expect(result.objects.map((object) => object.name)).toEqual(['RawMaterial']);
   });
 });
@@ -484,7 +484,7 @@ describe('mergeClarified · 澄清选中并入三层', () => {
     expect(merged.capabilities).toHaveLength(1);
     expect(merged.capabilities[0]).toMatchObject({
       name: 'CreatePurchaseRecord',
-      source: 'clarified',
+      origin: 'user',
       score: 0.4,
       opType: 'command',
       objectNames: ['PurchaseRecord'],
@@ -568,9 +568,9 @@ describe('mergeClarified · 澄清选中并入三层', () => {
       [ONTOLOGY],
     );
 
-    expect(merged.capabilities.map((entry) => [entry.name, entry.source])).toEqual([
-      ['SumQty', 'clarified'],
-      ['QueryPurchaseRecords', 'concept_query'],
+    expect(merged.capabilities.map((entry) => [entry.name, entry.origin])).toEqual([
+      ['SumQty', 'user'],
+      ['QueryPurchaseRecords', 'rule'],
     ]);
     expect(merged.capabilities[1]).toMatchObject({
       kind: 'behavior',

@@ -166,7 +166,7 @@ admin-backend/ · admin-frontend/                         # **零改动**（Q2=A
 | **D11** | `POST /api/threads` 的 `agent_name` 字段**保留但不再决定归属**：归属一律取服务端当前选中；不一致时落 `warn` 并以服务端为准 | 保持既有字段（SC-008"字段逐字不变"），且不静默（原则九） | 删除该字段（破坏既有契约）；客户端值优先（可被误用、与 FR-003 冲突） |
 | **D12** | 跨数字人会话/文件一律呈现为**不存在或目录不开放**（404 / 403 `DIR_VALIDATION`），不新增"无权限"类语义 | FR-021 不泄露存在性；复用既有错误码 | 新增 `403 AGENT_SCOPE_FORBIDDEN`（会泄露"该会话存在"） |
 | **D13** | **对话中禁止切换（FR-015）**：`useAgents` 的 `switchingDisabled` 由"一轮进行中"扩展为"一轮进行中 **∨ 当前对话已有消息"；"是否已有消息"由 `useAppSession` 注入（不在 agents store 里耦合会话状态）；禁用态与**原因文案**由 `AgentPanel.vue` 呈现 | 落实 FR-015；判定留在 composable 层、只在视图层呈现 | 让服务端拒绝（入口仍可点、无提示，体验差）；把判定写进 `useChatPanel.ts`（存量超限） |
-| **D14** | **空对话＝视图态（FR-010 / FR-016）**：`useThreads.startNew()` 只 `clearActive()`、**不**调用创建接口；会话仍由既有"首条消息且无 activeId"路径创建；历史列表只呈现**有消息**的会话，判定基于会话**元数据**且由 `thread-store.list` **单点实现**：判据＝"尚无任何轮次"（`created_at` 与 `updated_at` 相等；毫秒同刻不构成风险，因为一轮必经模型调用；将来若引入不更新 `updated_at` 的写路径 MUST 复核该判据） | 与现状实现一致（现在就是首次发送才建会话）；从根上避免"为切换而留下空会话"；判据只需读 `meta.json`，零额外 IO | 切换时立即 `POST /api/threads`（每次切换留下空会话、列表被塞满）；列表层逐会话读 `history.jsonl` 判断消息数（N+1，违原则五） |
+| **D14** | **空对话＝视图态（FR-010 / FR-016）**：`useThreads.startNew()` 只 `clearActive()`、**不**调用创建接口；会话仍由既有"首条消息且无 activeId"路径创建；历史列表只呈现**有消息**的会话，判定基于会话**元数据**且由 `thread-store.list` **单点实现**：判据＝"尚无任何轮次"（`created_at` 与 `updated_at` 相等；毫秒同刻不构成风险，因为一轮必经模型调用；将来若引入不更新 `updated_at` 的写路径 MUST 复核该判据）。**〔2026-12-03（034）复核结论：写入先行引入"开跑即落 user 行、收尾才写 assistant"的路径，时间戳判等已失真；判据改为 `first_turn_at` 是否为空，并允许活跃轮次例外，`list` 仍为单点实现。见 `specs/034-inflight-run-recovery/`〕** | 与现状实现一致（现在就是首次发送才建会话）；从根上避免"为切换而留下空会话"；判据只需读 `meta.json`，零额外 IO | 切换时立即 `POST /api/threads`（每次切换留下空会话、列表被塞满）；列表层逐会话读 `history.jsonl` 判断消息数（N+1，违原则五） |
 
 ## 影响面清单（文件级）
 

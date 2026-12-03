@@ -268,6 +268,22 @@ export async function buildServer(options: BuildServerOptions = {}) {
     toolEvents,
     nextActions: attachments.nextActions,
     llmInfo: () => ({ provider: 'deepseek', model: config.defaultModel.model }),
+    // 034：轮次开跑的单一汇聚点写入 first_turn_at（可见性判据的唯一来源）
+    onRunStarted: (userId, agentName, threadId) => {
+      const ok = threadStore.markTurnStarted(userId, agentName, threadId);
+      if (!ok) {
+        loggers.logger.warn(
+          {
+            event: 'thread.first_turn.persist_failed',
+            user_id: userId,
+            agent_name: agentName,
+            thread_id: threadId,
+          },
+          '首轮开始标记写盘失败（本轮照常执行，可见性回退为按历史判断）',
+        );
+      }
+      return ok;
+    },
     // 007 修订：开关与条数逐次现读（SOUL.md frontmatter）；开启时条数上限同时驱动
     nextActionsConfig: attachments.nextActionsConfig,
     // 013：意图聚焦判定口（未配置判定模型时缺省不注入 = 功能不可用）

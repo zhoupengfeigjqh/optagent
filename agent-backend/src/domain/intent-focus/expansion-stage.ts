@@ -11,8 +11,8 @@ import type { FocusPath } from './paths.js';
 import type {
   CapabilityDecision,
   ExpansionResult,
-  FocusCapabilitySource,
   FocusLayers,
+  FocusOrigin,
   OntologyDefinition,
 } from './types.js';
 
@@ -92,19 +92,19 @@ export function expansionStartBehaviors(
       concept: decision.concept,
       score: decision.score,
     })),
-    ...behaviorStarts(layers, 'concept_query'),
-    ...behaviorStarts(layers, 'clarified'),
+    ...behaviorStarts(layers, 'rule'),
+    ...behaviorStarts(layers, 'user'),
   ];
 }
 
 function behaviorStarts(
   layers: FocusLayers,
-  source: Exclude<FocusCapabilitySource, 'auto'>,
+  origin: Exclude<FocusOrigin, 'judged'>,
 ): DirectBehavior[] {
   return layers.capabilities
     .filter(
       (capability) =>
-        capability.source === source &&
+        capability.origin === origin &&
         capability.kind === 'behavior' &&
         // 无关联对象即无发散起点（不发散、也不留空概念告警）
         capability.objectNames.length > 0,

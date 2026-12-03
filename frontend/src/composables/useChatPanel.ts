@@ -5,6 +5,7 @@ import { MAX_MESSAGE_CHARS } from '../api/messages'
 import type { ErrorInfo, FeedbackValue, FileReference, ToolTip } from '../api/types'
 import { RUN_PHASE } from '../constants/events'
 import { attachmentOnlyPrompt } from '../utils/attachment-only-prompt'
+import { blockedByRunningTurn } from '../utils/can-start-turn'
 import type { ViewLinkTarget } from '../utils/view-link'
 import { useAgents } from './useAgents'
 import { useChatHeaderActions } from './useChatHeaderActions'
@@ -127,6 +128,11 @@ export function useChatPanel() {
     },
     options: { settleBeforeReturn?: boolean; reuseClientMessageId?: string } = {},
   ): Promise<boolean> {
+    // 034：服务端仍有轮次在跑（刷新后本端未接流）→ 同一会话不允许再起一轮
+    if (blockedByRunningTurn(threads.running.value, chat.phase.value)) {
+      toast.push('info', '本轮仍在生成中，请等待完成或先停止本轮')
+      return false
+    }
     // 033：预检窗口内再次进入一律忽略（Esc 走 stop，不经过这里）
     if (chat.phase.value === RUN_PHASE.PREPARING) return false
     // 正在等 MCP 就绪：直接忽略重复点击（否则会排队发两轮）
@@ -254,6 +260,30 @@ export function useChatPanel() {
     onRecover()
   }
 
+  /* ---------- 034：刷新后本端未接流的两态 ---------- */
+
+  /** 服务端在跑但本端没有接流（与 `streaming` 互斥） */
+  const runningWithoutStream = computed(
+    () => threads.running.value && chat.phase.value !== RUN_PHASE.STREAMING,
+  )
+
+  /** 未完成轮次：最后一条是 user 且当前无活跃轮次（由已落盘数据派生，见 `useRunningThreadWatch`） */
+  const unfinishedTurn = computed(() => session.runningWatch.unfinished.value)
+
+  function onStopRecovery(): void {
+    void session.runningWatch.stopRun()
+  }
+
+  /**
+   * 刷新后没有 `lastRetryableTurn` → 不复用幂等键，自然形成新一轮；
+   * 同时 `useRunningThreadWatch` 会因 `running` 仍为 true 而继续观察。
+   */
+  function onRetryUnfinished(): void {
+    const last = unfinishedTurn.value
+    if (last === null) return
+    onRetryTurn({ content: last.content, attachments: last.attachments ?? [] })
+  }
+
 
   const prompt = useNextStepPrompt({
     streaming,
@@ -373,6 +403,10 @@ export function useChatPanel() {
     pendingUserMessage,
     ...hitl,
     ...clarification,
+    runningWithoutStream,
+    unfinishedTurn,
+    onStopRecovery,
+    onRetryUnfinished,
     onSend,
     onStop,
     onRegenerate,

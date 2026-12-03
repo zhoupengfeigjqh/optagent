@@ -147,7 +147,14 @@ export interface FocusToolTip {
 }
 
 
-export type BehaviorSource = 'direct' | 'upstream' | 'downstream' | 'concept_query';
+/** 谁决定了该条目进入本轮；与 `BehaviorDirection` 正交，勿再把方向塞进这里 */
+export type FocusOrigin = 'judged' | 'rule' | 'user';
+
+/** 相对判定起点的位置；`self` 等价于 `hop === 0` */
+export type BehaviorDirection = 'self' | 'upstream' | 'downstream';
+
+/** 概念只向上游发散（019 FR-003），故排除 `downstream` 以免出现死值 */
+export type ConceptDirection = Extract<BehaviorDirection, 'self' | 'upstream'>;
 
 export interface ExpansionEdge {
   /**
@@ -228,7 +235,7 @@ export interface FocusObject {
 
 export type FocusCapabilityKind = 'behavior' | 'function';
 
-export type FocusCapabilitySource = 'auto' | 'concept_query' | 'clarified';
+
 
 /** 功能（行为 / 函数）；函数恒为 `opType: null` */
 export interface FocusCapability {
@@ -243,7 +250,7 @@ export interface FocusCapability {
   score: number | null;
   /** 关联对象（概念标识）；行为至多 1 个，函数可多个 */
   objectNames: string[];
-  source: FocusCapabilitySource;
+  origin: FocusOrigin;
 }
 
 /** 三层聚焦结果的唯一载体 */

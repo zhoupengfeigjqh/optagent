@@ -121,7 +121,9 @@ export function registerThreadRoutes(app: FastifyInstance, ctx: AppContext): voi
   app.get('/api/threads', { schema: { querystring: listQuerySchema } }, async () => {
     const userId = getCurrentUser().userId;
     const { agentName } = resolveAgentScope(ctx, userId, { route: 'GET /api/threads' });
-    return ctx.threadStore.list(userId, agentName).map(metaJson);
+    return ctx.threadStore
+      .list(userId, agentName, { isActive: (threadId) => ctx.runManager.hasActive(threadId) })
+      .map((meta) => ({ ...metaJson(meta), running: ctx.runManager.hasActive(meta.threadId) }));
   });
 
   app.get('/api/threads/:id', { schema: { querystring: detailQuerySchema } }, async (req) => {

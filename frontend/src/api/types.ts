@@ -222,6 +222,8 @@ export interface Conversation {
   title: string | null
   created_at: string
   updated_at: string
+  /** 034：服务端此刻有活跃轮次（缺省 `false`，旧数据/旧服务端忽略即可） */
+  running?: boolean
   source?: ThreadSource
 }
 

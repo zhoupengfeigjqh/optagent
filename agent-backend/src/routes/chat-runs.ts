@@ -2,6 +2,7 @@ import type { FastifyReply } from 'fastify';
 
 import type { AppContext } from '../context.js';
 import { SSE_HEADERS, openSseConnection } from '../infra/sse.js';
+import type { HistoryMessage } from '../types.js';
 
 export interface ReplayQuery {
   userId: string;
@@ -24,7 +25,7 @@ export function maybeReplayHit(
 ): boolean {
   const { userId, agentName, threadId, clientId, content } = query;
 
-  // 轮次进行中：user 行还没落盘，历史里查不到这一轮
+  // 轮次进行中：即便 user 行已落盘，结果也还没定稿，不能回放
   if (ctx.runManager.hasActive(threadId)) return false;
 
   const hit = ctx.history.findByClientMessageId(userId, agentName, threadId, clientId);
@@ -60,4 +61,20 @@ export function maybeReplayHit(
     '幂等命中：以既有结果回放本轮',
   );
   return true;
+}
+
+/**
+ * 034：可复用的 user 行——上一轮已落盘、尚无 assistant（写入先行后的正常中间态）。
+ *
+ * 与 `maybeReplayHit` 共用同一判据来源（`findByClientMessageId`）；`content` 不一致时
+ * 不复用，避免把不同内容错配到同一条历史记录上。
+ */
+export function findReusableUserRow(
+  ctx: AppContext,
+  query: ReplayQuery,
+): HistoryMessage | null {
+  const { userId, agentName, threadId, clientId, content } = query;
+  const hit = ctx.history.findByClientMessageId(userId, agentName, threadId, clientId);
+  if (hit === null || hit.assistant !== undefined || hit.user.content !== content) return null;
+  return hit.user;
 }

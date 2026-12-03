@@ -205,6 +205,19 @@ export class HistoryStore {
       .map((p) => p.message);
   }
 
+  /**
+   * 034：会话是否已有历史内容（文件存在且非空白）。
+   *
+   * 只服务于崩溃窗口的定向校验，因此不做完整解析：有内容即说明该会话确实产生过记录。
+   */
+  hasAny(userId: string, agentName: string, threadId: string): boolean {
+    try {
+      return fs.readFileSync(this.filePath(userId, agentName, threadId), 'utf8').trim().length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   readSnapshot(
     userId: string,
     agentName: string,
@@ -231,7 +244,8 @@ export class HistoryStore {
   /**
    * 033：按幂等键找最后一次「同一意图」的落库结果。
    *
-   * user 行与 assistant 行同在收尾时写入，故轮次进行中恒为 `null`——调用方据此跳过判定。
+   * 034 写入先行后，轮次进行中也能查到该轮的 user 行（assistant 尚缺）——这正是
+   * `maybeReplayHit` 判"未定稿"与 `findReusableUserRow` 判"可复用"的依据。
    */
   findByClientMessageId(
     userId: string,

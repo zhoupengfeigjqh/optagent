@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyNextSteps } from '../../api/next-steps'
 import type { ErrorInfo, Message } from '../../api/types'
 import ChatPanel from './ChatPanel.vue'
+import Composer from './Composer.vue'
 import ComposerToolbar from './ComposerToolbar.vue'
+import TurnRecoveryNotice from './TurnRecoveryNotice.vue'
 
 const h = vi.hoisted(() => ({ panel: null as unknown }))
 
@@ -27,6 +29,8 @@ function makePanel(
     references?: Array<{ dir: string; filename: string }>
     onRemoveReference?: ReturnType<typeof vi.fn>
     accessState?: 'idle' | 'loading' | 'ready' | 'blocked' | 'error'
+    runningWithoutStream?: boolean
+    unfinished?: Message | null
   } = {},
 ) {
   const noop = vi.fn()
@@ -92,6 +96,11 @@ function makePanel(
     sending: ref(false),
     preparing: ref(false),
     hasMessages: ref(false),
+    // 034：刷新后本端未接流的两态（默认都不命中）
+    runningWithoutStream: ref(options.runningWithoutStream ?? false),
+    unfinishedTurn: ref(options.unfinished ?? null),
+    onStopRecovery: noop,
+    onRetryUnfinished: noop,
     pendingUserMessage: ref(null),
     pendingInteraction: ref(null),
     interactionError: ref(null),
@@ -511,5 +520,48 @@ describe('ChatPanel —— 工具栏发送判据接线', () => {
     await nextTick()
 
     expect(canSendOf(wrapper)).toBe(false)
+  })
+})
+
+describe('034 —— 刷新后未接流的两态提示（US1 / US5）', () => {
+  function mountWith(panel: Panel) {
+    h.panel = panel
+    return mount(ChatPanel, { global: { stubs: STUBS } })
+  }
+
+  it('服务端在跑、本端未接流 → 渲染「生成中」，输入禁用，点停止转到 stopRun', async () => {
+    const panel = makePanel({ runningWithoutStream: true })
+    const wrapper = mountWith(panel)
+    await nextTick()
+
+    const notice = wrapper.findComponent(TurnRecoveryNotice)
+    expect(notice.props('mode')).toBe('running')
+    expect(wrapper.text()).toContain('本轮仍在生成中')
+    expect(wrapper.findComponent(Composer).props('disabled')).toBe(true)
+
+    await notice.get('button').trigger('click')
+    expect(panel.onStopRecovery).toHaveBeenCalledTimes(1)
+  })
+
+  it('未完成轮次 → 渲染「未生成回复」，点重试转到 onRetryUnfinished', async () => {
+    const unfinished = { id: 'm_user', role: 'user', content: '你好', ts: '', feedback: null }
+    const panel = makePanel({ unfinished: unfinished as Message })
+    const wrapper = mountWith(panel)
+    await nextTick()
+
+    const notice = wrapper.findComponent(TurnRecoveryNotice)
+    expect(notice.props('mode')).toBe('unfinished')
+    expect(wrapper.text()).toContain('本轮未生成回复')
+
+    await notice.get('button').trigger('click')
+    expect(panel.onRetryUnfinished).toHaveBeenCalledTimes(1)
+  })
+
+  it('两态都不命中 → 不渲染提示，输入不被锁', async () => {
+    const wrapper = mountWith(makePanel())
+    await nextTick()
+
+    expect(wrapper.findComponent(TurnRecoveryNotice).exists()).toBe(false)
+    expect(wrapper.findComponent(Composer).props('disabled')).toBe(false)
   })
 })

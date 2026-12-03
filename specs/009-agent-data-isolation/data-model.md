@@ -78,6 +78,7 @@
 | `title` | 标题 | 不变 |
 | `created_at` / `updated_at` | 时间戳 | 不变 |
 | **`agent_name`** | **"最近一轮使用的数字人"**（每轮 `touch()` 覆写，`thread-store.ts:142`；`chat.ts:190` 调用） | **该会话的归属数字人（只读）**：创建时写定，`touch()` **MUST NOT** 覆写；与所在目录名一致 |
+| **`first_turn_at`**（034 新增，可选） | — | **首轮真正开始的时刻**：`markTurnStarted()` 写入一次后不可变；可见性判据以它是否为空为准（见 §3） |
 
 > `history.jsonl` 中每条消息携带的 `agent_name`（由 `run-finalize.ts` 写入）**保留**：它是该轮实际执行的数字人，属信息量，不参与归属判定（在严格隔离下恒等于会话归属）。
 
@@ -91,7 +92,7 @@
 | 路径安全 | 所有客户端传入的相对路径 MUST 经既有 `parseSpaceDir` 校验（穿越、绝对路径、反斜杠 → `400`；空间外/清单外 → `403`）；路径**始终**相对数字人数据域解析 | FR-003 |
 | 目录白名单 | 一级必须是三空间之一；`数据准备` 必须且仅可带二级目录且在**该数字人** `scenario.json` 的清单内；其余空间不允许二级目录（`临时空间/后台产出` 对文件浏览 API 仍判 `400`） | 现状不变（`dirs.ts:429-464`） |
 | 作用域 | 未选中数字人 → `409 AGENT_NOT_SELECTED`；选中但不可用 → `409 AGENT_NOT_AVAILABLE` | FR-013、FR-032 |
-| 空会话判定 | 会话**尚无任何轮次**（`meta.json` 的 `created_at` 与 `updated_at` 相等）⇒ 视为"空对话"：MUST NOT 出现在列表、MUST NOT 被自动删除、MUST NOT 为判定而读取 `history.jsonl`（零额外 IO，由 `thread-store.list` 单点实现） | FR-016 |
+| 空会话判定 | 会话**尚未开始过轮次**（`meta.json` 无 `first_turn_at`；存量会话回退为 `created_at === updated_at`）⇒ 视为"空对话"：MUST NOT 出现在列表、MUST NOT 被自动删除。**服务端有活跃轮次时例外**（等 MCP 的窗口也 MUST 呈现）。读取口径：MUST NOT 对全部会话逐一读历史；仅对"已开跑但本轮尚未收尾"（`updated_at === first_turn_at`）的极少数条目做一次定向校验（`history.hasAny`），由 `thread-store.list` 单点实现。**〔2026-12-03（034）修订〕** | FR-016 |
 | 归属一致性 | 会话与其目录同属一个数字人；跨数字人访问 MUST 呈现为"不存在"（`404`） | FR-020/021/022 |
 
 ---

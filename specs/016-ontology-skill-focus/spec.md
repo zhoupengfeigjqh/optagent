@@ -73,7 +73,7 @@
   避免两套键并存导致"改了名却没生效"）。
 - Q: 留档是否记录函数？ → A: **记录**，与行为聚焦同口径「只写生效项」：`functions[]` 只写入选
   函数（含 `score` / `related_concepts`）；取数行为写进 `behaviors[]` 并标
-  `source: 'concept_query'`（`score: null`）；`tool_tip_behaviors[]` 不含函数与取数行为。
+  `origin: 'rule'`（`score: null`，036 起；旧名为 `source: 'concept_query'`）；`tool_tip_behaviors[]` 不含函数与取数行为。
   未入选的函数与行为一样**不落档**。
 
 ---
@@ -324,7 +324,7 @@ A 与 B 入选时，提示中 A 只有技能条目、B 有技能说明与本体�
 | 编号 | 需求 | 验收 |
 |---|---|---|
 | **FR-050** | 每轮意图聚焦 MUST 在当前对话线程目录留档，复用 `013` 的线程侧车记录文件与滚动上限；记录主体改为**技能聚焦 + 本体行为聚焦**，原工具聚焦字段 MUST NOT 再写入，MUST 与会话历史、消息、工具记录分离 | 断言：线程目录存在该轮记录，且不是历史文件；记录中无工具候选字段 |
-| **FR-051** | 记录 MUST 至少包含：线程标识、数字人标识、轮次线索、时间、处置结论（已聚焦 / 空结果 / 跳过 / 降级 / 未配置）、原因、技能决策与分数、**聚焦阶数**、**概念**（`name` / `title` / `ontology_id` / `source` / `hop` / `via_concept`）、**提示通道行为**（`name` / `title` / `ontology_id` / `ontology_name` / `score` / `source` / `hop` / `via_concept` / `from_concept`）、**卡片通道行为**（同上字段）、**入选函数**（`name` / `title` / `ontology_id` / `ontology_name` / `score` / `related_concepts`，2026-11-20）、提示原文、耗时；发散项与取数项 `score` MUST 为 `null`；`source` 语义为「直接命中 / 上游发散 / 下游发散 / 关联概念取数」；MUST NOT 包含 `data_supplements`、`kind`、`selected` | 五种处置各 1 例 + 字段完整性断言 + 两通道各自完整断言 + 函数与取数项各 1 例 + 冗余字段不存在断言 |
+| **FR-051** | 记录 MUST 至少包含：线程标识、数字人标识、轮次线索、时间、处置结论（已聚焦 / 空结果 / 跳过 / 降级 / 未配置）、原因、技能决策与分数、**聚焦阶数**、**概念**（`name` / `title` / `ontology_id` / `source` / `hop` / `via_concept`）、**提示通道行为**（`name` / `title` / `ontology_id` / `ontology_name` / `score` / `source` / `hop` / `via_concept` / `from_concept`）、**卡片通道行为**（同上字段）、**入选函数**（`name` / `title` / `ontology_id` / `ontology_name` / `score` / `related_concepts`，2026-11-20）、提示原文、耗时；发散项与取数项 `score` MUST 为 `null`；`origin` + `direction` 语义为「judged / rule / user」×「self / upstream / downstream」（036 起，旧 `source` 见 `specs/036-intent-focus-origin-normalization/`）；MUST NOT 包含 `data_supplements`、`kind`、`selected` | 五种处置各 1 例 + 字段完整性断言 + 两通道各自完整断言 + 函数与取数项各 1 例 + 冗余字段不存在断言 |
 | **FR-052** | 记录 MUST 只用于事后分析，MUST NOT 被任何上下文组装路径读取 | 代码审阅 + 断言：组装不读该段 |
 | **FR-053** | 记录 MUST 有界：沿用线程侧车记录的滚动上限（条数 / 体积）；单轮明细规模由候选上限（技能 ≤32、行为+函数 ≤96）天然约束，MUST NOT 再引入第二层截断 | 上限用例：记录条数与体积在既有上限内 |
 | **FR-054** | 记录写入失败 MUST NOT 影响本轮对话；原始错误 MUST 进入结构化日志（含线程标识与原因） | 磁盘异常注入：回答正常、日志有记录 |
@@ -352,7 +352,7 @@ A 与 B 入选时，提示中 A 只有技能条目、B 有技能说明与本体�
 | **FR-067** | 取数去重 MUST 满足：同一 `ontology_id + name` 只出现一次；已被行为直接命中（过阈值）的 query 行为 MUST NOT 作为取数项重复出现（以直接命中为准） | 去重用例：两函数共享概念只出 1 条；已直接命中的 query 行为不重复 |
 | **FR-068** | 函数 MUST 进 `关键函数` 段，并以 `@{concept} → {取数行为name}` 指向其关联概念下的取数行为；取数行为 MUST 并入 `关键行为` 段（与判分命中的行为同形），MUST NOT 单独成段、MUST NOT 加类型后缀；`关键函数` 的 `@概念` 只写概念 `name`；提示总长度上限 MUST 维持 4000 / 5000 / 6000 不变，超限剪枝顺序 MUST 为「图路径行 → 关键行为中的取数条目 → 关键函数条目 → 判分命中的行为条目」 | 渲染断言：`@概念 → 行为名` 齐全、取数只出现一次、无类型后缀；剪枝断言：逐级丢弃且判分行为最后丢 |
 | **FR-069** | 函数与取数行为 MUST NOT 进入下一步动作卡片：`toolTips` 仍只由「行为直接命中 + 下游发散」构成；尾部块候选目录 MUST NOT 出现函数名或取数行为名 | 回归断言：加函数前后 `toolTips` 与候选目录逐项一致 |
-| **FR-070** | 留档 MUST 与行为同口径「只写生效项」：`functions[]` 只写入选函数（`name` / `title` / `ontology_id` / `ontology_name` / `score` / `related_concepts`）；取数行为写入 `behaviors[]` 并标 `source: 'concept_query'`、`score: null`、`via_concept` 为其所属概念；`tool_tip_behaviors[]` MUST NOT 含函数或取数行为 | 记录断言：字段齐全、`concept_query` 存在、卡片通道零函数 |
+| **FR-070** | 留档 MUST 与行为同口径「只写生效项」：`functions[]` 只写入选函数（`name` / `title` / `ontology_id` / `ontology_name` / `score` / `related_concepts`）；取数行为写入 `behaviors[]` 并标 `origin: 'rule'`（036 起；旧名 `source: 'concept_query'`）、`score: null`、`via_concept` 为其所属概念；`tool_tip_behaviors[]` MUST NOT 含函数或取数行为 | 记录断言：字段齐全、`origin: 'rule'` 存在、卡片通道零函数 |
 
 ### 关键技术需求
 
@@ -376,7 +376,7 @@ A 与 B 入选时，提示中 A 只有技能条目、B 有技能说明与本体�
 - **本体定义（Ontology Definition）**：一份 `ontology.yaml` 中与本特性相关的部分。属性：`metadata.ontology_id`、`metadata.ontology_name`、`behaviors[]`（`name`/`title`/`description`/`op_type`/`concept`）、`concepts[]`（`name`/`title`）、`relations[]`（`name`/`title`/`source`/`target`/`relation_type`/`cardinality`）。**`functions[]` / `rules[]` 不建模；方向判定不在本层。**
 - **技能聚焦结果（Skill Focus Result）**：单个可聚焦技能的判定结论。属性：技能 `name`、`description`、分数、是否本体技能、是否匹配本体、匹配的本体引用、是否入选、未入选原因。
 - **本体行为项（Behavior Item）**：一条行为聚焦结果。属性：`name`、`title`、分数、所属概念、来源本体。
-- **发散概念 / 发散行为（Expanded Concept / Behavior，019）**：一阶（或 N 阶）发散产出的概念与行为。属性：`name`、`title`、`hop`（距 direct 概念的跳数）、`via_concept`（首次命中的上游/下游概念）、`via_relation`（仅概念有）、`source`（`upstream` / `downstream`）。
+- **发散概念 / 发散行为（Expanded Concept / Behavior，019）**：一阶（或 N 阶）发散产出的概念与行为。属性：`name`、`title`、`hop`（距 direct 概念的跳数）、`via_concept`（首次命中的上游/下游概念）、`via_relation`（仅概念有）、`direction`（`upstream` / `downstream`；036 起，旧名为 `source`）。
 - **意图聚焦记录（Intent Focus Record）**：单轮聚焦的留档，落在当前线程侧车记录内。属性：处置结论（已聚焦 / 空结果 / 跳过 / 降级 / 未配置）、原因、技能决策与分数、入选行为、提示原文、耗时。
 - **意图聚焦提示（Intent Focus Prompt）**：由技能聚焦与本体能力聚焦结果铸造的中文提示，只作用于产生它的那一轮。
 

@@ -108,6 +108,33 @@ describe('HistoryItem —— 行内重命名（2026-10-16）', () => {
   })
 })
 
+describe('034 —— 进行中条目的删除入口', () => {
+  it('running：显示「进行中」标记，删除禁用且不响应；切换不受影响', async () => {
+    const wrapper = mountItem({ running: true })
+
+    expect(wrapper.find('.history-item__running').exists()).toBe(true)
+    const remove = wrapper.find('.history-item__remove')
+    expect((remove.element as HTMLButtonElement).disabled).toBe(true)
+    await remove.trigger('click')
+    expect(wrapper.emitted('remove')).toBeUndefined()
+
+    await wrapper.find('.history-item__button').trigger('click')
+    expect(wrapper.emitted('select')).toEqual([['th_1']])
+
+    wrapper.unmount()
+  })
+
+  it('running 缺省（旧服务端/旧数据）：不显示标记，删除照常', async () => {
+    const wrapper = mountItem()
+
+    expect(wrapper.find('.history-item__running').exists()).toBe(false)
+    await wrapper.find('.history-item__remove').trigger('click')
+    expect(wrapper.emitted('remove')).toEqual([['th_1']])
+
+    wrapper.unmount()
+  })
+})
+
 describe('HistoryItem —— 导出入口（2026-10-16）', () => {
   it('点导出上报该会话 id（拉取与落盘由上层编排）', async () => {
     const wrapper = mountItem()

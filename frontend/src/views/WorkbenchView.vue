@@ -43,7 +43,11 @@ const expanded = computed(
   () => session.threads.messages.value.length > 0 || session.chat.phase.value !== RUN_PHASE.IDLE,
 )
 
-/** 有进行中的会话时禁止切换历史项（FR-036）。 */
+/**
+ * 本端正在跑（含服务端在跑但本端未接流）时禁止切换历史项（FR-036）。
+ *
+ * 034：判据取 `threads.running`（服务端事实，刷新后仍成立），不再只看本端 phase。
+ */
 const busy = computed(
   () => session.chat.phase.value === RUN_PHASE.STREAMING || session.threads.running.value,
 )
@@ -93,8 +97,10 @@ async function restoreThread(): Promise<void> {
     session.rememberActiveThread(null)
     return
   }
-  await session.threads.select(target)
-  if (session.threads.error.value !== null) {
+  // 034：判据用 `select` 的返回值，不再靠「error 非空」推断——
+  // 轮询/快照路径不该写 error，而 404（会话已删）必须静默回空态。
+  const loaded = await session.threads.select(target)
+  if (!loaded) {
     session.threads.clearActive()
     session.rememberActiveThread(null)
   }
@@ -134,9 +140,11 @@ const pendingRemove = ref<Conversation | null>(null)
 const removeMessage = computed(() => {
   const target = pendingRemove.value
   if (!target) return ''
+  // 034：以目标条目自身的 `running` 为准（别的会话在跑不该影响这一条的文案）
   const interrupting =
-    session.threads.activeId.value === target.thread_id &&
-    (session.chat.phase.value === RUN_PHASE.STREAMING || session.threads.running.value)
+    target.running === true ||
+    (session.threads.activeId.value === target.thread_id &&
+      session.chat.phase.value === RUN_PHASE.STREAMING)
   const warn = interrupting ? '该会话仍在生成回复，删除会中断本轮对话。\n' : ''
   return `${warn}删除后该会话的消息与临时文件都会被清理，且不可恢复。\n确定要删除「${target.title ?? '新会话'}」吗？`
 })

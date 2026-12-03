@@ -54,7 +54,7 @@ export function buildFocusLayers(input: FocusLayersInput): FocusLayers {
       domainKey,
       score: behavior.score,
       objectNames,
-      source: 'auto',
+      origin: 'judged',
     });
   });
   input.conceptQueries.forEach((query) => {
@@ -81,7 +81,7 @@ export function buildFocusLayers(input: FocusLayersInput): FocusLayers {
       domainKey,
       score: fn.score,
       objectNames,
-      source: 'auto',
+      origin: 'judged',
     });
   });
 
@@ -148,7 +148,7 @@ function conceptQueryCapability(
     domainKey,
     score: null,
     objectNames: object ? [object.name] : [],
-    source: 'concept_query',
+    origin: 'rule',
   };
 }
 
@@ -266,7 +266,7 @@ export function mergeClarified(
       domainKey,
       score: candidate.score,
       objectNames,
-      source: 'clarified',
+      origin: 'user',
     });
     if (candidate.kind === 'function') {
       clarifiedFunctions.push({

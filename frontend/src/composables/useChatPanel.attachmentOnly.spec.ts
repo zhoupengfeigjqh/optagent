@@ -46,6 +46,8 @@ function makeSession() {
     },
     threads: {
       messages: ref([]),
+      // 034：发送守卫的判据之一（缺省会读 undefined.value）
+      running: ref(false),
       activeId: ref<string | null>('th_1'),
       hasMore: ref(false),
       pendingInteraction: ref(null),

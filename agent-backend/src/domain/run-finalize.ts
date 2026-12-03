@@ -53,17 +53,11 @@ const LLM_FAILURE_LOG_TEXT_MAX = 500;
 export class RunFinalizer {
   constructor(private readonly deps: RunFinalizeDeps) {}
 
-  async done(
-    run: RunImpl,
-    turn: FinalizeTurn,
-    userMessage: HistoryMessage,
-    usage: UsageInfo,
-  ): Promise<boolean> {
+  async done(run: RunImpl, turn: FinalizeTurn, usage: UsageInfo): Promise<boolean> {
     run.state = 'done';
     const nowMs = this.deps.now();
     const ts = new Date(nowMs).toISOString();
     const durationMs = nowMs - run.startedAt;
-    const userMessageId = genMessageId(nowMs);
     const assistantId = run.assistantMessageId;
     this.recordUsage(turn, run.agentName, usage);
     const assistantMessage: HistoryMessage = {
@@ -76,19 +70,18 @@ export class RunFinalizer {
       duration_ms: durationMs,
       agent_name: run.agentName,
     };
-    const persisted = await this.persist(run, turn, true, () =>
-      Promise.all([
-        this.deps.history.append(turn.userId, run.agentName, turn.threadId, {
-          ...userMessage,
-          id: userMessageId,
-          ts,
-          agent_name: run.agentName,
-        }),
+    // 034：user 行在开跑时已入同一串行链；只有那次写入失败才补写，且仍在 assistant 之前
+    const userPersisted = await run.userPersisted;
+    const persisted = await this.persist(run, turn, true, async () => {
+      if (!userPersisted) {
+        await this.deps.history.append(turn.userId, run.agentName, turn.threadId, run.userRecord);
+      }
+      await Promise.all([
         this.deps.history.append(turn.userId, run.agentName, turn.threadId, assistantMessage),
         // 工具记录同样"先落盘后广播"：否则 done 到达时前端立即刷新会读不到工具卡片
         this.deps.toolEvents?.flush(turn.userId, run.agentName, turn.threadId) ?? Promise.resolve(),
-      ]),
-    );
+      ]);
+    });
     if (!persisted) return false;
     // 007 修订（Tail Protocol）+ 032：卡片是对**已落库消息**的派生数据，必须在
     // `persist` 成功之后、`done` 广播之前定稿。顺序颠倒会留下"指向不存在
@@ -103,8 +96,8 @@ export class RunFinalizer {
         message_id: assistantId,
         agent_name: run.agentName,
         // 033：让前端不必等历史刷新就能在本地拼出这两条消息（两者与落库行同源）
-        user_message_id: userMessageId,
-        user_message_ts: ts,
+        ...(run.userRecord.id !== undefined ? { user_message_id: run.userRecord.id } : {}),
+        ...(run.userRecord.ts !== undefined ? { user_message_ts: run.userRecord.ts } : {}),
         message_ts: ts,
         ...(nextActions ? { next_actions: nextActions } : {}),
       },
@@ -116,7 +109,6 @@ export class RunFinalizer {
   async error(
     run: RunImpl,
     turn: FinalizeTurn,
-    userMessage: HistoryMessage,
     ev: HistoryErrorInfo & { usage?: UsageInfo },
   ): Promise<void> {
     run.state = 'error';
@@ -144,18 +136,16 @@ export class RunFinalizer {
       };
     }
     // 落盘失败不得覆盖"LLM 失败"这个主因：`notify=false`（本轮只允许一个 error 事件），
-    await this.persist(run, turn, false, () =>
-      Promise.all([
-        this.deps.history.append(turn.userId, run.agentName, turn.threadId, {
-          ...userMessage,
-          id: genMessageId(nowMs),
-          ts,
-          agent_name: run.agentName,
-        }),
+    const userPersisted = await run.userPersisted;
+    await this.persist(run, turn, false, async () => {
+      if (!userPersisted) {
+        await this.deps.history.append(turn.userId, run.agentName, turn.threadId, run.userRecord);
+      }
+      await Promise.all([
         this.deps.history.append(turn.userId, run.agentName, turn.threadId, assistantMessage),
         this.deps.toolEvents?.flush(turn.userId, run.agentName, turn.threadId) ?? Promise.resolve(),
-      ]),
-    );
+      ]);
+    });
     run.emit({
       type: 'error',
       data: {

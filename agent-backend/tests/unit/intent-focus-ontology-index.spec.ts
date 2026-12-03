@@ -113,7 +113,7 @@ describe('directConceptEntries', () => {
       ontologyName: '原材料采购和库存',
       name: 'PurchaseRecord',
       title: '原材料采购记录',
-      source: 'direct',
+      direction: 'self',
       hop: 0,
       viaConcept: null,
     });
@@ -161,7 +161,7 @@ describe('directConceptEntries', () => {
       },
       buildOntologyIndexView([ONTOLOGY]),
     );
-    expect(entries.map((entry) => [entry.name, entry.source])).toEqual([['RawMaterial', 'direct']]);
+    expect(entries.map((entry) => [entry.name, entry.direction])).toEqual([['RawMaterial', 'self']]);
   });
 
   it('取数行为的对象与行为命中对象重复时只登记一次', () => {

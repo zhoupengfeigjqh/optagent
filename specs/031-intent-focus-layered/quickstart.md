@@ -226,7 +226,7 @@ Get-Content "agent-backend\.opt-agent\users\admin\user-data\<数字人>\threads\
 
 | 场景 | 期望 |
 |---|---|
-| 有直接命中 | `layers.domains` / `layers.objects` / `layers.capabilities` 非空；`capabilities[].source` ∈ `auto` / `concept_query` / `clarified` |
+| 有直接命中 | `layers.domains` / `layers.objects` / `layers.capabilities` 非空；`capabilities[].origin` ∈ `judged` / `rule` / `user`（036 起；本层不写 `direction`） |
 | 触发过澄清 | `clarification.triggered === true`；`outcome` ∈ `selected` / `skipped` / `expired` / `aborted`；`candidate_count ≤ 10`；`selected` 为用户实际勾选的 id 数组（跳过 / 超时 / 中断时为空数组） |
 | 未触发澄清 | `clarification.triggered === false` 或该键不存在 |
 | 既有字段 | `behaviors[]` / `functions[]` / `concepts[]` / `tool_tip_behaviors[]` 的内容与改造前同构 |

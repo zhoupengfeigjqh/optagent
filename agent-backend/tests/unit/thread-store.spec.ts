@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SPACE_TMP, threadDir, userDataDir } from '../../src/domain/dirs.js';
+import { HistoryStore } from '../../src/domain/history.js';
 import { ThreadNotFoundError, ThreadStore } from '../../src/domain/thread-store.js';
 
 const AGENT = 'agent-a';
@@ -159,5 +160,107 @@ describe('ThreadStore —— 列表判据：只看有消息的会话（009 FR-01
 
     await store.delete('u1', AGENT, empty.threadId);
     expect(fs.existsSync(threadDir(root, 'u1', AGENT, empty.threadId))).toBe(false);
+  });
+});
+
+describe('ThreadStore —— 034 可见性：first_turn_at', () => {
+  const metaFileOf = (threadId: string): string =>
+    path.join(threadDir(root, 'u1', AGENT, threadId), 'meta.json');
+
+  it('markTurnStarted 首次写入 first_turn_at，且落盘为 snake_case', () => {
+    const meta = store.create('u1', AGENT);
+    expect(store.markTurnStarted('u1', AGENT, meta.threadId)).toBe(true);
+
+    const after = store.get('u1', AGENT, meta.threadId);
+    expect(after.firstTurnAt).toBe(after.updatedAt);
+    const raw = JSON.parse(fs.readFileSync(metaFileOf(meta.threadId), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(raw.first_turn_at).toBe(after.firstTurnAt);
+    // 契约 thread-source.md §1：普通会话不得出现 source 键
+    expect('source' in raw).toBe(false);
+  });
+
+  it('first_turn_at **写一次即不可变**：再次开跑只推进 updated_at', async () => {
+    const meta = store.create('u1', AGENT);
+    store.markTurnStarted('u1', AGENT, meta.threadId);
+    const first = store.get('u1', AGENT, meta.threadId);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    store.markTurnStarted('u1', AGENT, meta.threadId);
+
+    const second = store.get('u1', AGENT, meta.threadId);
+    expect(second.firstTurnAt).toBe(first.firstTurnAt);
+    expect(second.updatedAt > first.updatedAt).toBe(true);
+  });
+
+  it('未开始且无活跃轮次 → 不列出；isActive 注入后即使未开跑也列出（等待窗口）', () => {
+    const meta = store.create('u1', AGENT);
+
+    expect(store.list('u1', AGENT)).toEqual([]);
+    expect(store.list('u1', AGENT, { isActive: (id) => id === meta.threadId })).toHaveLength(1);
+  });
+
+  it('崩溃窗口：已开跑未收尾且历史为空 → 不列出；历史有内容 → 列出', async () => {
+    const history = new HistoryStore(root);
+    const withHistory = new ThreadStore(root, history);
+    const crashed = withHistory.create('u1', AGENT);
+    expect(withHistory.markTurnStarted('u1', AGENT, crashed.threadId)).toBe(true);
+
+    // 本轮只写了 meta、历史还没落盘
+    expect(withHistory.list('u1', AGENT)).toEqual([]);
+
+    await history.append('u1', AGENT, crashed.threadId, { role: 'user', content: '上一轮' });
+    expect(withHistory.list('u1', AGENT).map((m) => m.threadId)).toEqual([crashed.threadId]);
+  });
+
+  it('收尾（touch 推进 updated_at）后无需读历史即可见', async () => {
+    const history = new HistoryStore(root);
+    const withHistory = new ThreadStore(root, history);
+    const meta = withHistory.create('u1', AGENT);
+    withHistory.markTurnStarted('u1', AGENT, meta.threadId);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    withHistory.touch('u1', AGENT, meta.threadId);
+
+    expect(withHistory.list('u1', AGENT).map((m) => m.threadId)).toEqual([meta.threadId]);
+  });
+
+  it('存量会话（无 first_turn_at）仍按 updated_at !== created_at 判为已开始', () => {
+    const meta = store.create('u1', AGENT);
+    const raw = JSON.parse(fs.readFileSync(metaFileOf(meta.threadId), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    delete raw.first_turn_at;
+    raw.updated_at = '2026-01-01T00:00:01.000Z';
+    fs.writeFileSync(metaFileOf(meta.threadId), JSON.stringify(raw), 'utf8');
+
+    expect(store.list('u1', AGENT).map((m) => m.threadId)).toEqual([meta.threadId]);
+  });
+
+  it('原子写：写盘结束后不留 .tmp 残留', () => {
+    const meta = store.create('u1', AGENT);
+    store.markTurnStarted('u1', AGENT, meta.threadId);
+
+    const leftovers = fs
+      .readdirSync(threadDir(root, 'u1', AGENT, meta.threadId))
+      .filter((name) => name.endsWith('.tmp'));
+    expect(leftovers).toEqual([]);
+  });
+
+  it('markTurnStarted 对不存在的会话返回 false（不抛）', () => {
+    expect(store.markTurnStarted('u1', AGENT, 'ghost')).toBe(false);
+  });
+
+  it('原子写失败（tmp 被占用）→ 降级直写并返回 false，meta 仍然可读', () => {
+    const meta = store.create('u1', AGENT);
+    const dir = threadDir(root, 'u1', AGENT, meta.threadId);
+    // 占住 tmp 路径（目录不可被文件写入覆盖），强制走降级分支
+    fs.mkdirSync(path.join(dir, 'meta.json.tmp'));
+
+    expect(store.markTurnStarted('u1', AGENT, meta.threadId)).toBe(false);
+    expect(store.get('u1', AGENT, meta.threadId).firstTurnAt).toBeDefined();
   });
 });

@@ -42,6 +42,9 @@ function makeRun(): RunImpl {
   run.assistantMessageId = 'm-assistant';
   run.buffer = '回答正文';
   run.calledTools.add('read_file');
+  // 034：写入先行后 user 行由 startRun 落盘，收尾只关心它是否成功
+  run.userRecord = { id: 'm-user', role: 'user', content: '你好', ts: '2026-01-01T00:00:01.000Z' };
+  run.userPersisted = Promise.resolve(true);
   return run;
 }
 
@@ -71,7 +74,7 @@ function collect(run: RunImpl): SsePayload[] {
 }
 
 describe('RunFinalizer.done', () => {
-  it('最小依赖：落两条消息 + 广播 done + 记账；未装配的后台任务一律不触发', async () => {
+  it('最小依赖：只写 assistant + 广播 done + 记账；未装配的后台任务一律不触发', async () => {
     const history = fakeHistory();
     const usage = fakeUsage();
     const finalizer = new RunFinalizer({
@@ -82,13 +85,14 @@ describe('RunFinalizer.done', () => {
     const run = makeRun();
 
     const events = collect(run);
-    await finalizer.done(run, turn(), { role: 'user', content: '你好' }, USAGE);
+    await finalizer.done(run, turn(), USAGE);
 
     expect(run.state).toBe('done');
-    expect(history.appended.map((a) => a.message.role)).toEqual(['user', 'assistant']);
-    expect(history.appended.map((a) => a.agentName)).toEqual(['demo', 'demo']);
-    expect(history.appended[1]!.message.id).toBe('m-assistant');
-    expect(history.appended[1]!.message).toMatchObject({
+    // 034：user 行在开跑时已落盘，收尾只写 assistant
+    expect(history.appended.map((a) => a.message.role)).toEqual(['assistant']);
+    expect(history.appended.map((a) => a.agentName)).toEqual(['demo']);
+    expect(history.appended[0]!.message.id).toBe('m-assistant');
+    expect(history.appended[0]!.message).toMatchObject({
       status: 'completed',
       content: '回答正文',
       agent_name: 'demo',
@@ -110,9 +114,9 @@ describe('RunFinalizer.done', () => {
 
     // 033：三字段必须与刚落库的 user 行同源（前端据此本地补齐，重复写靠 id 去重）
     const done = events[0]!.data as Record<string, unknown>;
-    expect(done.user_message_id).toBe(history.appended[0]!.message.id);
-    expect(done.user_message_ts).toBe(history.appended[0]!.message.ts);
-    expect(done.message_ts).toBe(history.appended[1]!.message.ts);
+    expect(done.user_message_id).toBe('m-user');
+    expect(done.user_message_ts).toBe('2026-01-01T00:00:01.000Z');
+    expect(done.message_ts).toBe(history.appended[0]!.message.ts);
   });
 
   it('全量依赖：工具记录 flush、摘要触发；卡片定稿先于广播并随 done 直推（007 修订）', async () => {
@@ -143,7 +147,7 @@ describe('RunFinalizer.done', () => {
     const runtime = { availableTools: [{ name: 'read_file', description: '读取文件' }] };
 
     const events = collect(run);
-    await finalizer.done(run, turn(runtime, 3), { role: 'user', content: '你好' }, USAGE);
+    await finalizer.done(run, turn(runtime, 3), USAGE);
 
     expect(flush).toHaveBeenCalledWith('admin', 'demo', 'th_1');
     expect(summaryTrigger).toHaveBeenCalledWith('admin', 'demo', 'th_1');
@@ -176,7 +180,7 @@ describe('RunFinalizer.done', () => {
     run.nextActionsTail = '{"actions":[]}';
 
     const events = collect(run);
-    await finalizer.done(run, turn(), { role: 'user', content: '你好' }, USAGE);
+    await finalizer.done(run, turn(), USAGE);
 
     expect(finalize).not.toHaveBeenCalled();
     expect(JSON.stringify(events[0])).not.toContain('next_actions');
@@ -198,7 +202,6 @@ describe('RunFinalizer.error', () => {
     await finalizer.error(
       run,
       turn(),
-      { role: 'user', content: '你好' },
       {
         code: 'LLM_ERROR',
         message: '上游模型不可用',
@@ -207,12 +210,12 @@ describe('RunFinalizer.error', () => {
     );
 
     expect(run.state).toBe('error');
-    expect(history.appended[1]!.message).toMatchObject({
+    expect(history.appended[0]!.message).toMatchObject({
       status: 'failed',
       error: { code: 'LLM_ERROR', message: '上游模型不可用' },
       usage: { input_tokens: 11, output_tokens: 22 },
     });
-    expect(history.appended[1]!.message.id).toBe('m-assistant');
+    expect(history.appended[0]!.message.id).toBe('m-assistant');
     expect(usage.rows).toHaveLength(1);
     expect(events[0]).toMatchObject({
       type: 'error',
@@ -234,7 +237,6 @@ describe('RunFinalizer.error', () => {
     await finalizer.error(
       run,
       turn(),
-      { role: 'user', content: '你好' },
       {
         code: 'LLM_ERROR',
         message: '上游模型不可用',
@@ -242,7 +244,7 @@ describe('RunFinalizer.error', () => {
     );
 
     expect(usage.rows).toHaveLength(0);
-    expect(history.appended[1]!.message.usage).toBeUndefined();
+    expect(history.appended[0]!.message.usage).toBeUndefined();
     expect(events[0]).toMatchObject({ type: 'error' });
     expect(JSON.stringify(events[0])).not.toContain('usage');
   });
@@ -267,9 +269,9 @@ describe('RunFinalizer.error：诊断字段与 llm.call.failed（2026-10-15）',
     };
 
     const events = collect(run);
-    await finalizer.error(run, turn(), { role: 'user', content: '你好' }, expectedError);
+    await finalizer.error(run, turn(), expectedError);
 
-    expect(history.appended[1]!.message.error).toEqual(expectedError);
+    expect(history.appended[0]!.message.error).toEqual(expectedError);
     expect(events[0]).toMatchObject({ type: 'error', data: { error: expectedError } });
   });
 
@@ -287,14 +289,13 @@ describe('RunFinalizer.error：诊断字段与 llm.call.failed（2026-10-15）',
     await finalizer.error(
       run,
       turn(),
-      { role: 'user', content: '你好' },
       {
         code: 'LLM_ERROR',
         message: 'LLM 流异常结束',
       },
     );
 
-    const persisted = history.appended[1]!.message.error!;
+    const persisted = history.appended[0]!.message.error!;
     expect(Object.keys(persisted).sort()).toEqual(['code', 'message']);
     expect(JSON.stringify(events[0])).not.toContain('upstream_status');
   });
@@ -316,7 +317,6 @@ describe('RunFinalizer.error：诊断字段与 llm.call.failed（2026-10-15）',
     await finalizer.error(
       run,
       turn(),
-      { role: 'user', content: '你好' },
       {
         code: 'LLM_INSUFFICIENT_BALANCE',
         message: '402: {"error":{"message":"Insufficient Balance"}}',
@@ -361,7 +361,6 @@ describe('RunFinalizer.error：诊断字段与 llm.call.failed（2026-10-15）',
     await finalizer.error(
       run,
       turn(),
-      { role: 'user', content: '你好' },
       {
         code: 'LLM_UNAVAILABLE',
         message: 'x'.repeat(900),
@@ -390,8 +389,7 @@ describe('RunFinalizer.error：诊断字段与 llm.call.failed（2026-10-15）',
       finalizer.error(
         run,
         turn(),
-        { role: 'user', content: '你好' },
-        {
+          {
           code: 'LLM_UNAVAILABLE',
           message: '503 status code (no body)',
           upstream_status: 503,
@@ -399,7 +397,90 @@ describe('RunFinalizer.error：诊断字段与 llm.call.failed（2026-10-15）',
       ),
     ).resolves.toBeUndefined();
     expect(run.state).toBe('error');
-    expect(history.appended).toHaveLength(2);
+    expect(history.appended).toHaveLength(1);
+  });
+});
+
+describe('034：写入先行后的收尾契约', () => {
+  it('done：user 行已落盘时只写 assistant，事件字段取自已定稿的 userRecord', async () => {
+    const history = fakeHistory();
+    const usage = fakeUsage();
+    const finalizer = new RunFinalizer({
+      history: history.store,
+      usage: usage.store,
+      now: () => 5_000,
+    });
+    const run = makeRun();
+
+    await finalizer.done(run, turn(), USAGE);
+
+    expect(history.appended.map((a) => a.message.role)).toEqual(['assistant']);
+  });
+
+  it('done：user 写入失败时补写 user，且仍排在 assistant 之前', async () => {
+    const history = fakeHistory();
+    const usage = fakeUsage();
+    const finalizer = new RunFinalizer({
+      history: history.store,
+      usage: usage.store,
+      now: () => 5_000,
+    });
+    const run = makeRun();
+    run.userPersisted = Promise.resolve(false);
+
+    await finalizer.done(run, turn(), USAGE);
+
+    expect(history.appended.map((a) => a.message.role)).toEqual(['user', 'assistant']);
+    // 补写的就是开跑时定稿的那一行（id/ts 不变）
+    expect(history.appended[0]!.message.id).toBe('m-user');
+    expect(history.appended[0]!.message.ts).toBe('2026-01-01T00:00:01.000Z');
+  });
+
+  it('error：user 行已落盘时只写 assistant；失败轮不再重复 user 行', async () => {
+    const history = fakeHistory();
+    const usage = fakeUsage();
+    const finalizer = new RunFinalizer({
+      history: history.store,
+      usage: usage.store,
+      now: () => 5_000,
+    });
+    const run = makeRun();
+
+    await finalizer.error(run, turn(), { code: 'LLM_ERROR', message: '上游模型不可用' });
+
+    expect(history.appended.map((a) => a.message.role)).toEqual(['assistant']);
+    expect(history.appended[0]!.message.status).toBe('failed');
+  });
+
+  it('error：user 写入失败时补写 user（保持落盘顺序）', async () => {
+    const history = fakeHistory();
+    const usage = fakeUsage();
+    const finalizer = new RunFinalizer({
+      history: history.store,
+      usage: usage.store,
+      now: () => 5_000,
+    });
+    const run = makeRun();
+    run.userPersisted = Promise.resolve(false);
+
+    await finalizer.error(run, turn(), { code: 'LLM_ERROR', message: '上游模型不可用' });
+
+    expect(history.appended.map((a) => a.message.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('aborted：不写任何历史（user 行由开跑时负责，这里不补也不删）', () => {
+    const history = fakeHistory();
+    const usage = fakeUsage();
+    const finalizer = new RunFinalizer({
+      history: history.store,
+      usage: usage.store,
+      now: () => 5_000,
+    });
+    const run = makeRun();
+
+    finalizer.aborted(run, turn());
+
+    expect(history.appended).toHaveLength(0);
   });
 });
 
@@ -458,7 +539,7 @@ describe('RunFinalizer.done —— 落盘失败不是实例崩溃（2026-10-27�
     const run = makeRun();
     const events = collect(run);
 
-    const ok = await finalizer.done(run, turn(), { role: 'user', content: '你好' }, USAGE);
+    const ok = await finalizer.done(run, turn(), USAGE);
 
     expect(ok).toBe(false);
     expect(run.state).toBe('error');
@@ -486,7 +567,7 @@ describe('RunFinalizer.done —— 落盘失败不是实例崩溃（2026-10-27�
     const run = makeRun();
     const events = collect(run);
 
-    await finalizer.error(run, turn(), { role: 'user', content: '你好' }, {
+    await finalizer.error(run, turn(), {
       code: 'LLM_UNAVAILABLE',
       message: '503',
     });

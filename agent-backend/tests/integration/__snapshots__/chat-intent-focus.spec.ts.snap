@@ -32,6 +32,7 @@ exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭�
 技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）",
   "prompt_truncated": false,
   "reason": null,
+  "schema_version": 2,
   "skills": [
     {
       "description": "原材料采购和库存本体技能",

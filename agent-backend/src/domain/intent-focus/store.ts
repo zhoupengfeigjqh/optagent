@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ClarificationCandidateRecord } from './clarification.js';
 import type { IntentFocusDisposition } from './state.js';
-import type { BehaviorSource } from './types.js';
+import type { BehaviorDirection, ConceptDirection, FocusOrigin } from './types.js';
 import { threadDir } from '../dirs.js';
 
 /** 单线程记录上限：字节 */
@@ -27,7 +27,8 @@ export interface CapabilityFocusRecord {
   ontology_id: string;
   ontology_name: string | null;
   score: number | null;
-  source: BehaviorSource;
+  origin: FocusOrigin;
+  direction: BehaviorDirection;
   hop: number;
   via_concept: string | null;
   from_concept: string | null;
@@ -52,7 +53,9 @@ export interface ConceptFocusRecord {
   title: string;
   ontology_id: string;
   ontology_name: string | null;
-  source: 'direct' | 'upstream';
+  /** 概念恒为判定来源：澄清只作用于行为，不作用于概念 */
+  origin: 'judged';
+  direction: ConceptDirection;
   hop: number;
   via_concept: string | null;
   via_edges: Array<{ from: string; relation: string }>;
@@ -87,7 +90,12 @@ export const REWRITE_RECORD_DEFAULTS: Readonly<RewriteFocusRecord> = Object.free
   rewrite_reason: null,
 });
 
+/** 当前落盘版本；缺省（无该键）= v1 旧 source 形状 */
+export const RECORD_SCHEMA_VERSION = 2;
+
 export interface IntentFocusRecord extends RewriteFocusRecord {
+  /** 写入端恒为当前版本；读取端把旧行归一化后同样补成当前版本 */
+  schema_version: number;
   at: string;
   thread_id: string;
   agent_name: string;
@@ -151,7 +159,7 @@ export interface FocusCapabilityRecord {
   domain_key: string;
   score: number | null;
   object_names: string[];
-  source: 'auto' | 'concept_query' | 'clarified';
+  origin: FocusOrigin;
 }
 
 /** 031：澄清留痕的六个字段 */
@@ -166,11 +174,111 @@ export interface ClarificationFocusRecord {
 
 export type IntentFocusRecordDraft = Omit<
   IntentFocusRecord,
-  'at' | 'seq' | keyof RewriteFocusRecord
+  'at' | 'seq' | 'schema_version' | keyof RewriteFocusRecord
 > & { at?: string } & Partial<RewriteFocusRecord>;
 
 export interface IntentFocusStoreLogger {
   warn(msg: string): void;
+}
+
+/**
+ * v1 → v2 归一化：旧行只有 `source`，新形状要 `origin` + `direction`。
+ *
+ * 只作用于读取返回值，不回写磁盘——旧行保留原样，便于断代与回滚。
+ */
+export function normalizeRecord(
+  value: unknown,
+  logger?: IntentFocusStoreLogger,
+): IntentFocusRecord {
+  const record = value as IntentFocusRecord & { schema_version?: number };
+  if (record.schema_version === RECORD_SCHEMA_VERSION) return record;
+
+  const context = `seq=${String(record.seq ?? '?')}`;
+  record.behaviors = (record.behaviors ?? []).map((entry) =>
+    normalizeCapabilityEntry(entry, logger, `${context}/behaviors`),
+  );
+  record.tool_tip_behaviors = (record.tool_tip_behaviors ?? []).map((entry) =>
+    normalizeCapabilityEntry(entry, logger, `${context}/tool_tip_behaviors`),
+  );
+  record.concepts = (record.concepts ?? []).map((entry) =>
+    normalizeConceptEntry(entry, logger, `${context}/concepts`),
+  );
+  if (record.layers) {
+    record.layers.capabilities = record.layers.capabilities.map((entry) =>
+      normalizeLayerEntry(entry, logger, `${context}/layers`),
+    );
+  }
+  record.schema_version = RECORD_SCHEMA_VERSION;
+  return record;
+}
+
+function normalizeCapabilityEntry(
+  entry: CapabilityFocusRecord,
+  logger: IntentFocusStoreLogger | undefined,
+  context: string,
+): CapabilityFocusRecord {
+  if (entry.origin) return entry;
+  const mapped = mapLegacySource((entry as { source?: unknown }).source, logger, context);
+  const next = { ...entry, ...mapped } as CapabilityFocusRecord & { source?: unknown };
+  delete next.source;
+  return next;
+}
+
+function normalizeConceptEntry(
+  entry: ConceptFocusRecord,
+  logger: IntentFocusStoreLogger | undefined,
+  context: string,
+): ConceptFocusRecord {
+  if (entry.origin) return entry;
+  const mapped = mapLegacySource((entry as { source?: unknown }).source, logger, context);
+  const next = {
+    ...entry,
+    origin: 'judged' as const,
+    direction: mapped.direction === 'downstream' ? 'self' : mapped.direction,
+  } as ConceptFocusRecord & { source?: unknown };
+  delete next.source;
+  return next;
+}
+
+function normalizeLayerEntry(
+  entry: FocusCapabilityRecord,
+  logger: IntentFocusStoreLogger | undefined,
+  context: string,
+): FocusCapabilityRecord {
+  if (entry.origin) return entry;
+  const mapped = mapLegacySource((entry as { source?: unknown }).source, logger, context);
+  const next = { ...entry, origin: mapped.origin } as FocusCapabilityRecord & {
+    source?: unknown;
+  };
+  delete next.source;
+  return next;
+}
+
+/** 旧来源值 → 新双字段；未知值告警后回退 `judged` + `self`，整行保留 */
+function mapLegacySource(
+  source: unknown,
+  logger: IntentFocusStoreLogger | undefined,
+  context: string,
+): { origin: FocusOrigin; direction: BehaviorDirection } {
+  switch (source) {
+    case 'direct':
+    case 'auto':
+      return { origin: 'judged', direction: 'self' };
+    case 'concept_query':
+      return { origin: 'rule', direction: 'self' };
+    case 'clarified':
+      return { origin: 'user', direction: 'self' };
+    case 'upstream':
+      return { origin: 'judged', direction: 'upstream' };
+    case 'downstream':
+      return { origin: 'judged', direction: 'downstream' };
+    default:
+      // 宁可留一条可疑记录让人发现，也不要整行消失
+      logger?.warn(
+        `[intent-focus] 未知来源值「${String(source)}」（${context}），按 judged/self 处理`,
+      );
+      return { origin: 'judged', direction: 'self' };
+  }
 }
 
 export class IntentFocusStore {
@@ -210,7 +318,7 @@ export class IntentFocusStore {
     for (const line of text.split('\n')) {
       if (line.trim().length === 0) continue;
       try {
-        records.push(JSON.parse(line) as IntentFocusRecord);
+        records.push(normalizeRecord(JSON.parse(line), this.logger));
       } catch {
         // 坏行跳过：留档文件损坏不得影响任何读取方
       }
@@ -232,6 +340,7 @@ export class IntentFocusStore {
       const record: IntentFocusRecord = {
         ...REWRITE_RECORD_DEFAULTS,
         ...draft,
+        schema_version: RECORD_SCHEMA_VERSION,
         at: draft.at ?? new Date().toISOString(),
         seq,
       };

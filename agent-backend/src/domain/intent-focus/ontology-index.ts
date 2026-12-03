@@ -74,7 +74,7 @@ export function directConceptEntries(
       ontologyName,
       name: concept,
       title: index.conceptTitle(ontologyId, concept) ?? concept,
-      source: 'direct',
+      direction: 'self',
       hop: 0,
       viaConcept: null,
     });

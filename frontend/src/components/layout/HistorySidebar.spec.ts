@@ -36,3 +36,24 @@ describe('HistorySidebar —— 加载占位只在首载出现', () => {
     expect(wrapper.text()).not.toContain('正在加载会话')
   })
 })
+
+describe('034 —— 进行中标记按条目透传', () => {
+  it('running=true 的条目显示标记且只禁用该条的删除', () => {
+    const wrapper = mount(HistorySidebar, {
+      props: { threads: [{ ...CONVERSATION, running: true }] },
+    })
+
+    expect(wrapper.find('.history-item__running').exists()).toBe(true)
+    const remove = wrapper.find('.history-item__remove')
+    expect((remove.element as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('running 缺省（旧服务端/旧数据）按 false 处理，不渲染标记', () => {
+    const wrapper = mount(HistorySidebar, { props: { threads: [CONVERSATION] } })
+
+    expect(wrapper.find('.history-item__running').exists()).toBe(false)
+    expect((wrapper.find('.history-item__remove').element as HTMLButtonElement).disabled).toBe(
+      false,
+    )
+  })
+})

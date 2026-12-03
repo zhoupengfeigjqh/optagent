@@ -287,6 +287,20 @@ cd d:/公司项目/智能体/optagent/frontend; npm run lint; npm run typecheck;
 - **行数门禁**：`useChatStream.ts` 行数不得增长；新增 `useRunningThreadWatch.ts` ≤ 200 行；`thread-store.ts` / `run-manager.ts` 改动后仍 ≤ 500 行。
 - **覆盖率门禁**：本次新增/改动的 `frontend/src/api`、`src/composables`、`src/utils` 语句覆盖率 ≥ 80%；`agent-backend` 的 `domain/` 语句覆盖率 ≥ 80%；全局地板 53 / 59 / 42 / 52 只上不下，任一项低于地板即判失败（宪章原则三与文首第 2 条）。
 
+**门禁实测（2026-12-03）**
+
+| 项 | 结果 |
+|---|---|
+| 后端 `typecheck` / `lint` | 0 错误 / 0 告警 |
+| 后端全量测试 | 173 files / 2214 用例全绿（`--maxWorkers=4`）。**注意**：默认并发（20+ workers）下曾在 `produced` / `intent-focus-store` / `run-manager-tool-events` 等**与本特性无关**的文件上出现间歇失败（单独复跑全绿），属既有测试的临时目录竞争，登记为存量问题、不在本特性内修 |
+| 前端 `typecheck` / `lint` | 0 错误（lint 5 个 warning 均为 `z-gantt-table` / `datapage` 存量） |
+| 前端全量测试 | 148 files / 1662 用例全绿 |
+| 行数门禁 | `useRunningThreadWatch.ts` 196 行（≤200）；`thread-store.ts` 372 行、`run-manager.ts` 460 行（≤500）；`useChatStream.ts` 未增长 |
+| 覆盖率（`--coverage`） | 后端 All files **88.88 / 82.30 / 90.25 / 90.50**（语句/分支/函数/行）。本次改动文件（语句）：`thread-store` 96.55、`run-manager` 89.39、`run-consume` 88.69、`run-finalize` 100、`run-impl` 100、`history` 88.38 |
+| 前端覆盖率 | All files **85.69 / 81.37 / 82.41 / 87.14**（148 files 全绿，无阈值失败） |
+| 构建 | 后端 `tsc` 通过；前端 `vue-tsc --build --force` + `vite build` 通过（仅既有 chunk 体积警告） |
+| P95 | 16.70 ms（口径见 §12） |
+
 ## 9. 实施顺序（建议批次）
 
 | 批次 | 内容 | 可独立验证 |
@@ -333,4 +347,6 @@ cd d:/公司项目/智能体/optagent/frontend; npm run lint; npm run typecheck;
 | 2026-12-02 | 初稿：Technical Context、宪章九条核对与存量补测结论、D1~D12 决策（详见 `research.md`）、后端/前端文件级设计、5 批实施顺序、测试落点与 P95 口径、平台差异登记 |
 | 2026-12-02 | v1.1（analyze 修订）：轮询改为静默详情 + 按 `id` 合并并保留已加载条数（避免折叠 `loadMore` 结果、避免错误每 3s 闪现）；补覆盖率门禁阈值（≥80% + 地板 53/59/42/52）；存量补测清单按宪章修正为 7/13；`firstTurnAt` 判空统一 `!= null`；R5 依据既有 `DELETE` 实现改写；新增分析补充任务 T059/T060 |
 | 2026-12-02 | v1.2（第二轮 analyze 修订）：轮询依赖接口去掉 `refresh()`，改为「`detail` 纯取数 + `applySnapshot` 静默落库」，与正文一致；补 `useThreads.spec.ts` 用例落点并同步 watch 的测试要点；T019 改为注入式依赖、恢复 `[P]`，消除 T019↔T023 的顺序矛盾；Phase 8 补「P1 但属横切回归」的理由 |
-| 待填 | P95 实测值（批次 5）：`GET /api/threads` 预热 5 次 / 样本 ≥ 20 → P95 = __ ms |
+| 2026-12-03 | v2.0（实现完成）：批次 1~5 全部落地。补充实现层差异：① `hasAny` 用 `readFileSync + trim()`（空白半写文件不算有内容），而非 `statSync size>0`；② `onRunStarted` 落在 `RunManager.startRun`（手动/定时/重试的唯一汇聚点），`server.ts` 装配并在失败时记 `thread.first_turn.persist_failed`；③ 发送守卫的判据抽为纯函数 `frontend/src/utils/can-start-turn.ts`（`blockedByRunningTurn`），以便独立单测；④ 删除确认文案的判据改为"目标条目自身的 `running`"（`FR-022`）。6 条上游回写已完成（009 spec/plan/data-model、002 TR-68、033 TR-5、`history.ts` 失效注释、`WorkbenchView` 的 FR-036 引用）。 |
+| 2026-12-03 | v2.1（门禁收口）：coverage 与 build 全部通过（数字见 §8.4）；`useThreads.select` 的返回值由 `void` 改为 `boolean`（`refresh` 失败或响应迟到都算"未恢复"），`restoreThread` 据此决定是否回空态——原实现若沿用 `error` 判空，会在轮询静默写库后误判。前端 `vue-tsc --build --force` 复查 0 错误（`--noEmit` 不会走 project references，勿混用）。 |
+| 2026-12-03 | **P95 实测（§8.4 口径）**：`GET /api/threads`，100 条已收尾会话 + 1 条活跃轮次（等模型返回期间），同进程 `app.inject` 全链路（含 JSON 序列化），预热 20 次后取 200 个样本 → **P50 = 12.51 ms，P95 = 16.70 ms，max = 42.97 ms**（Windows 11 / Node 20 本机，单进程，未计入网络）。目标 ≤ 500 ms，**通过**。 |

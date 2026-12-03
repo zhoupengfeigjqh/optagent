@@ -437,3 +437,53 @@ describe('useThreads.loading —— 只跟列表加载走', () => {
     expect(store.loading.value).toBe(false)
   })
 })
+
+describe('034 applySnapshot —— 静默写入轮询快照', () => {
+  const OLD: Message = { id: 'm-1', role: 'user', content: '更早的消息', ts: '', feedback: null }
+  const MID: Message = { id: 'm-2', role: 'user', content: '本轮提问', ts: '', feedback: null }
+  const NEW: Message = { id: 'm-3', role: 'assistant', content: '本轮回答', ts: '', feedback: null }
+
+  it('merge 按 id 合并：已 loadMore 展开的更早历史保留在最前，不被折叠回尾部一页', () => {
+    const { api } = makeApi()
+    const { store, activeThreadId } = makeStore(api)
+    activeThreadId.value = 'th_1'
+    ;(store.messages as unknown as { value: Message[] }).value = [OLD, MID]
+
+    store.applySnapshot(
+      { ...DETAIL_FIXTURE, total: 3, running: false, messages: [MID, NEW] },
+      { merge: true },
+    )
+
+    expect(store.messages.value.map((m) => m.id)).toEqual(['m-1', 'm-2', 'm-3'])
+    expect(store.total.value).toBe(3)
+    expect(store.running.value).toBe(false)
+  })
+
+  it('静默：不写 error（轮询失败不该每 3s 闪一次错误）', async () => {
+    const { api, calls } = makeApi()
+    const { store, activeThreadId } = makeStore(api)
+    activeThreadId.value = 'th_1'
+    calls.detail.mockRejectedValueOnce(new Error('network'))
+    await store.refresh()
+    const before = store.error.value
+    expect(before).not.toBeNull()
+
+    store.applySnapshot({ ...DETAIL_FIXTURE, total: 1, messages: [MID] })
+
+    expect(store.error.value).toBe(before)
+  })
+
+  it('迟到快照不覆盖已切走的会话', () => {
+    const { api } = makeApi()
+    const { store, activeThreadId } = makeStore(api)
+    activeThreadId.value = 'th_1'
+    store.applySnapshot({ ...DETAIL_FIXTURE, total: 1, messages: [MID] })
+    expect(store.messages.value).toHaveLength(1)
+
+    activeThreadId.value = 'th_2'
+    store.applySnapshot({ ...DETAIL_FIXTURE, total: 5, messages: [OLD, MID, NEW] })
+
+    expect(store.messages.value.map((m) => m.id)).toEqual(['m-2'])
+    expect(store.total.value).toBe(1)
+  })
+})

@@ -24,12 +24,12 @@ export interface ComposedPrompt {
   truncated: boolean;
 }
 
-/** 行为行的裁剪类别：取数行为先丢，直接命中最后丢（FR-035） */
-type BehaviorKind = 'auto' | 'concept_query';
+/** 行为行的裁剪优先级：取数行为先丢，其余最后丢（FR-035）；只表达裁剪顺序，与来源无关 */
+type TrimKind = 'rule' | 'other';
 
 interface BehaviorEntry {
   text: string;
-  kind: BehaviorKind;
+  kind: TrimKind;
   /** 读写类别；本体未声明时按只读 */
   opType: 'command' | 'query' | null;
   ontologyId: string;
@@ -206,23 +206,23 @@ function dropQueryLine(blocks: readonly DomainBlock[]): boolean {
   for (let index = blocks.length - 1; index >= 0; index -= 1) {
     const block = blocks[index]!;
     for (const object of block.objects) {
-      const write = object.writes.findIndex((entry) => entry.kind === 'concept_query');
+      const write = object.writes.findIndex((entry) => entry.kind === 'rule');
       if (write >= 0) {
         object.writes.splice(write, 1);
         return true;
       }
-      const read = object.reads.findIndex((entry) => entry.kind === 'concept_query');
+      const read = object.reads.findIndex((entry) => entry.kind === 'rule');
       if (read >= 0) {
         object.reads.splice(read, 1);
         return true;
       }
     }
-    const write = block.writes.findIndex((entry) => entry.kind === 'concept_query');
+    const write = block.writes.findIndex((entry) => entry.kind === 'rule');
     if (write >= 0) {
       block.writes.splice(write, 1);
       return true;
     }
-    const read = block.reads.findIndex((entry) => entry.kind === 'concept_query');
+    const read = block.reads.findIndex((entry) => entry.kind === 'rule');
     if (read >= 0) {
       block.reads.splice(read, 1);
       return true;
@@ -265,23 +265,23 @@ function dropDirectBehaviorLine(blocks: readonly DomainBlock[]): boolean {
   for (let index = blocks.length - 1; index >= 0; index -= 1) {
     const block = blocks[index]!;
     for (const object of block.objects) {
-      const write = object.writes.findIndex((entry) => entry.kind === 'auto');
+      const write = object.writes.findIndex((entry) => entry.kind === 'other');
       if (write >= 0) {
         object.writes.splice(write, 1);
         return true;
       }
-      const read = object.reads.findIndex((entry) => entry.kind === 'auto');
+      const read = object.reads.findIndex((entry) => entry.kind === 'other');
       if (read >= 0) {
         object.reads.splice(read, 1);
         return true;
       }
     }
-    const write = block.writes.findIndex((entry) => entry.kind === 'auto');
+    const write = block.writes.findIndex((entry) => entry.kind === 'other');
     if (write >= 0) {
       block.writes.splice(write, 1);
       return true;
     }
-    const read = block.reads.findIndex((entry) => entry.kind === 'auto');
+    const read = block.reads.findIndex((entry) => entry.kind === 'other');
     if (read >= 0) {
       block.reads.splice(read, 1);
       return true;
@@ -325,7 +325,7 @@ function buildBlocks(layers: FocusLayers): DomainBlock[] {
       if (capability.kind === 'behavior') {
         const entry: BehaviorEntry = {
           text: label(capability.title, capability.name),
-          kind: capability.source === 'concept_query' ? 'concept_query' : 'auto',
+          kind: capability.origin === 'rule' ? 'rule' : 'other',
           opType: capability.opType,
           ontologyId: capability.ontologyId,
           name: capability.name,

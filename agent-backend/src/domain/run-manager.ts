@@ -26,7 +26,7 @@ import type {
 } from './run-events.js';
 import { RunFinalizer } from './run-finalize.js';
 import { RunImpl, type Run } from './run-impl.js';
-import { consumeTurn } from './run-consume.js';
+import { buildStoredUserMessage, consumeTurn } from './run-consume.js';
 import type { IntentFocusPort } from './intent-focus/runner.js';
 import type { FocusToolTip } from './intent-focus/types.js';
 import type { ToolEventStore } from './tool-events.js';
@@ -117,6 +117,13 @@ export interface StartRunOptions {
    * 有了它，`run.startedAt - requestStartedAt` 才是「请求进入 → 开跑」那一段。
    */
   requestStartedAt?: number;
+  /**
+   * 034：复用上一轮已落盘、尚未收尾的 user 行（同 `client_message_id` 的重试）。
+   *
+   * 存在时不再新增 user 行，只在本轮收尾时追加 assistant——这是「任一轮最多一条 user 行」
+   * 不变式在写入先行之后的落点。
+   */
+  reuseUserMessage?: HistoryMessage;
 }
 
 export interface RunManagerDeps {
@@ -151,6 +158,13 @@ export interface RunManagerDeps {
    * 每轮是否真正判定还要看该数字人 SOUL 开关（开关判定在 runner 内部完成）。
    */
   intentFocus?: IntentFocusPort;
+  /**
+   * 034：轮次开跑回调（写 `first_turn_at`）。
+   *
+   * 放在 `startRun` 而不是各路由：手动/定时/重试都经此汇聚，可见性判据才有唯一来源。
+   * 返回 `false` 仅表示写盘失败，由装配处记日志；异常一律不影响开跑。
+   */
+  onRunStarted?: (userId: string, agentName: string, threadId: string) => boolean | void;
 }
 
 export class RunManager {
@@ -399,6 +413,46 @@ export class RunManager {
     run.requestStartedAt = opts.requestStartedAt ?? 0;
     run.assistantMessageId = genMessageId(run.startedAt);
     if (opts.model) run.modelId = opts.model.model;
+    // 034：user 行在开跑时定稿（`id`/`ts` 此后不再变化），复用路径直接沿用已落盘行
+    run.userRecord = opts.reuseUserMessage ?? buildStoredUserMessage(opts, run.startedAt);
+    // 034：到此才算真正开跑（配额、实例、MCP 就绪均已完成），标记首轮开始时刻。
+    // 失败不阻断：可见性回退为「按历史判断」，本轮照常执行。
+    try {
+      this.deps.onRunStarted?.(opts.userId, opts.agent.key.agentName, opts.threadId);
+    } catch (err) {
+      this.deps.logger?.warn(
+        {
+          err,
+          event: 'thread.first_turn.persist_failed',
+          user_id: opts.userId,
+          agent_name: opts.agent.key.agentName,
+          thread_id: opts.threadId,
+        },
+        '首轮开始标记写入异常（本轮照常执行）',
+      );
+    }
+    // 034：写入先行——user 行在注册 run 之前入串行链，assistant 的收尾写入必然排在其后。
+    // 失败不阻断本轮：`userPersisted=false` 时由收尾补写。
+    run.userPersisted =
+      opts.reuseUserMessage !== undefined
+        ? Promise.resolve(true)
+        : this.deps.history
+            .append(opts.userId, opts.agent.key.agentName, opts.threadId, run.userRecord)
+            .then(() => true)
+            .catch((err: unknown) => {
+              this.deps.logger?.warn(
+                {
+                  err,
+                  event: 'chat.user_message.persist_failed',
+                  user_id: opts.userId,
+                  agent_name: opts.agent.key.agentName,
+                  thread_id: opts.threadId,
+                  ...(opts.turnId !== undefined ? { turn_id: opts.turnId } : {}),
+                },
+                '本轮 user 消息落盘失败（本轮照常执行，收尾补写）',
+              );
+              return false;
+            });
     this.reserving.delete(opts.threadId);
     this.cancelRequested.delete(opts.threadId);
     this.active.set(opts.threadId, run);

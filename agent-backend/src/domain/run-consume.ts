@@ -1,5 +1,5 @@
 import type { HistoryMessage, RunRuntime } from '../types.js';
-import { formatCurrentTime, toSeconds } from './message-format.js';
+import { formatCurrentTime, genMessageId, toSeconds } from './message-format.js';
 import { normalizeToolTips, renderToolTipsInstruction } from './next-actions.js';
 import type { FocusToolTip } from './intent-focus/types.js';
 import { buildPromptMessages } from './prompt-builder.js';
@@ -44,6 +44,26 @@ async function buildPrompt(
   });
 }
 
+/**
+ * 034：本轮 user 行的落盘形态（写入先行）。
+ *
+ * `id` / `ts` 在开跑时定稿，收尾不再生成；`client_message_id` 只随落盘行走，
+ * 不进入交给提示词的那一份。
+ */
+export function buildStoredUserMessage(opts: StartRunOptions, now: number): HistoryMessage {
+  const message: HistoryMessage = {
+    id: genMessageId(now),
+    role: 'user',
+    content: opts.displayContent ?? opts.userMessage,
+    ts: new Date(now).toISOString(),
+    agent_name: opts.agent.key.agentName,
+  };
+  if (opts.attachments && opts.attachments.length > 0) message.attachments = opts.attachments;
+  if (opts.skill) message.skill = opts.skill;
+  if (opts.clientMessageId !== undefined) message.client_message_id = opts.clientMessageId;
+  return message;
+}
+
 export async function consumeTurn(
   ctx: ConsumeContext,
   run: RunImpl,
@@ -53,12 +73,6 @@ export async function consumeTurn(
   const userMessage: HistoryMessage = { role: 'user', content: opts.userMessage };
   if (opts.attachments && opts.attachments.length > 0) userMessage.attachments = opts.attachments;
   if (opts.skill) userMessage.skill = opts.skill;
-  // 落盘用的副本：幂等键只随它走，不污染交给提示词的那一份
-  const storedUserMessage: HistoryMessage = { ...userMessage };
-  if (opts.displayContent !== undefined) storedUserMessage.content = opts.displayContent;
-  if (opts.clientMessageId !== undefined) {
-    storedUserMessage.client_message_id = opts.clientMessageId;
-  }
   const runtime: RunRuntime = { availableTools: [] };
   // 007 修订：SOUL 开关判定（逐次现读）——开关开启时条数上限同时驱动
   const naConfig = ctx.deps.nextActionsConfig?.(userId, agent.key.agentName) ?? null;
@@ -282,7 +296,7 @@ export async function consumeTurn(
             );
           }
           // 不能记成成功（否则 run.end 日志与用户所见相反）
-          outcome = (await ctx.finalizer.done(run, turn, storedUserMessage, ev.usage))
+          outcome = (await ctx.finalizer.done(run, turn, ev.usage))
             ? { ok: true }
             : { ok: false, error_code: 'HISTORY_WRITE_FAILED' };
           return;
@@ -293,13 +307,13 @@ export async function consumeTurn(
             outcome = { ok: false, error_code: 'ABORTED' };
             return;
           }
-          await ctx.finalizer.error(run, turn, storedUserMessage, ev);
+          await ctx.finalizer.error(run, turn, ev);
           outcome = { ok: false, error_code: ev.code };
           return;
       }
     }
     outcome = { ok: false, error_code: 'LLM_ERROR' };
-    await ctx.finalizer.error(run, turn, storedUserMessage, {
+    await ctx.finalizer.error(run, turn, {
       code: 'LLM_ERROR',
       message: 'LLM 流异常结束',
     });
@@ -319,9 +333,10 @@ export async function consumeTurn(
       'Agent 实例崩溃，已销毁',
     );
     ctx.deps.onCrash?.(agent.key, err);
-    // 崩溃同样落盘（2026-10-27）：用户消息与本轮失败留痕，避免"刷新后消息凭空出现"
+    // 崩溃同样落盘（2026-10-27）：user 行已在开跑时写入，这里只补 assistant 失败记录，
+    // 避免"刷新后消息凭空出现"
     if (!alreadySettled) {
-      await ctx.finalizer.error(run, turn, storedUserMessage, {
+      await ctx.finalizer.error(run, turn, {
         code: 'INTERNAL_ERROR',
         message: '内部错误，请重试',
       });

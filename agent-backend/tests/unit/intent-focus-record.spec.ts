@@ -88,7 +88,7 @@ describe('buildRecordDraft', () => {
       ontology_id: '1',
       ontology_name: '本体',
       score: 0.9,
-      source: 'direct',
+      origin: 'judged', direction: 'self',
       hop: 0,
       via_concept: null,
       from_concept: null,
@@ -140,14 +140,14 @@ describe('buildRecordDraft', () => {
         related_concepts: ['PurchaseRecord'],
       },
     ]);
-    const query = draft.behaviors.find((item) => item.source === 'concept_query');
+    const query = draft.behaviors.find((item) => item.origin === 'rule');
     expect(query).toEqual({
       name: 'QuerySuppliers',
       title: '查询供应商信息',
       ontology_id: '1',
       ontology_name: '本体',
       score: null,
-      source: 'concept_query',
+      origin: 'rule', direction: 'self',
       hop: 0,
       via_concept: 'Supplier',
       from_concept: null,
@@ -168,7 +168,7 @@ describe('buildRecordDraft', () => {
           ontologyName: '本体',
           name: 'C0',
           title: '概念0',
-          source: 'direct',
+          origin: 'judged', direction: 'self',
           hop: 0,
           viaConcept: null,
         },
@@ -177,7 +177,7 @@ describe('buildRecordDraft', () => {
           ontologyName: '本体',
           name: 'C1',
           title: '概念1',
-          source: 'upstream',
+          origin: 'judged', direction: 'upstream',
           hop: 1,
           viaConcept: 'C0',
         },
@@ -209,17 +209,17 @@ describe('buildRecordDraft', () => {
     });
 
     expect(draft.depth).toBe(1);
-    expect(draft.concepts.map((item) => [item.name, item.source, item.hop, item.via_concept])).toEqual([
-      ['C0', 'direct', 0, null],
-      ['C1', 'upstream', 1, 'C0'],
+    expect(draft.concepts.map((item) => [item.name, item.origin, item.hop, item.via_concept])).toEqual([
+      ['C0', 'judged', 0, null],
+      ['C1', 'judged', 1, 'C0'],
     ]);
-    expect(draft.behaviors.map((item) => [item.name, item.source, item.score, item.hop])).toEqual([
-      ['B0', 'direct', 0.9, 0],
-      ['U1', 'upstream', null, 1],
+    expect(draft.behaviors.map((item) => [item.name, item.origin, item.score, item.hop])).toEqual([
+      ['B0', 'judged', 0.9, 0],
+      ['U1', 'judged', null, 1],
     ]);
-    expect(draft.tool_tip_behaviors.map((item) => [item.name, item.source, item.score])).toEqual([
-      ['B0', 'direct', 0.9],
-      ['D1', 'downstream', null],
+    expect(draft.tool_tip_behaviors.map((item) => [item.name, item.origin, item.score])).toEqual([
+      ['B0', 'judged', 0.9],
+      ['D1', 'judged', null],
     ]);
     expect(draft.behaviors.map((item) => [item.name, item.from_concept])).toEqual([
       ['B0', null],
@@ -328,7 +328,7 @@ describe('留档扩展（031）', () => {
         domainKey: 'ont-1',
         score: 0.8,
         objectNames: ['PurchaseRecord'],
-        source: 'clarified',
+        origin: 'user',
       },
     ],
   };
@@ -386,7 +386,7 @@ describe('留档扩展（031）', () => {
           domain_key: 'ont-1',
           score: 0.8,
           object_names: ['PurchaseRecord'],
-          source: 'clarified',
+          origin: 'user',
         },
       ],
     });
