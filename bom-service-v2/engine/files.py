@@ -69,10 +69,18 @@ def normalize_id(value):
 
 class FileIndex:
     def __init__(self, folder, suffix_regex=r'_\d{2}_[0-9A-Za-z]+'):
-        self.files = sorted(p for p in Path(folder).rglob('*') if p.is_file()
+        self.root = Path(folder)
+        self.files = sorted(p for p in self.root.rglob('*') if p.is_file()
                             and p.suffix.lower() in ('.xls', '.xlsx') and not p.name.startswith('~$'))
         self.suffix = re.compile(suffix_regex, re.I)
         self.used = set()
+
+    def relative(self, path):
+        """问题清单里给人看的标识：ZIP 内相对路径，避免同名文件分不清。"""
+        try:
+            return Path(path).relative_to(self.root).as_posix()
+        except ValueError:
+            return Path(path).name
 
     def resolve(self, item, mark_used=True):
         key = normalize_id(item)

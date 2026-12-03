@@ -117,13 +117,9 @@ intent_focus:
                          # 注意：不再有 max_actions（入选按阈值全量筛选，留着该键会启动失败）
 ```
 
-`agent-backend/.env.local`：
-
-```ini
-DECIS_API_KEY=dev-laya-key
-# 判定阈值（可选）：0~1，优先于 config.yaml 的 intent_focus.skill_threshold
-INTENT_FOCUS_SKILL_THRESHOLD=0.6
-```
+`DECIS_API_KEY`（2026-12-03 起）只写**仓库根 `.env`**：agent 与 laya 共用一份，compose 以
+`environment` 白名单单独注入 laya；服务 `.env(.local)` 不再保存，`agent-backend/.env.local` 现在只剩
+私有参数（如判定阈值 `INTENT_FOCUS_SKILL_THRESHOLD`，可选，0~1）。
 
 > 阈值是唯一支持"环境变量 + 配置文件"双源的参数，**环境变量优先**；改 `INTENT_FOCUS_SKILL_THRESHOLD`
 > 后重启 backend 即生效，无需改挂载的 `config.yaml`。

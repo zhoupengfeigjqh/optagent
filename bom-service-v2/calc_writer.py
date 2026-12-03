@@ -16,7 +16,7 @@ def prop(name, value):
     return item
 
 
-WIDTHS = (1800, 2600, 3600, 3200, 3600, 9000, 9000)
+WIDTHS = (2400, 1200, 3600, 1800, 2000, 1200)
 
 
 def _append_sheet(doc, name, rows):
@@ -66,7 +66,9 @@ def main(plan_path):
         desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
         never = uno.getConstantByName("com.sun.star.document.MacroExecMode.NEVER_EXECUTE")
         no_update = uno.getConstantByName("com.sun.star.document.UpdateDocMode.NO_UPDATE")
-        options = (prop("Hidden", True), prop("ReadOnly", True), prop("MacroExecutionMode", never),
+        # 不能加 ReadOnly：只读加载下 setString/setValue 仍生效，但单元格格式（CharColor、
+        # 列宽、加粗）会被静默忽略。主表不会被写坏——我们只 storeToURL 到输出副本。
+        options = (prop("Hidden", True), prop("MacroExecutionMode", never),
                    prop("UpdateDocMode", no_update))
         doc = desktop.loadComponentFromURL(Path(plan["input"]).as_uri(), "_blank", 0, options)
         if doc is None:
@@ -75,6 +77,7 @@ def main(plan_path):
         for op in sorted(plan["operations"], key=lambda item: item["after_row"], reverse=True):
             start = op["after_row"]  # UNO is zero-based; this is the row just below the parent.
             sheet.Rows.insertByIndex(start, len(op["rows"]))
+            risks = op.get("risks") or []
             for offset, values in enumerate(op["rows"]):
                 for col, value in enumerate(values):
                     if value is None or value == "":
@@ -84,6 +87,9 @@ def main(plan_path):
                         cell.setValue(float(value))
                     else:
                         cell.setString(str(value))
+                if offset < len(risks) and risks[offset] and values:
+                    # 有风险但已写入的行：整行红字，提示人工核对
+                    sheet.getCellRangeByPosition(0, start + offset, len(values) - 1, start + offset).CharColor = 0xFF0000
         if plan.get("issues") is not None:
             _append_sheet(doc, plan.get("issue_sheet") or "问题清单", plan["issues"])
         doc.storeToURL(Path(plan["output"]).as_uri(), (prop("FilterName", "Calc MS Excel 2007 XML"),))

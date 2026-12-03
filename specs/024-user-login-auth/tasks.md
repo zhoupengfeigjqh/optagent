@@ -263,7 +263,7 @@ T018→T019→T020 后端登录服务+端点+装配  |  T021→T023→T025 前�
 - **已完成**：四侧生产代码 + 后端单元/集成测试 + 前端 api/useAuth 测试 + 契约登记 + 依赖白名单 + 部署密钥配置。
 - **待环境执行（非阻塞）**：T040 性能实测（需压测）、T042 live 端到端（需启动前后端）；核心行为已由 29 个后端新测 + 7 个前端新测覆盖。
 - **存量红灯（与 024 无关，未修）**：`admin-frontend/src/components/*/SoulEditor.spec.ts` 文本断言过期；`admin-backend/src/domain/mcp/service-config-fields.ts` 506 行超 `check:lines` 500 阈值。
-- **安全待办**：`AUTH_SECRET` 为 dev 占位值（现位于 `agent-backend/.env.local` 与 `admin-backend/.env`/`.env.local`），**生产 MUST 覆盖**并轮换。
+- **安全待办**：`AUTH_SECRET` 当前是 dev 占位值（2026-12-03 起只在仓库根 `.env`），**生产 MUST 覆盖**并轮换（见「配置来源收敛（2026-12-03，方案 B）」）。
 
 ## 配置来源收敛（2026-11-18，方案 A）
 
@@ -294,3 +294,16 @@ T018→T019→T020 后端登录服务+端点+装配  |  T021→T023→T025 前�
 | `agent-backend/src/config.ts` | 默认值 `http://127.0.0.1:3001`，仅前两者都缺失时生效 |
 
 保留兜底而非删除的理由：默认值 `127.0.0.1:3001` 在容器内指向 backend 自己，故障是**静默降级**（内省不可达放行 → 「后登踢前登 / 重置密码旧会话失效」不生效），故对非 compose 路径保留服务名口径。代价是同一变量存在两处声明，靠注释约定优先级，无机制强制——若后续引入配置校验，宜在此增加「compose 形态下两者不一致即告警」的检查。
+
+### 配置来源收敛（2026-12-03，方案 B：根 `.env` 单点）
+
+方案 A 只保证"每种形态内恰好一处"，`AUTH_SECRET` 仍须在 4 个文件里同值（`admin-backend/.env`、`admin-backend/.env.local`、`agent-backend/.env`、`agent-backend/.env.local`），漂移无机制拦截；且 compose 把 `admin-backend/.env` 整份注入 `mysql` 容器，签名密钥出现在与鉴权无关的进程环境里。本次收敛（只动配置与脚本，未改代码）：
+
+| 位置 | 角色 |
+|---|---|
+| `.env`（仓库根，gitignore） | **唯一真源**：只放"跨服务必须同值"的密钥（当前 `AUTH_SECRET`、`DECIS_API_KEY`） |
+| `.env.example`（仓库根，入库） | 模板 + 生成/轮换口径（≥32 字节随机） |
+| `docker-compose.yml` | backend：`env_file` = `./.env` → 服务 `.env`（后者覆盖，两键都需要）；admin-backend：`env_file: ./admin-backend/.env` + `environment: AUTH_SECRET`（白名单，不带 DECIS）；`mysql` 仍只读 `admin-backend/.env`；`laya`：`environment` 只注入 `DECIS_API_KEY`（`${VAR:-}`，未部署不阻断解析） |
+| 四个服务 env 文件 + `env.example` | 删除 `AUTH_SECRET` / `DECIS_API_KEY` 行；`package.json` 脚本改为 `--env-file=../.env --env-file=.env.local`；`laya-service/.env(.local)` 删除（值来自根 `.env`） |
+
+效果：`AUTH_SECRET` 与 `DECIS_API_KEY` 明文各只出现一处，容器与本地同值；`mysql` 容器不再拿到签名密钥，`laya` 容器也不拿到 `AUTH_SECRET`（避免推理容器持有登录签发密钥）。未变：轮换仍需两侧同批重启（无 `kid` 多钥）；密钥分发方式（产物只带模板、服务器侧生成）仍是待办。

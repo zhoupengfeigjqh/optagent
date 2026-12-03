@@ -37,6 +37,21 @@
 - [x] T18 `异步MCP服务接入约定.md`：新增 §4.8「文件型异步产出：一次任务只回写一次」，并在 §4.7.1 标注 bom 已改单工作簿
 - [x] T19 `bom-service-v2/README.md`：受理语义、交付物表、待确认口径、冒烟覆盖说明
 - [x] T20 受理耗时 10 次实测并写入 `plan.md` §8（P95 = 0.082ms）
+- [x] T21 编号为空的行照写：`service.py` 改记 `notice` 并保留行；`planner.py` 去掉空编号行的重复/冲突/展开参与；冒烟补 `blank_master`/`blank_child` 用例
+- [x] T22 风险行标红：`PlanRow.risk`（行级空编号 / 文件级待确认 / 子树 error）→ `office_writer` 输出 `risks` → UNO `CharColor=0xFF0000`、COM `Font.Color=255`；顺带修正「只读加载导致格式静默失效」；冒烟补颜色断言
+- [x] T23 问题清单改业务口径五列：`workbook_issues.py` 重写为「码 → 问题类型 + 处理结果」表、按（子 BOM、列、类型、结果）折叠行号、待确认按列拆行；`PlanRow.source_row` 带子表行号、`review_details` 标 `critical`；冒烟断言改为按问题类型匹配
+- [x] T24 `未找到子 BOM` 只判主表行（`expand` 里 `ancestors` 非空只累加 `leaf_missing`，不记 record）；`UNMATCHED_COUNT` 提示附带「子表内另有 N 个」；冒烟断言改为仅主表第 5 行
+- [x] T26 问题清单可定位性收口：加「编号」列（6 列，折叠时与行号并列）；拆 `EMPTY_ITEM_ID_KEEP/SKIP`；`REVIEW_COLUMNS` 带 `skipped` 统一写「未合并」；去掉 `UNMATCHED_LIMIT=50` 截断；新增 `MAPPING_INCOMPLETE`（`engine/contracts.MappingIncomplete`）；无插入行但有记录仍交付 xlsx；`summary` 问题条数改为表行数；删除提示类四项与 `critical` 字段
+- [x] T25 列匹配同名直配（FR-037）：`review.triage` 对 `exact_header` 直接返回（删 `data_conflict` 与 `conflict_gap`），`review.decide` 去掉"同名也要人工确认"分支；连带删除复核屏蔽原表头机制（`header_masked_for_review` / `suspected_wrong`）；冒烟加同名 + 数值撞车的 `direct` 断言
+- [x] T27 归因补齐（FR-040~045）：`planner.py` 无位置号时改 `DUPLICATE_ITEM` 并点明根因、`AMBIGUOUS_EXISTING_HIERARCHY` 结论词收口；`service.map_child` 空子表记 `EMPTY_CHILDREN`；`file_space.unpack_children` 单文件不合法只跳过并返回 `[(名称, 原因)]`（整包失败只留 ZIP 损坏/无可用文件）；`merge_job` 投影 `CHILD_SKIPPED`、`summary` 提示未被引用子 BOM、删掉 JSON 交付不可达的 `failed` 分支；`workbook_issues` 补三个新码 + 三条自检。顺带修正 `bom.job.done` 里 `rows=rows`（未定义名）的 NameError——成功交付后被队列兜底吞成 `bom.job.unhandled`，完成日志一直缺失
+- [x] T28 文档回写：`spec.md` §4.9 + FR-010/FR-045 + §6 第 10、11 条；`contracts/bom-merge-async.md` §4.3；`README.md` §3 公式缓存值、§4 压缩包与空子表口径；`smoke_test.py` 加「副本同名子 BOM 只跳过」与「summary 提示未被引用」断言
+
+## 实现记录（补充）
+
+| 检查 | 结果 |
+|---|---|
+| 只读加载探针 | 只读打开时 `CharColor` 赋值为 0（静默丢弃），可写打开后 `0xFF0000` 正常导出（`xl/styles.xml` 含 `FFFF0000`） |
+| 标红冒烟 | 空编号行红、待确认行红、正常行不红、确认后不红，全部通过 |
 
 ## 实现记录（2026-12-02）
 

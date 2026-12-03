@@ -14,7 +14,9 @@ def cell_json(value):
 
 def write_excel(master, sheet, operations, output, issue_rows=None):
     root = Path(__file__).resolve().parent
-    plan = {"input": str(master.resolve()), "output": str(output.resolve()), "sheet": sheet, "operations": operations}
+    plan = {"input": str(master.resolve()), "output": str(output.resolve()), "sheet": sheet,
+            "operations": [{"after_row": op["after_row"], "rows": [list(r) for r in op["rows"]],
+                            "risks": [getattr(r, "risk", None) for r in op["rows"]]} for op in operations]}
     if issue_rows is not None:
         plan["issues"] = issue_rows
         plan["issue_sheet"] = "问题清单"

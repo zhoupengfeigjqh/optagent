@@ -17,7 +17,6 @@ FIELD_NOTES = {
     "tav.": "图纸或图页相关标识，按表头解释。",
 }
 CONTEXT_PROMPT = review.PROMPT + """
-header_reliability 为 suspected_wrong 时，子表原表头已隐藏，不要重建或猜测它。
 consecutive_rows 保留实际行顺序、重复值和空值。nearby_values 是同一行邻近列的值，
 可用于对比分组、顺序与重复，不能凭列的位置猜字段。主表 field_note 可帮助区分字段。
 证据引用只从相应的 samples 数组中逐字选择。邻列值不作为当前列的引用证据。
@@ -58,11 +57,10 @@ def build_rows(children, targets, aliases, config):
         if row["target"] is not None and counts[row["target"]] > 1:
             row["notes"].append("同一主表列同时被多列选中，需复核。")
         first, margin, flags = review.triage(row, counts, config)
-        masked = row["method"] == "exact_header" and bool({"data_conflict", "competing_mapping"} & set(flags))
         row.update(ranked_target=first["target_column"] if first else None,
                    ranked_score=first["score"] if first else None, ranked_margin=margin,
-                   trigger_reasons=flags, header_masked_for_review=masked,
-                   harrier_candidates=[], harrier_target=None, deepseek={"status": "not_needed"})
+                   trigger_reasons=flags, harrier_candidates=[], harrier_target=None,
+                   deepseek={"status": "not_needed"})
     return rows
 
 
@@ -114,14 +112,14 @@ def add_harrier_candidates(groups, children, targets, vectors):
         row["harrier_target"] = candidates[0]["target_column"] if candidates else None
 
 
-def review_column(sheet, index, column, observed_header, masked=False, with_neighbors=False):
+def review_column(sheet, index, column, observed_header, with_neighbors=False):
     row_limit = min(sheet.nrows, MODEL_PREVIEW_ROWS)
     cells = [{"row": row + 1, "value": value} for row in range(sheet.header, row_limit)
              if (value := clean(sheet.cell_value(row, index)))]
     preview = {**column, "samples": cells[:10], "non_empty_count": len(cells), "features": profile(cells)}
-    payload = review.model_column(preview, "" if masked else observed_header)
+    payload = review.model_column(preview, observed_header)
     if with_neighbors:
-        payload["header_reliability"] = "suspected_wrong" if masked else ("present" if normalize(observed_header) else "missing")
+        payload["header_reliability"] = "present" if normalize(observed_header) else "missing"
     else:
         payload["field_note"] = FIELD_NOTES.get(normalize(observed_header), "")
     consecutive = []
@@ -156,10 +154,10 @@ def review_mode(mode, rows, master_payload, child_sheet, children, config, clien
         # 复用 08 的匿名任务标识，不在请求中放入原表头或参考答案。
         job_id = hashlib.sha256(f"{mode}:{row['child_column']}".encode()).hexdigest()[:12]
         job = {"id": job_id, "child": review_column(child_sheet, index, child, row["test_header"],
-                                                   row["header_masked_for_review"], with_neighbors=True)}
+                                                    with_neighbors=True)}
         pending.append((row, job))
     print(f"{mode}: Harrier {sum(bool(r['harrier_candidates']) for r in rows)} 列；"
-          f"复核 {len(pending)} 列，屏蔽表头 {sum(r['header_masked_for_review'] for r in rows)} 列", flush=True)
+          f"复核 {len(pending)} 列", flush=True)
     results = review.batch_review(ContextReview(client) if client else None,
                                   [job for _, job in pending], master_payload)
     for row, job in pending:

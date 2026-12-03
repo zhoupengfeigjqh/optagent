@@ -30,19 +30,20 @@
 ### 3.1 有插入行 → xlsx
 
 ```
-POST {resultUrl}&filename={job_id}_总BOM.xlsx&summary={结论}
+POST {resultUrl}&filename={主表名}_{job_id}.xlsx&summary={结论}
 Content-Type: application/octet-stream
 <工作簿字节>
 ```
 
-- 重名规则：同一 `resultUrl` 多次 POST 会落多条记录；本工具**只 POST 一次**，故恰好一条。
+- `{主表名}`：主 BOM 原文件名主干（签名读 URL 的 `p` 末段去扩展名），已做单段卫生清理，超长截断 40 字符；取不到时用 `总BOM`。平台侧仍会再补 `{sid}_` 前缀。
+- 重名规则：同一 `resultUrl` 多次 POST 会落多条记录；本工具**只 POST 一次**，故恰好一条；主表名相同也因 `{job_id}` 不同而不撞名。
 - 大小：超过 5 MiB 不 POST，转 §3.2 的失败交付。
 - 成功判据：HTTP `200`/`202` 且响应含 `path`。
 
-### 3.2 无插入行或失败 → json
+### 3.2 无插入行且无记录，或失败 → json
 
 ```
-POST {resultUrl}&filename={job_id}.json&summary={结论}
+POST {resultUrl}&filename={主表名}_{job_id}.json&summary={结论}
 Content-Type: application/octet-stream
 {"status":"success"|"failed","message":"…","counts":{"error":0,"warn":0}}
 ```
@@ -50,8 +51,9 @@ Content-Type: application/octet-stream
 | 场景 | `status` |
 |---|---|
 | 无插入行、无错误、无待确认（`no_changes`） | `success` |
-| 无插入行、有待确认或错误 | `failed` |
 | 下载/解析/写盘/交付前异常 | `failed` |
+
+> 无插入行但**有**记录（如全部编号未找到子 BOM）时仍交付 `.xlsx`（主表原样 + 问题清单），见 3.1。
 
 ### 3.3 `summary` 规则（界面标题的唯一来源）
 
@@ -73,21 +75,56 @@ Content-Type: application/octet-stream
 | 主表（原名） | 原格式 + 插入的合并行 |
 | `问题清单` | 见下表；主表已有同名 sheet 时用 `问题清单 (2)` |
 
-问题清单列：
+问题清单列（业务口径，样例见 `specs/035-bom-merge-async/问题清单示例.xlsx`）：
 
 | 列 | 取值 |
 |---|---|
-| 级别 | `错误` / `警告` / `提示`（由 `error` / `warning` / `notice` 映射） |
-| 错误码 | `code` |
-| 文件 | `file`（子 BOM 文件名） |
-| 对象·编号 | `item`；无则 `source → target` |
-| 位置 | `sheet` / `header_row` / `row` / `column` / `cell` 组合 |
-| 说明 | `message` |
-| 详情 | 其余字段的 JSON（截断 8000 字符） |
+| 子 BOM | ZIP 内文件名（`子件/PART.xlsx` → `PART.xlsx`）；主表级问题写主 BOM 文件名（含扩展名，如 `产品A.xlsx`） |
+| 行 | **原表行号**：子表问题为该子 BOM 行号，主表问题为主表行号；同一子 BOM 上同列同结论的多行折叠为 `5、6`；无行号写 `—` |
+| 编号 | 对应物料编号；折叠时与行号并列（`X-01、X-02`）；主表行缺编号或列级问题写 `—` |
+| 列 | `C（描述）`（列字母 + 表头）；表头为空时只写字母；无列写 `—` |
+| 问题类型 | 物料编号缺失 / 未找到子 BOM / 子 BOM 文件名重复 / 循环引用 / 展开层级超限 / 子表读取失败 / 关键字段未映射 / 编号与主表重复（整份未合并）/ 编号与位置号重复 / 编号重复（主表无位置号）/ 位置号缺失 / 子表没有可写入的行 / 子 BOM 文件被跳过 / 列映射待确认 |
+| 处理结果 | 留空 / 未展开 / 整行跳过 / 未合并；`子 BOM 文件被跳过` 一行的处理结果写具体原因（如「与包内已有文件重名」） |
 
-- 记录范围：`error` / `warning` / `notice`。`mapping` 级 `FIELD_MAPPING` 不写入。
+- 只写需要人处理或知情的数据问题；定位与统计类提示（`MASTER_HEADER` / `CHILD_HEADER` / `SUFFIX_MATCH` / `FIELD_MAPPING` / `UNREFERENCED_FILE` / `UNMATCHED_COUNT`）不写入。
+- 「未找到子 BOM」只针对**主表行**；子表内部编号无下级文件属叶子常态，只计数（`UNMATCHED_COUNT` 提示），不写入。
 - 无记录时仍写表头 + 一行「本次合并没有需要处理的问题」。
-- 待确认项的详情 MUST 含 `source_location` / `target_candidates` / `related_source_columns` / `reason`。
+- 列映射待确认 MUST 按列拆成多行，`列` 为子表列字母（表头），关键列（物料编号 / 位置号）结论为 `未合并`，非关键列为 `该列留空`。
+
+### 4.1 编号为空的行（2026-12-02）
+
+| 项 | 规定 |
+|---|---|
+| 写入 | 物料编号为空、其余任一单元格有值 → **写入**总 BOM，保持子表原顺序 |
+| 展开 | 不参与（无编号可解析子 BOM） |
+| 判定 | 不参与 `DUPLICATE_SOURCE_ITEM`、不参与 `AMBIGUOUS_EXISTING_HIERARCHY`（否则编号合并单元格的续行会被整份丢弃） |
+| 留痕 | 记 `notice` 级 `EMPTY_ITEM_ID`，问题清单显示「提示」，位置为子表行号 |
+| 位置号 | 该行位置号为空不阻断；`EMPTY_POSITION` 仅适用于有编号、可展开的行 |
+
+### 4.2 风险行标红（2026-12-02）
+
+| 触发 | 标记范围 |
+|---|---|
+| 该行物料编号为空（`EMPTY_ITEM_ID`） | 该插入行 |
+| 该子表存在未确认列（`REVIEW_COLUMNS`） | 该子表本次写入的所有行 |
+| 该行子树展开过程中出现 `error`（如子 BOM 读取失败、循环引用） | 该插入行 |
+
+- 颜色：字体红 `0xFF0000`，整行；**不改值、不改公式、不改其它格式**。
+- 只作用于本次插入的行，主表原有行不动。
+- `MASTER_HEADER` / `CHILD_HEADER` / `SUFFIX_MATCH` / `UNREFERENCED_FILE` 等提示不触发标红。
+- 提示文件级风险的行与「问题清单」中的记录一一对应，颜色只是索引，原因仍看问题清单。
+
+### 4.3 归因补齐（2026-12-03）
+
+| 情形 | 记录 | 结论 |
+|---|---|---|
+| 主表无位置号字段，子表同编号多行 | `DUPLICATE_ITEM` | 编号重复（主表无位置号）/ 整行跳过；文案点明根因，不写「编号与位置号重复」 |
+| 子表表头后无有效行 | `EMPTY_CHILDREN` | 子表没有可写入的行 / 未合并（模型模式与列映射模式一致） |
+| 单份子 BOM 不合法（重名 / 后缀与内容不符 / 超 32 MiB / 文件名非法） | `CHILD_SKIPPED` | 子 BOM 文件被跳过 / <原因>；其余子 BOM 照常合并 |
+| 子表有编号在主表已存在 | `AMBIGUOUS_EXISTING_HIERARCHY` | 编号与主表重复（整份未合并），记录里列出重叠编号与行号 |
+| 包内子 BOM 未被任何主表行引用 | `UNREFERENCED_FILE`（不进表） | `summary` 追加「另有 N 份子 BOM 未被引用（A、B、C）」 |
+
+整包失败只留给两种情况：压缩包损坏（`BadZipFile`）与一份可用文件都没有。
 
 ## 5. 待确认（替代 `needs_review`）
 

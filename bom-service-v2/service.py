@@ -3,11 +3,12 @@ import os
 from pathlib import Path
 
 from engine import matching, ranking, review
+from engine.contracts import MappingIncomplete
 from engine.embedding import ColumnVectors
 from engine.files import normalize_id, read_sheets
 from engine.headers import locate_header
 from engine.model import ChatModel, PromptCache
-from engine.planner import Planner
+from engine.planner import Planner, PlanRow
 
 ROOT = Path(__file__).resolve().parent
 
@@ -197,28 +198,36 @@ class MatchedPlanner(Planner):
             pairs[i] = j
             self.record("mapping", "FIELD_MAPPING", f"{col} -> {target}", file=path.name,
                         source=col, target=target, decision="confirmed" if col in confirmed else r["decision"])
-        if pending:
-            self.record("warning", "REVIEW_COLUMNS", "请用户确认以下列的对应关系，再重新调用合并",
-                        file=path.name, requires_user_confirmation=True, columns=pending)
         mapped = {self.headers[j] for j in pairs.values()}
         missing = [name for name in (self.item, self.position) if name and name not in mapped]
+        if pending:
+            self.record("warning", "REVIEW_COLUMNS", "请用户确认以下列的对应关系，再重新调用合并",
+                        file=path.name, requires_user_confirmation=True, columns=pending,
+                        skipped=bool(missing))
         if missing:
             # 关键列待确认：本次先不写这份子表（没有它连行都定不了），但不是错误
             if pending:
                 return []
-            raise ValueError(f"{path.name} 缺少关键字段 {missing[0]} 的映射")
+            raise MappingIncomplete(f"{path.name} 缺少关键字段 {missing[0]} 的映射")
         output = []
         for n, values in enumerate(child.rows[child.header:], child.header + 1):
-            row = [None] * len(self.headers)
+            row = PlanRow([None] * len(self.headers))
+            row.source_row = n
             for i, j in pairs.items():
                 if i < len(values):
                     row[j] = values[i]
+            if not any(v not in (None, "") for v in values):
+                continue
             if normalize_id(row[self.headers.index(self.item)]):
-                output.append(row)
-            elif any(v not in (None, "") for v in values):
+                row.risk = "warning" if pending else None
+            else:
                 # 编号空但其余有值：照写进总 BOM（多为编号合并单元格的续行），只是不能当父件
-                output.append(row)
-                self.record("notice", "EMPTY_ITEM_ID", "子项编号为空，已按原位置写入", file=path.name, row=n)
+                row.risk = "warning" if pending else "notice"
+                self.record("notice", "EMPTY_ITEM_ID_KEEP", "子项编号为空，已按原位置写入", file=path.name, row=n)
+            output.append(row)
+        if not output:
+            # 表头后一行可用数据都没有：与"这份零件本来没有子件"必须区分开
+            self.record("warning", "EMPTY_CHILDREN", "子表没有可写入的行", file=path.name)
         return output
 
 

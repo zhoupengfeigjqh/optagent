@@ -9,7 +9,7 @@
 三件事，按依赖顺序：
 
 1. **受理与排队**：`bom_merge` 只做 `resultUrl` 校验 + 入队，立即返回 `{job_id, status:"accepted"}`；单 worker 串行消费，队列容量 8，满则受理前拒绝（`merge_job.py` 新增，承担 job_id、队列、任务编排与回写）。
-2. **单次交付**：任务结束只 POST 一次——有插入行给 `.xlsx`（主表 + 问题清单），无插入行给 `.json`（`status: success|failed` + 计数）。`file_space.deliver` 由「只传文件路径」泛化为「字节 + 文件名 + 摘要」。
+2. **单次交付**：任务结束只 POST 一次——有插入行、或虽无插入行但有记录时给 `.xlsx`（主表 + 问题清单），既无插入行也无记录时给 `.json`（`status: success|failed` + 计数）。`file_space.deliver` 由「只传文件路径」泛化为「字节 + 文件名 + 摘要」。
 3. **问题进表与列级跳过**：`workbook_issues.issue_rows` 把 `records` 投影成问题清单行，`office_writer` 把行交给两个写出引擎；`service.map_child` 的 pending 分支不再 `raise`，非关键列跳过、关键列跳过整份子表且不记 error。
 
 不引入依赖、不改平台代码、不新增端点。
@@ -69,6 +69,9 @@
 | D9 | 关键列缺失且无 pending 时仍 `raise` | 那是真正的映射错误（用户没提供、模型也没识别），必须让任务失败可见 |
 | D10 | `summary` 统一由 `merge_job.summary_text` 生成并裁剪到 200 字符 | 铃铛标题是单行省略号，结论必须在最前 |
 | D11 | 不实现映射缓存 | 需要按输入指纹缓存 `recognize()` 结果并与 `confirmed_columns` 关联；本次收益不明，列为 P2 |
+| D12 | 编号为空的行照写，且从「可展开行」的判定里摘出去 | 它多为编号合并单元格的续行；写入才符合业务预期，但不能当父件、不能参与重复/冲突判定，否则整份子表会被误杀 |
+| D13 | 风险跟着**行对象**走（`PlanRow.risk`），到写盘时才降级成 `risks` 并行数组 | 行数组是唯一能穿过 `expand` / `operations` 的载体；用 `list` 子类不改变既有取值与序列化语义 |
+| D14 | 主表以**可写**方式打开，只 `storeToURL` 到输出副本 | 实测只读加载时 `setString` 有效但 `CharColor`/列宽/加粗被静默忽略；原文件仍不会被改 |
 
 ## 5. 文件级设计
 
@@ -141,6 +144,8 @@
 | 冒烟 | `JobQueue(capacity=1)`：在途任务占位后第三个入队抛 `JobBusyError`（MCP 层拒绝未做端到端用例，见 §9） | FR-004/006 |
 | 冒烟 | 待确认输入：非关键列 → 有行且问题清单含 `REVIEW_COLUMNS`；关键列 → 无行、无 `SOURCE_FAILED` | FR-021/022/023/024 |
 | 冒烟 | 带 `confirmed_columns` 重调 → 完成且无待确认 | FR-025 |
+| 冒烟 | 子表中间行编号为空、其余有值 → 三行全部写入、无重复判定、问题清单「提示」第 3 行 | FR-029~032 |
+| 冒烟 | 风险行红字：空编号行 `B4` 红、待确认行 `A3` 红、正常行不红、确认后 `A3` 不红 | FR-033~036 |
 | 冒烟 | 主表自带 `问题清单` sheet → 新表名 `问题清单 (2)` | FR-018 |
 | 本地 | `python -m py_compile` 全部改动文件 | 语法 |
 | 本地 | `workbook_issues` 自检（脚本内的 `__main__`）：无记录 / 普通记录 / 不可序列化 / 超长 | FR-019 |

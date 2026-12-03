@@ -12,7 +12,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, quote, urlsplit
 from zipfile import ZipFile
 
 from mcp import ClientSession
@@ -21,7 +21,7 @@ from openpyxl import Workbook, load_workbook
 
 from job_queue import JobBusyError, JobQueue
 
-ISSUE_HEADER = ["级别", "错误码", "文件", "对象·编号", "位置", "说明", "详情"]
+ISSUE_HEADER = ["子 BOM", "行", "编号", "列", "问题类型", "处理结果"]
 
 
 def workbook(rows, extra_sheet=False):
@@ -65,6 +65,7 @@ def fixture(master_xls, child_xls):
     with ZipFile(zipped, "w") as z:
         z.writestr("子件/PART.xlsx", files["child"])
         z.writestr("子件/SUB.xlsx", files["sub"])
+        z.writestr("副本/SUB.xlsx", files["sub"])  # 拍平后重名：只跳过这一份，不整包失败
     files["children"] = zipped.getvalue()
     zipped = BytesIO()
     with ZipFile(zipped, "w") as z:
@@ -179,11 +180,16 @@ def check_queue():
         gate.set()
 
 
-def issue_row(book, code):
+def issue_row(book, issue_type):
     for row in book["问题清单"].iter_rows(min_row=2, values_only=True):
-        if row[1] == code:
+        if row[4] == issue_type:
             return row
     return None
+
+
+def is_red(cell):
+    color = cell.font.color
+    return bool(color) and str(getattr(color, "rgb", "") or "").upper() in ("FFFF0000", "00FF0000")
 
 
 def workbook_of(entry):
@@ -191,7 +197,22 @@ def workbook_of(entry):
     return load_workbook(BytesIO(entry["body"]))
 
 
+def check_same_name_direct():
+    """同名直配：位置号与数量数值撞车时也不再送去复核（FR-037）。"""
+    from engine import review
+    row = {"method": "exact_header", "test_header": "POSIZ.", "target": "B", "child_non_empty_count": 12,
+           "candidates": [
+               {"target_column": "B", "score": .667, "data_similarity": .524, "target_non_empty_count": 26},
+               {"target_column": "C", "score": .654, "data_similarity": .934, "target_non_empty_count": 26}]}
+    _, _, flags = review.triage(row, {"B": 1, "C": 1}, review.DEFAULTS)
+    assert flags == [], flags
+    decision, target, _ = review.decide(row, row["candidates"][0], .013, flags, {"status": "not_needed"},
+                                        review.DEFAULTS)
+    assert (decision, target) == ("direct", "B"), (decision, target)
+
+
 async def run(args, file_url, endpoint, written):
+    check_same_name_direct()
     output = file_url + "/output?sig=test"
     async with streamablehttp_client(endpoint) as (reader, writer, _):
         async with ClientSession(reader, writer) as session:
@@ -210,23 +231,26 @@ async def run(args, file_url, endpoint, written):
                 assert "无需重复提交" in data["message"], data
                 return data
 
-            await accept(master_path=file_url + "/master", children_zip_path=file_url + "/edge_children",
-                         resultUrl=output)
+            master_url = file_url + "/master?p=" + quote("张三/数据准备/产品A.xlsx", safe="")
+            accepted = await accept(master_path=master_url, children_zip_path=file_url + "/edge_children",
+                                    resultUrl=output)
             entry = wait_post(written)
             book = workbook_of(entry)
+            assert entry["filename"] == f"产品A_{accepted['job_id']}.xlsx", entry
             assert entry["summary"].startswith("合并完成"), entry
             assert [cell.value for cell in book["问题清单"][1]] == ISSUE_HEADER
             assert book["BOM"]["A5"].value == "PRIVATE_ROW_16"
-            located = issue_row(book, "CHILD_HEADER")
-            assert located[2] == "PART.xlsx" and "表头第 15 行" in located[4], located
-            assert "FIELD_MAPPING" not in [row[1] for row in book["问题清单"].iter_rows(min_row=2, values_only=True)]
+            assert not is_red(book["BOM"]["A5"]), "无风险行不应标红"
+            unmatched = issue_row(book, "未找到子 BOM")
+            assert unmatched == ("产品A.xlsx", "5", "TAIL", "—", "未找到子 BOM", "未展开"), unmatched
+            assert "FIELD_MAPPING" not in [row[4] for row in book["问题清单"].iter_rows(min_row=2, values_only=True)]
             book.close()
             assert not written, "一次任务只允许回写一次"
 
-            await accept(master_path=file_url + "/late", children_zip_path=file_url + "/children",
-                         resultUrl=output)
+            late = await accept(master_path=file_url + "/late?p=" + quote("张三/延迟/产品B.xls", safe=""),
+                                children_zip_path=file_url + "/children", resultUrl=output)
             failed = wait_post(written)
-            assert failed["filename"].endswith(".json"), failed
+            assert failed["filename"] == f"产品B_{late['job_id']}.json", failed
             payload = json.loads(failed["body"])
             assert payload["status"] == "failed" and "前 15 行" in payload["message"], payload
             assert failed["summary"].startswith("失败 · "), failed
@@ -257,6 +281,8 @@ async def run(args, file_url, endpoint, written):
                 assert list(book["BOM"].values)[2:] == expected, list(book["BOM"].values)
                 formula = book["check"]["A1"].value.replace("$", "").replace("'", "")
                 assert formula == "=BOM!B8", formula
+                skipped = issue_row(book, "子 BOM 文件被跳过")
+                assert skipped and skipped[0] == "SUB.xlsx" and "重名" in skipped[5], skipped
                 book.close()
 
             await accept(master_path=file_url + "/named_master",
@@ -274,9 +300,22 @@ async def run(args, file_url, endpoint, written):
             assert book["BOM"]["A4"].value in (None, ""), "编号为空的行必须写入总 BOM"
             assert book["BOM"]["B4"].value == 5, book["BOM"]["B4"].value
             assert book["BOM"]["A5"].value == "X-03", book["BOM"]["A5"].value
-            blank = issue_row(book, "EMPTY_ITEM_ID")
-            assert blank[0] == "提示" and "第 3 行" in blank[4], blank
-            assert issue_row(book, "DUPLICATE_SOURCE_ITEM") is None, "空编号行不应被判重复"
+            assert is_red(book["BOM"]["B4"]), "编号为空的行应整行标红"
+            assert not is_red(book["BOM"]["B3"]) and not is_red(book["BOM"]["B5"]), "正常行不应标红"
+            blank = issue_row(book, "物料编号缺失")
+            assert blank == ("BLANK.xlsx", "3", "—", "—", "物料编号缺失", "留空"), blank
+            assert issue_row(book, "编号与位置号重复") is None, "空编号行不应被判重复"
+            book.close()
+
+            lonely = await accept(master_path=file_url + "/master?p=" + quote("张三/空跑/产品C.xlsx", safe=""),
+                                  children_zip_path=file_url + "/blank_children", resultUrl=output)
+            entry = wait_post(written)
+            book = workbook_of(entry)
+            assert entry["filename"] == f"产品C_{lonely['job_id']}.xlsx", entry
+            assert entry["summary"].startswith("合并结束"), entry
+            assert "未被引用" in entry["summary"] and "BLANK.xlsx" in entry["summary"], entry
+            lonely_row = issue_row(book, "未找到子 BOM")
+            assert lonely_row == ("产品C.xlsx", "4、5", "PART、TAIL", "—", "未找到子 BOM", "未展开"), lonely_row
             book.close()
 
             review_input = {"master_path": file_url + "/review_master",
@@ -285,24 +324,20 @@ async def run(args, file_url, endpoint, written):
             await accept(**review_input)
             entry = wait_post(written)
             book = workbook_of(entry)
-            pending = issue_row(book, "REVIEW_COLUMNS")
-            assert pending[0] == "警告" and pending[2] == "PART-B.xlsx", pending
-            detail = json.loads(pending[6])
-            column = next(c for c in detail["columns"] if c["child_column"] == "C")
-            assert column["source_location"] == {"file": "PART-B.xlsx", "sheet": "BOM", "header_row": 1,
-                                                 "column": "C", "cell": "C1", "header": ""}
-            assert any(c["sheet"] == "BOM" and c["cell"] == "C1" and c["header"] == "描述"
-                       for c in column["target_candidates"])
-            assert issue_row(book, "SOURCE_FAILED") is None, "待确认不应再产生 SOURCE_FAILED"
+            pending = issue_row(book, "列映射待确认")
+            assert pending == ("PART-B.xlsx", "—", "—", "C", "列映射待确认", "留空"), pending
+            assert issue_row(book, "子表读取失败") is None, "待确认不应再产生 SOURCE_FAILED"
             assert book["BOM"]["A3"].value == "B-01", "非关键列待确认不应阻断写行"
             assert book["BOM"]["C3"].value in (None, ""), book["BOM"]["C3"].value
+            assert is_red(book["BOM"]["A3"]), "有待确认列的行应标红"
             book.close()
 
             await accept(**review_input, confirmed_columns={"PART-B.xlsx": {"A": "A", "C": "C"}})
             entry = wait_post(written)
             book = workbook_of(entry)
-            assert issue_row(book, "REVIEW_COLUMNS") is None, "确认后不应再有待确认项"
+            assert issue_row(book, "列映射待确认") is None, "确认后不应再有待确认项"
             assert book["BOM"]["C3"].value == "子零件", book["BOM"]["C3"].value
+            assert not is_red(book["BOM"]["A3"]), "确认后不应再标红"
             book.close()
 
             print("PASS: accepted immediately, one upload per job, workbook carries total BOM and issue list.",

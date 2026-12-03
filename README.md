@@ -83,7 +83,7 @@
 
 ### 1.4 账号与权限
 
-三层，互相独立但共用一套 Cookie 签名密钥（`AUTH_SECRET`，两侧必须同值）：
+三层，互相独立但共用一套 Cookie 签名密钥（`AUTH_SECRET`，两侧必须同值）——该密钥只在**仓库根 `.env`** 存一份：
 
 | 层 | 机制 |
 |---|---|
@@ -417,6 +417,9 @@ agent-backend/.opt-agent/
 四个进程各开一个终端（`npm run dev` 会占住终端），命令都在仓库根目录执行：
 
 ```bash
+# ⓪ 仓库根：两侧共用的登录密钥（唯一真源，不要抄进两个服务）
+cp .env.example .env                # 填 AUTH_SECRET（≥32 字节随机）
+
 # ① 运行端 :3000
 cd agent-backend
 cp .env.example .env.local          # 填 DEEPSEEK_API_KEY、PUBLIC_BASE_URL
@@ -436,7 +439,8 @@ cd admin-frontend && npm install && npm run dev
 ```
 
 - Windows 下把 `cp` 换成 `Copy-Item`。
-- 两个后端**只读 `.env.local`**（`--env-file=.env.local`）；`.env` 是容器形态私产，本地不读。
+- 两个后端先加载仓库根 `.env`（跨服务共享的 `AUTH_SECRET`），再加载各自 `.env.local`：
+  `--env-file=../.env --env-file=.env.local`（后者覆盖前者）。服务目录下的 `.env` 是容器形态私产，本地不读。
 - 两个前端没有本地配置文件，`/api`、`/api/admin` 由 Vite Proxy 转发到 3000 / 3001。
 
 需要工具能力时再拉起 MCP 服务（可选）：
@@ -455,7 +459,7 @@ curl -o /dev/null -w '%{http_code}\n' http://localhost:5173/
 curl -o /dev/null -w '%{http_code}\n' http://localhost:5174/admin/
 ```
 
-四项都通再往下走。管理端首次启动若报"缺少 AUTH_SECRET"，按 `.env.local` 注释生成一个 ≥16 字符的随机串即可。
+四项都通再往下走。管理端首次启动若报"缺少 AUTH_SECRET"，在**仓库根 `.env`** 按 `.env.example` 注释生成一个随机串即可（两侧自动共用，不再各配一份）。
 
 ### 4.4 第一个数字人（五步）
 
@@ -478,17 +482,20 @@ curl -o /dev/null -w '%{http_code}\n' http://localhost:5174/admin/
 
 | 文件 | 归属 | 本地形态 | 容器形态 |
 |---|---|---|---|
+| `.env.example`（仓库根） | 入库样板（无密钥） | `cp .env.example .env` | 同左 |
+| `.env`（仓库根） | **跨服务同值密钥**（gitignore）：`AUTH_SECRET`（admin↔agent）、`DECIS_API_KEY`（agent↔laya） | 两个后端 `dev/start` 先加载 | backend 的 `env_file` 首项；admin / laya 各按 `environment` 白名单取所需的键；**不注入 `mysql`** |
 | `agent-backend/.env.example` | 入库样板（无密钥） | `cp .env.example .env.local` | `cp .env.example .env` |
-| `agent-backend/.env.local` | 运行端私产（gitignore） | `dev/start` 唯一读取 | 不读 |
-| `agent-backend/.env` | 运行端容器私产（gitignore） | 不读 | compose 唯一 `env_file` |
+| `agent-backend/.env.local` | 运行端私产（gitignore） | 先根 `.env` 后本文件（覆盖） | 不读 |
+| `agent-backend/.env` | 运行端容器私产（gitignore） | 不读 | compose `env_file`（根 `.env` 之后） |
 | `agent-backend/config.yaml` | 运行端业务口径 | 读 cwd | 只读挂载进容器（两形态共用） |
 | `admin-backend/.env.example` | 入库样板 | `cp .env.example .env.local` | `cp .env.example .env` |
-| `admin-backend/.env.local` | 管理端私产 | 唯一读取 | 不读 |
-| `admin-backend/.env` | 管理端容器私产 | 不读 | compose `env_file`（同时注入 `mysql`） |
+| `admin-backend/.env.local` | 管理端私产 | 先根 `.env` 后本文件（覆盖） | 不读 |
+| `admin-backend/.env` | 管理端容器私产 | 不读 | compose `env_file`（同时注入 `mysql`）；`AUTH_SECRET` 由根 `.env` 白名单注入 |
 | `<服务>/.env.example`（ocr/jev/bom/fresh） | 入库样板 | 各服务自读 | — |
-| `laya-service/.env` | 私产，无模板 | — | 仅一项 `DECIS_API_KEY` |
+| `laya-service/.env` | **已删除**（2026-12-03） | — | 不再读取；`DECIS_API_KEY` 由根 `.env` 白名单注入 |
 
 两种形态**从不同文件出发，不混用**：本地是源码树相对路径 + `127.0.0.1`，容器是 `/app/...` + 服务名。
+**一条参数一个真源**：`AUTH_SECRET` 这类"两侧必须同值"的密钥只写仓库根 `.env`；服务 `.env` 只放本服务私有参数。
 
 ### 5.2 形态相关的三项
 
@@ -506,12 +513,15 @@ INTENT_FOCUS_BASE_URL=http://127.0.0.1:8103   INTENT_FOCUS_BASE_URL=http://laya:
 ### 5.3 换机器必改
 
 ```env
+# 仓库根 .env（跨服务同值，只写这一处）
+AUTH_SECRET=<≥32 字节随机>                    # admin 签发 / agent 验签
+DECIS_API_KEY=...                            # agent 调用 / laya 校验，不回落主模型密钥
+
+# agent-backend/.env(.local)（本服务私有）
 DEEPSEEK_API_KEY=sk-...                      # 或换成 config.yaml 里其它模型
-DECIS_API_KEY=...                            # 意图聚焦凭据，不回落主模型密钥
-PUBLIC_BASE_URL=http://<本机 LAN IP>:3000     # 签名直链基址
 FILE_SIGN_SECRET=<≥16 字符>                   # 不配则每次启动随机生成，重启后旧直链全失效
+PUBLIC_BASE_URL=http://<本机 LAN IP>:3000     # 签名直链基址
 INTENT_FOCUS_BASE_URL=http://127.0.0.1:8103   # 容器形态填 http://laya:8000
-AUTH_SECRET=<≥16 字符>                        # 必须与 admin-backend 同值
 ```
 
 换网段还要改**平台内 MCP 服务的 url**（见 [§6.2](#62-从-0-到-1-部署八步) 第 ⑥ 步）。
@@ -570,6 +580,7 @@ docker compose up -d --build gateway backend admin-backend frontend admin-fronte
 
 账号域用 `STORAGE_DRIVER=mysql` 时，同一份 `admin-backend/.env` 同时注入 `mysql` 与 `admin-backend`：
 口令与库名只写一处，数据卷为空时自动执行 `specs/028-account-mysql-binding/schema.sql`，`admin-backend` 等它 `healthy` 再起。
+登录密钥 `AUTH_SECRET` 不在该文件里（仓库根 `.env`），所以 `mysql` 容器拿不到它。
 
 编排约定：
 
@@ -586,6 +597,7 @@ docker compose up -d --build gateway backend admin-backend frontend admin-fronte
 
 ```bash
 cd <repo>
+cp .env.example                    .env            # 跨服务共享密钥（AUTH_SECRET / DECIS_API_KEY）
 cp agent-backend/config.example.yaml agent-backend/config.yaml
 cp agent-backend/.env.example      agent-backend/.env
 cp admin-backend/.env.example      admin-backend/.env
@@ -595,10 +607,11 @@ cp admin-backend/.env.example      admin-backend/.env
 
 | 文件 | 变量 | 容器取值 |
 |---|---|---|
+| `.env`（仓库根） | `AUTH_SECRET` | 两侧同值，**只写这一处**（≥32 字节随机；生成命令见根 `.env.example`） |
+| | `DECIS_API_KEY` | agent 与 laya 同值，**只写这一处**；不部署 laya 可留空 |
 | `agent-backend/.env` | `PUBLIC_BASE_URL` | `http://<宿主 LAN IP>:82`（存在外部 MCP 时；全在 compose 内则 `http://backend:3000`，见 [§6.3](#63-public_base_url-与容器宿主放通)） |
 | | `ADMIN_BACKEND_URL` | `http://admin-backend:3001` |
 | | `INTENT_FOCUS_BASE_URL` | `http://laya:8000`（不部署 laya 则留空，意图聚焦降级） |
-| | `AUTH_SECRET` | 与 `admin-backend/.env` **同值**（≥16 字符） |
 | `admin-backend/.env` | `OPT_AGENT_BACKEND_URL` | `http://backend:3000` |
 | | `PLATFORM_DATA_DIR` / `OPT_AGENT_ROOT` | `./.platform-data` / `./.opt-agent`（与 bind mount 一致） |
 | | `STORAGE_DRIVER` / `MYSQL_HOST` | `mysql` / `mysql` |
@@ -606,7 +619,7 @@ cp admin-backend/.env.example      admin-backend/.env
 | | `ONTO_MARKET_DIR` | `/opt/onto_market`（宿主机无本体市场则留空） |
 | | `REGISTER_LINK_PUBLIC_BASE_URL` | `http://<宿主 LAN IP>:82/register` |
 
-部署 `laya` 时还要建 `laya-service/.env`（**没有** `.example`，仅 `DECIS_API_KEY`，须与 `agent-backend/.env` 同值；不一致会拒绝启动）。
+部署 `laya` 无需单独建 env 文件：`DECIS_API_KEY` 取自仓库根 `.env`，compose 以 `environment` 白名单只把这一个键投给 laya（不整份灌入，避免 `AUTH_SECRET` 进入推理容器）。
 `ocr` / `jev` / `bom` / `fresh` 的 `.env` 也在 gitignore 内，compose 标了 `required: false`：缺失不影响启动但能力降级
 （`jev` 缺 `TYPESAFE_API_KEY` 时工具返回可读错误；`fresh` 缺 LLM Key 时表格单仍可用）。从各自 `.env.example` 复制并按需填 Key。
 
@@ -695,7 +708,8 @@ curl -s -o /dev/null -w '%{http_code}\n' http://<宿主 IP>:82/admin/
 
 | 现象 | 原因 |
 |---|---|
-| compose 直接报 `env file not found` | 忘建 `agent-backend/.env` / `admin-backend/.env` |
+| compose 直接报 `env file not found` | 忘建仓库根 `.env` / `agent-backend/.env` / `admin-backend/.env` |
+| 服务报"缺少 AUTH_SECRET" | 仓库根 `.env` 未建或 `AUTH_SECRET` 为空（两侧都从这里取，不再看服务 `.env`） |
 | 服务起来但互相 401/超时 | 照抄了 `.env.example` 的 `127.0.0.1`，未改服务名 |
 | 工具全部超时、日志无连接 | 平台内 MCP `url` 仍是 `localhost:81xx` |
 | 文件签名直链打不开 / 回写 403 | `PUBLIC_BASE_URL` 与真实入口不一致，或改过 `FILE_SIGN_SECRET` |

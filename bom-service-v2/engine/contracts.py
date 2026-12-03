@@ -1,6 +1,10 @@
 """Reject malformed or ambiguous model suggestions before using them."""
 
 
+class MappingIncomplete(ValueError):
+    """子表没能映射出关键字段：是映射问题，不是文件读不出来。"""
+
+
 def messages(result):
     for key in ('errors', 'warnings'):
         if not isinstance(result.get(key), list):
@@ -39,7 +43,7 @@ def validate_mapping(result, source_headers, target_headers, target_item, target
             raise ValueError(f'映射重复或目标字段被排除: {source!r} -> {target!r}')
         sources.add(source); targets.add(target); pairs.append((source, target))
     if target_item not in targets:
-        raise ValueError('缺少物料编号映射')
+        raise MappingIncomplete('缺少物料编号映射')
     if target_position and target_position not in targets:
-        raise ValueError('目标表有位置号，但子表未能映射位置号')
+        raise MappingIncomplete('目标表有位置号，但子表未能映射位置号')
     return pairs

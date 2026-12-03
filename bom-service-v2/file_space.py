@@ -58,21 +58,34 @@ def download_workbook(url, path):
     return target
 
 
-def accept_child_name(name, seen):
-    if (len(seen) >= MAX_CHILDREN or name.casefold() in seen or Path(name).suffix.lower() not in EXCEL_SUFFIXES or
-            name.startswith(("~$", ".")) or any(ch in '<>:"/\\|?*' or ord(ch) < 32 for ch in name) or
-            name.rstrip(" .") != name or name.split(".")[0].upper() in WINDOWS_DEVICES):
-        raise ValueError("子 BOM 数量、Excel 文件名或重复名称不符合要求")
-    seen.add(name.casefold())
+def child_name_reason(name, seen):
+    """文件名不合格时返回原因，合格返回 None。重名只跳过后来者，不整包失败。"""
+    if name.casefold() in seen:
+        return "与包内已有文件重名（不同目录的同名文件会被拍平到同一层）"
+    if Path(name).suffix.lower() not in EXCEL_SUFFIXES:
+        return "不是 Excel 工作簿"
+    if name.startswith(("~$", ".")):
+        return "临时文件或隐藏文件"
+    if any(ch in '<>:"/\\|?*' or ord(ch) < 32 for ch in name):
+        return "文件名含非法字符"
+    if name.rstrip(" .") != name:
+        return "文件名以空格或点结尾"
+    if name.split(".")[0].upper() in WINDOWS_DEVICES:
+        return "文件名与系统保留名冲突"
+    return None
 
 
 def check_child(path):
     if workbook_type(path) != path.suffix.lower():
-        raise ValueError(f"{path.name} 的文件后缀与内容不一致")
+        raise ValueError("文件后缀与内容不一致")
 
 
 def unpack_children(archive, dest):
-    seen = set()
+    """解出子 BOM，返回被跳过的 [(文件名, 原因)]；解出的文件落在 `dest`。
+
+    单份文件不合法只跳过并上报，整包失败只留给 ZIP 损坏或一份可用文件都没有。
+    """
+    seen, skipped, overflow = set(), [], 0
     dest.mkdir()
     try:
         with ZipFile(archive) as z:
@@ -90,17 +103,34 @@ def unpack_children(archive, dest):
                         name = name.encode("cp437").decode("gbk")
                     except UnicodeError:
                         pass
-                accept_child_name(name, seen)
+                if len(seen) >= MAX_CHILDREN:
+                    overflow += 1
+                    continue
+                reason = child_name_reason(name, seen)
+                if reason:
+                    skipped.append((name, reason))
+                    continue
                 if i.file_size > MAX_FILE:
-                    raise ValueError("单份子 BOM 超过 32 MiB")
+                    skipped.append((name, "单个文件超过 32 MiB"))
+                    continue
                 dest_file = dest / name
-                with z.open(i) as src, dest_file.open("xb") as out:
-                    shutil.copyfileobj(src, out, 65536)
-                check_child(dest_file)
+                try:
+                    with z.open(i) as src, dest_file.open("xb") as out:
+                        shutil.copyfileobj(src, out, 65536)
+                    check_child(dest_file)
+                except ValueError as exc:
+                    dest_file.unlink(missing_ok=True)
+                    skipped.append((name, str(exc)))
+                    continue
+                seen.add(name.casefold())
     except BadZipFile:
         raise ValueError("子 BOM 包或其中的工作簿不是有效 ZIP") from None
+    if overflow:
+        skipped.append(("其余子 BOM", f"超过 {MAX_CHILDREN} 份上限，未解出"))
     if not seen:
-        raise ValueError("ZIP 内没有子 BOM 工作簿，请保留原物料编号文件名")
+        raise ValueError("ZIP 内没有可用的子 BOM 工作簿，请保留原物料编号文件名"
+                         + (f"（{len(skipped)} 份被跳过）" if skipped else ""))
+    return skipped
 
 
 WINDOWS_DEVICES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}

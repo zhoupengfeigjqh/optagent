@@ -8,12 +8,15 @@ try {
     $excel.Visible = $false
     $excel.DisplayAlerts = $false
     $excel.AutomationSecurity = 3
-    $book = $excel.Workbooks.Open($plan.input, 0, $true)
+    # 必须可写打开：只读工作簿上的 Font.Color / Interior 等格式设置会被忽略。
+    # 原文件不会被改动——下面立刻 SaveAs 到输出副本。
+    $book = $excel.Workbooks.Open($plan.input, 0, $false)
     $book.SaveAs($plan.output, 51)
     $sheet = $book.Worksheets.Item($plan.sheet)
     $operations = @($plan.operations | Sort-Object -Property after_row -Descending)
     foreach ($op in $operations) {
         $rows = @($op.rows)
+        $risks = @($op.risks)
         for ($i = $rows.Count - 1; $i -ge 0; $i--) {
             $at = [int]$op.after_row + 1
             [void]$sheet.Rows.Item($at).Insert()
@@ -26,6 +29,10 @@ try {
                     elseif ($v -is [bool]) { $cell.Value2 = [bool]$v }
                     else { $cell.Value2 = [double]$v }
                 }
+            }
+            if ($risks.Count -gt $i -and $risks[$i] -and $cells.Count -gt 0) {
+                # 有风险但已写入的行：整行红字
+                $sheet.Range($sheet.Cells.Item($at, 1), $sheet.Cells.Item($at, $cells.Count)).Font.Color = 255
             }
         }
     }
@@ -57,7 +64,7 @@ try {
             }
         }
         $ws.Rows.Item(1).Font.Bold = $true
-        $widths = @(18, 26, 36, 32, 36, 90, 90)
+        $widths = @(24, 12, 36, 18, 20, 12)
         for ($c = 1; $c -le $cols; $c++) { $ws.Columns.Item($c).ColumnWidth = $widths[$c - 1] }
     }
     $book.Save()

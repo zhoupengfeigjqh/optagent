@@ -2,12 +2,12 @@ from collections import Counter
 from .features import normalize_header
 
 DEFAULTS = {"review_score": .72, "review_margin": .10, "accept_score": .65,
-            "accept_margin": .07, "conflict_gap": .08, "min_samples": 3}
+            "accept_margin": .07, "min_samples": 3}
 
 TRIGGERS = {
-    "blank": "表头为空", "data_conflict": "仅按数据比较时，另一列明显更相似",
-    "competing_mapping": "多个子表列争用同一主表列", "no_rank": "07 没有可评分候选",
-    "low_score": "07 首选分数偏低", "close_ranks": "07 前两名分差不足",
+    "blank": "表头为空", "competing_mapping": "多个子表列争用同一主表列",
+    "no_rank": "07 没有可评分候选", "low_score": "07 首选分数偏低",
+    "close_ranks": "07 前两名分差不足",
 }
 DECISIONS = {"direct": "同名直配", "baseline": "沿用 07 建议",
              "auto_agreed": "双方一致，自动采纳", "review": "待人工确认"}
@@ -32,7 +32,7 @@ def ranked(row):
 
 
 def triage(row, target_counts, config):
-    """只看实际输入和 07 输出，避免用实验标签告诉程序哪一列是错的。"""
+    """同名直配直接采纳；其余按统计排序与阈值决定是否需要复核。"""
     candidates = ranked(row)
     first = candidates[0] if candidates else None
     margin = first["score"] - candidates[1]["score"] if len(candidates) > 1 else None
@@ -41,20 +41,9 @@ def triage(row, target_counts, config):
         flags.append("blank")
     if row["target"] is not None and target_counts[row["target"]] > 1:
         flags.append("competing_mapping")
-
     if row["method"] == "exact_header":
-        same = next(c for c in row["candidates"] if c["target_column"] == row["target"])
-        # 用纯数据分排查错表头，避免同名加分掩盖冲突。
-        min_samples = config["min_samples"]
-        if (row["child_non_empty_count"] >= min_samples
-                and same["target_non_empty_count"] >= min_samples and same["data_similarity"] is not None):
-            for candidate in candidates:
-                if (candidate["target_column"] != same["target_column"]
-                        and candidate["target_non_empty_count"] >= min_samples
-                        and candidate["data_similarity"] - same["data_similarity"] >= config["conflict_gap"]):
-                    flags.append("data_conflict")
-                    break
-    elif first is None:
+        return first, margin, flags
+    if first is None:
         flags.append("no_rank")
     elif "blank" not in flags:
         if first["score"] < config["review_score"]:
@@ -122,8 +111,6 @@ def decide(row, first, margin, flags, reply, config):
         return "review", None, "只有在线模型给出了候选。"
     if reply["target"] != first["target_column"]:
         return "review", None, "统计排序与在线模型的首选不同。"
-    if "data_conflict" in flags and first["target_column"] == row["target"] and row["method"] == "exact_header":
-        return "review", None, "双方都选了同名列，但纯数据明显支持另一列，需人工确认。"
     min_samples = config["min_samples"]
     if (row["child_non_empty_count"] < min_samples or first["target_non_empty_count"] < min_samples
             or margin is None or margin < config["accept_margin"] or first["score"] < config["accept_score"]

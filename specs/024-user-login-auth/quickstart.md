@@ -8,8 +8,9 @@
 
 1. 四侧本地门禁已通过（各子项目 `package.json` 的单命令门禁）。
 2. 环境变量已配置：
-   - `admin-backend/.env(.local)`：`PLATFORM_DATA_DIR`、`OPT_AGENT_ROOT`、`AUTH_SECRET`（必填）、`AUTH_TOKEN_TTL_SECONDS`（可选）。
-   - `agent-backend/.env(.local)`：`OPT_AGENT_ROOT`、`AUTH_SECRET`（**与 admin 侧一致**，可选——缺失即回退单用户模式）。
+   - `.env`（仓库根）：`AUTH_SECRET`（唯一真源，两侧共用；admin 侧必填、agent 侧缺失即回退单用户模式）。
+   - `admin-backend/.env(.local)`：`PLATFORM_DATA_DIR`、`OPT_AGENT_ROOT`、`AUTH_TOKEN_TTL_SECONDS`（可选）。
+   - `agent-backend/.env(.local)`：`OPT_AGENT_ROOT`、`PUBLIC_BASE_URL` 等本服务私有项。
 3. 服务已启动：admin-backend（`3001`）、agent-backend（`3000`）、frontend（`5173` dev / 网关 `82` prod）。
 
 > 本地直连开发经 Vite 代理：`/api` → `3000`、`/api/admin` → `3001`（同源，Cookie 自动携带）。

@@ -118,11 +118,8 @@ intent_focus:
   max_capabilities: 96
 ```
 
-`agent-backend/.env.local`：
-
-```bash
-DECIS_API_KEY=与 laya 容器一致的值
-```
+`DECIS_API_KEY`（2026-12-03 起）只写**仓库根 `.env`**：agent 与 laya 共用一份，compose 以
+`environment` 白名单单独注入 laya；`agent-backend/.env(.local)` 不再保存。
 
 ### 6.3 启动后端并发送一轮
 

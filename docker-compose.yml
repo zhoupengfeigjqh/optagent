@@ -92,10 +92,12 @@ services:
     container_name: optagent-laya
     ports:
       - "8103:8000"
-    env_file:
-      - path: ./laya-service/.env
-        required: false
+    # 2026-12-03: DECIS_API_KEY 是 agent-backend ↔ laya 的跨服务同值密钥，值在仓库根 .env。
+    # 这里用 environment 白名单逐键注入，而不是 env_file 整份灌入——后者会把 AUTH_SECRET
+    # 一并带进推理容器，等于给不需要它的服务发登录签发密钥。
+    # 用 `${VAR:-}` 而非 `${VAR:?}`：未部署 laya 的机器不应在 compose 解析期就失败。
     environment:
+      - DECIS_API_KEY=${DECIS_API_KEY:-}
       - DECIS_SHUTDOWN_GRACE_MS=25000
     mem_limit: 6g
     restart: unless-stopped
@@ -110,7 +112,10 @@ services:
     # 2026-11-26: single source -- container-form values (incl. PUBLIC_BASE_URL,
     # ADMIN_BACKEND_URL, INTENT_FOCUS_BASE_URL) all live in agent-backend/.env.
     # No `environment:` overrides any more: one parameter, one owner.
+    # 2026-12-03: AUTH_SECRET 是"两侧 MUST 同值"的部署点共享密钥，唯一位于仓库根 .env；
+    # 先加载根文件、再加载服务文件（后者覆盖前者），服务文件不再各存一份。
     env_file:
+      - ./.env
       - ./agent-backend/.env
     volumes:
       - ./agent-backend/config.yaml:/app/config.yaml:ro
@@ -121,6 +126,7 @@ services:
   # 账号域数据库（028/029）。仅 compose 内网可达：不发布端口，宿主机连不上（有意为之）。
   # 参数只在一个地方：./admin-backend/.env 的 MYSQL_DATABASE / MYSQL_USER /
   # MYSQL_PASSWORD / MYSQL_ROOT_PASSWORD（该文件同时注入 admin-backend，避免两处抄同一口令）。
+  # 注意 AUTH_SECRET 不在该文件（2026-12-03 起移到仓库根 .env），故 mysql 容器拿不到它。
   # 首次启动（数据卷为空）自动执行 schema.sql 建表与种子；之后的 DDL 变更按该文件头部的
   # 升级说明手工应用。备份走 mysqldump（见 specs/029-account-mysql-alignment/quickstart.md §7）。
   mysql:
@@ -159,8 +165,12 @@ services:
     build: ./admin-backend
     container_name: optagent-admin-backend
     hostname: optagent-admin-backend
+    # 其余参数在服务自己的 .env；只从仓库根 .env 取它需要的 AUTH_SECRET（白名单，不整份灌入，
+    # 避免把 root .env 里 laya 用的 DECIS_API_KEY 也带进平台进程）。
     env_file:
       - ./admin-backend/.env
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET:?仓库根 .env 缺少 AUTH_SECRET（两侧签发/验签同一份）}
     volumes:
       - ./admin-backend/.platform-data:/app/.platform-data
       - ./agent-backend/.opt-agent:/app/.opt-agent
