@@ -251,6 +251,17 @@ export interface StopResponse {
   stopped: boolean
 }
 
+/**
+ * 034 v1.4：取消未完成轮次的响应。
+ *
+ * `cancelled: false` 表示服务端判定「没有可取消的轮次」（已收口或从未开始），
+ * 属幂等结果而非错误——前端据此直接以权威历史收敛即可。
+ */
+export interface CancelTurnResponse {
+  cancelled: boolean
+  message_id: string | null
+}
+
 
 export interface SendMessageRequest {
   content: string

@@ -1,5 +1,5 @@
 
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { MAX_MESSAGE_CHARS } from '../api/messages'
 import type { ErrorInfo, FeedbackValue, FileReference, ToolTip } from '../api/types'
@@ -126,11 +126,22 @@ export function useChatPanel() {
       skipTermCheck?: boolean
       skill?: string | null
     },
-    options: { settleBeforeReturn?: boolean; reuseClientMessageId?: string } = {},
+    options: {
+      settleBeforeReturn?: boolean
+      reuseClientMessageId?: string
+      /** 034 v1.4：仅「重试未完成轮」这条出口可以绕过未完成守卫 */
+      allowUnfinished?: boolean
+    } = {},
   ): Promise<boolean> {
     // 034：服务端仍有轮次在跑（刷新后本端未接流）→ 同一会话不允许再起一轮
     if (blockedByRunningTurn(threads.running.value, chat.phase.value)) {
       toast.push('info', '本轮仍在生成中，请等待完成或先停止本轮')
+      return false
+    }
+    // 034 v1.4：上一轮未生成回复时不允许开新一轮。放行会让那条无人回答的提问留在历史里，
+    // 下一轮的上下文把它重新喂给模型（用户看到的就是"发新问题、答的像旧问题"）。
+    if (unfinishedTurn.value !== null && options.allowUnfinished !== true) {
+      toast.push('info', '本轮尚未生成回复，请先「重试」或「取消」后再发送')
       return false
     }
     // 033：预检窗口内再次进入一律忽略（Esc 走 stop，不经过这里）
@@ -243,13 +254,16 @@ export function useChatPanel() {
     await onSend({ content: turn.content, attachments: turn.attachments, skipTermCheck: true })
   }
 
-  function onRetryTurn(payload: { content: string; attachments: FileReference[] }): void {
+  function onRetryTurn(
+    payload: { content: string; attachments: FileReference[] },
+    options: { allowUnfinished?: boolean } = {},
+  ): void {
     if (sending.value) {
       return
     }
     // 033：重试是同一次意图 → 复用该轮的幂等键（重新生成才换新值）
     const reuseClientMessageId = chat.lastRetryableTurn.value?.clientMessageId
-    void onSend({ ...payload, skipTermCheck: true }, { reuseClientMessageId })
+    void onSend({ ...payload, skipTermCheck: true }, { reuseClientMessageId, ...options })
   }
 
   function onRetryFailedRun(): void {
@@ -274,19 +288,45 @@ export function useChatPanel() {
     void session.runningWatch.stopRun()
   }
 
+  /** 取消中：挡住重复点击（服务端 cancel 幂等，但重复请求会让按钮看起来没反应） */
+  const cancelling = ref(false)
+
   /**
    * 刷新后没有 `lastRetryableTurn` → 不复用幂等键，自然形成新一轮；
    * 同时 `useRunningThreadWatch` 会因 `running` 仍为 true 而继续观察。
+   *
+   * 这是「未完成态」的合法出口之一，故显式豁免 `onSend` 的未完成守卫。
    */
   function onRetryUnfinished(): void {
     const last = unfinishedTurn.value
     if (last === null) return
-    onRetryTurn({ content: last.content, attachments: last.attachments ?? [] })
+    onRetryTurn(
+      { content: last.content, attachments: last.attachments ?? [] },
+      { allowUnfinished: true },
+    )
+  }
+
+  /**
+   * 取消未完成的一轮（034 v1.4）。
+   *
+   * 成功后由 `threads.cancelUnfinishedTurn` 以权威历史收敛——`unfinished` 随之失效、输入解锁；
+   * 失败时保留标记与草稿，绝不假装已取消。
+   */
+  async function onCancelUnfinished(): Promise<void> {
+    if (cancelling.value) return
+    cancelling.value = true
+    try {
+      await threads.cancelUnfinishedTurn()
+    } finally {
+      cancelling.value = false
+    }
   }
 
 
   const prompt = useNextStepPrompt({
     streaming,
+    // 034 v1.4：未完成态与「本轮进行中」同等对待——建议卡片同样是发送入口
+    blocked: computed(() => unfinishedTurn.value !== null),
     currentAgent: agents.currentAgent,
     send: onSend,
     toast,
@@ -405,8 +445,10 @@ export function useChatPanel() {
     ...clarification,
     runningWithoutStream,
     unfinishedTurn,
+    cancelling,
     onStopRecovery,
     onRetryUnfinished,
+    onCancelUnfinished,
     onSend,
     onStop,
     onRegenerate,

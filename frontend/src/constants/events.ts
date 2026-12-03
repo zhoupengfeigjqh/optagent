@@ -61,3 +61,11 @@ export const FEEDBACK = {
   UP: 'up',
   DOWN: 'down',
 } as const
+
+/**
+ * 034 v1.4：用户主动取消未完成轮次时服务端写入的错误码。
+ *
+ * 它不是"失败"，只是这一轮被用户放弃——列表里 MUST 中性渲染，不得按错误告警，
+ * 否则用户自己点的取消会变成一条红字报错。
+ */
+export const CANCEL_ERROR_CODE = 'CANCELLED_BY_USER'

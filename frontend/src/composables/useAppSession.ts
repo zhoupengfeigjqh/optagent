@@ -28,6 +28,7 @@ import { createThreadsStore, type ThreadsStore } from './useThreads'
 import { createToastStore, type ToastStore } from './useToast'
 import { createUploadsStore, type UploadsStore } from './useUploads'
 import { createWorkspaceStore, type WorkspaceStore } from './useWorkspace'
+import { RUN_PHASE } from '../constants/events'
 import { MESSAGE_PAGE_SIZE } from '../constants/limits'
 import {
   readStoredThread,
@@ -224,6 +225,9 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     pageSize: MESSAGE_PAGE_SIZE,
     loadList: () => threads.loadList(),
     stopRun: (threadId) => threadsApi.stop(threadId).then(() => undefined),
+    // 本端在跑时尾部 user 行正被消费：不算「未生成回复」（034 v1.4，FR-018）
+    busy: () =>
+      chat.phase.value === RUN_PHASE.STREAMING || chat.phase.value === RUN_PHASE.PREPARING,
     toast,
   })
 

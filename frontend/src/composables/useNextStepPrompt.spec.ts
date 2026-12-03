@@ -20,15 +20,17 @@ const TIP: ToolTip = {
 
 const CARD: NextStepAction = { prompt: '看看产能瓶颈', tool_tips: [TIP] }
 
-function setup(options: { streaming?: boolean; agent?: boolean } = {}) {
+function setup(options: { streaming?: boolean; agent?: boolean; blocked?: boolean } = {}) {
   const streaming = ref<unknown | null>(options.streaming === true ? { phase: 'streaming' } : null)
   const currentAgent = ref<{ agent_name: string } | null>(
     options.agent === false ? null : { agent_name: 'demo' },
   )
+  // 034 v1.4：上一轮未生成回复时，建议卡片与输入框同源禁用
+  const blocked = ref(options.blocked === true)
   const send = vi.fn().mockResolvedValue(true)
   const toast = createToastStore()
-  const prompt = useNextStepPrompt({ streaming, currentAgent, send, toast })
-  return { prompt, streaming, currentAgent, send, toast }
+  const prompt = useNextStepPrompt({ streaming, blocked, currentAgent, send, toast })
+  return { prompt, streaming, blocked, currentAgent, send, toast }
 }
 
 describe('useNextStepPrompt —— 点卡片（2026-10-16）', () => {
@@ -43,6 +45,15 @@ describe('useNextStepPrompt —— 点卡片（2026-10-16）', () => {
 
   it('本轮进行中：不响应（避免在别人的通道上排队发送）', () => {
     const { prompt, send } = setup({ streaming: true })
+
+    prompt.onPickNextStep(CARD)
+
+    expect(prompt.pendingSuggestion.value).toBeNull()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('034 v1.4 未完成态（blocked）：卡片同上不响应，判据与输入框同源', () => {
+    const { prompt, send } = setup({ blocked: true })
 
     prompt.onPickNextStep(CARD)
 

@@ -207,6 +207,26 @@ describe('useRunningThreadWatch —— stopRun 与 unfinished（US4/US5）', () 
     scope.stop()
   })
 
+  it('unfinished：本端在跑（busy）时不算未完成，跑完再命中', async () => {
+    const busy = ref(false)
+    const { deps, running, messages } = harness({ busy: () => busy.value })
+    running.value = false
+    messages.value = [USER_MESSAGE]
+    const { scope, watch } = runWatch(deps)
+    await flush()
+
+    expect(watch.unfinished.value?.id).toBe('m_user')
+
+    // 点了重试：新一轮在跑，尾部那条 user 行正被消费，提示条必须立刻消失
+    busy.value = true
+    expect(watch.unfinished.value).toBeNull()
+
+    // 新一轮失败/中断后仍是「未生成回复」，提示条要能重新出现
+    busy.value = false
+    expect(watch.unfinished.value?.id).toBe('m_user')
+    scope.stop()
+  })
+
   it('unfinished：最后一条是 user 且无活跃轮次 → 命中；有 assistant 或 running → 不命中', async () => {
     const { deps, running, messages } = harness()
     running.value = false

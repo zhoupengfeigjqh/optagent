@@ -17,6 +17,8 @@ function makeSession(options: { activeThread?: string | null } = {}) {
   const send = vi.fn(async () => undefined)
   const phase = ref<string>(RUN_PHASE.IDLE)
   return {
+    // 034 v1.4：`onSend` 的未完成守卫会读它
+    runningWatch: { unfinished: ref(null) },
     chat: {
       draft: ref(''),
       phase,

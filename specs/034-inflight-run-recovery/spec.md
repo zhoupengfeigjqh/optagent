@@ -1,7 +1,7 @@
 # 034 进行中轮次的可见性与刷新恢复
 
 - 状态：待评审（`/speckit.specify` 已完善；**待澄清项：无**；未进入 plan）
-- 创建：2026-12-02 ｜ 最后更新：2026-12-02
+- 创建：2026-12-02 ｜ 最后更新：2026-12-03
 - 关联：002-conversation-runtime（轮次运行、SSE 与中断口径）、009-agent-data-isolation（**FR-016** 空会话判据、会话归属）、033-chat-turn-reliability（幂等键 `client_message_id`、`preparing` 状态、收尾一致性；本文修订其 **TR-5** 的前提）、032-turn-latency-optimization（流式状态与埋点）、015-scheduled-chat-tasks（后台触发同样走 `startRun`，随本特性获得可见性）
 - 与 033 的边界：**实时增量续流（033 P3 / TR-12~TR-18）不在本特性范围**。本特性只做「会话与本轮上下文在刷新/重启后仍然可见、状态可查、能重新接上本轮的存在」，即 L1（状态可查 + 轮询）。L2（断点续流、补齐已生成正文与工具卡片）仍归 033 P3。
 
@@ -27,7 +27,13 @@
 - **Q4**：刷新后 `running === true` 但本端未接流时，发送与停止入口如何处置？ → **A**：发送入口 MUST 禁用并给出可读原因（否则必定命中 `409 THREAD_RUN_ACTIVE`）；同时 MUST 提供「停止」入口，走既有 `POST /api/threads/:id/stop`，停止后本轮进入「未生成回复」。
 - **Q5**：刷新后是否允许切换到其它历史会话？ → **A**：允许。仅「本端正在收流」时禁止切换；「服务端在跑、本端未接流」不构成禁止理由，原会话保留「生成中」标记，删除时二次确认须说明会中断本轮。
 
-**待澄清项：无。** 上述五项为 specify/完善阶段收敛的口径，其中 Q4 / Q5 为按「避免确定性 409 + 保持可交互」补齐，随本规格评审一并确认。
+### Session 2026-12-03（v1.4，实现后实测反馈）
+
+- **Q6**：未完成态下，输入口是否仍允许直接发送新消息？ → **A：不再允许**（反转 FR-020 的初版口径）。实测发现「直接发送」会把同一条已落盘的 user 行留给历史：下一轮组装上下文时旧提问被再次送进模型，用户看到的现象就是「我发的是新问题，模型却像在重试旧问题」。未完成态 MUST 锁输入，只留「重试」「取消」两个出口。
+- **Q7**：「取消」怎么落盘？ → **A：取消即收口**。服务端在该轮 user 行之后追加一条 `role=assistant`、`status=failed`、`error.code=CANCELLED_BY_USER` 的记录，历史因此以 assistant 结尾。好处是派生判据无需新增字段即可自然失效，刷新后一致，且模型不会再看到「无人回答的提问」。被否决的是「纯前端消隐」（刷新后提示条复现、上下文仍脏）与「删除 user 行」（`history.jsonl` 是 append-only，需改写文件或 tombstone，且要处理 `first_turn_at`/摘要游标）。
+- **Q8**：点「重试」后提示条何时消失？ → **A：立即**。旧判据只看「服务端无活跃轮次 + 历史尾是 user」，而本轮由前端发起时 `running` 不会被置真、新一轮的 user 行要等收尾才回到前端，于是整段生成期提示条都赖着不走（实测复现）。判据 MUST 补上「本端是否有轮次正在跑（`PREPARING`/`STREAMING`）」这一维。
+
+**待澄清项：无。** 上述五项为 specify/完善阶段收敛的口径，其中 Q4 / Q5 为按「避免确定性 409 + 保持可交互」补齐，随本规格评审一并确认；Q6~Q8 为 v1.4 依实测反馈收敛，随本规格修订一并确认。
 
 ---
 
@@ -102,9 +108,9 @@
 
 | 编号 | 需求 | 验收 |
 |---|---|---|
-| FR-018 | 会话最后一条已落盘消息为 user 且 `running === false` 时，前端 MUST 标记「本轮未生成回复」并提供重试入口；文案 MUST 中性，MUST NOT 断言中断原因（可能是停止、断网或服务重启） | 组件测试：停止/重启两种来源同一文案；有重试入口 |
+| FR-018 | 会话最后一条已落盘消息为 user、`running === false` **且本端没有轮次正在跑**（`phase ∉ {PREPARING, STREAMING}`）时，前端 MUST 标记「本轮未生成回复」并提供「重试」「取消」两个入口；文案 MUST 中性，MUST NOT 断言中断原因（可能是停止、断网或服务重启） | 组件测试：停止/重启两种来源同一文案；两个入口都在；本端在跑时标记 MUST 不渲染 |
 | FR-019 | 该标记 MUST 由已落盘数据派生，MUST NOT 依赖新增持久化字段——进程崩溃时无法写任何收尾记录 | 组件测试：仅 user 行的历史 → 标记出现；一条 assistant 行（含 failed）→ 不出现 |
-| FR-020 | 该标记 MUST NOT 阻断新的发送；「重试」视为新一轮（新的 `client_message_id`），MUST NOT 与本轮遗留内容错配 | 组件测试：重试后历史新增一对消息；无消息覆盖或错序 |
+| FR-020 | **（v1.4 修订，反转初版口径）** 该标记存在期间，发送入口 MUST 禁用（Enter、发送按钮、工具栏、首屏卡片、下一步卡片五处同源拦截），用户 MUST 只能「重试」或「取消」；「重试」视为新一轮（新的 `client_message_id`），MUST NOT 与本轮遗留内容错配 | 组件测试：五处入口均不可发；`onSend` 被统一守卫拒绝且草稿与附件保留；重试后历史新增一对消息；无消息覆盖或错序 |
 
 ### 4.5 交互可用性（P2）
 
@@ -124,6 +130,15 @@
 | FR-027 | 列表接口 MUST NOT 引入 N+1：正常路径只读各会话的 `meta.json` + 进程内活跃判定；唯一例外是 FR-005 界定的少量条目 | 代码检查 + 集成：会话列表请求不逐条读取 `history.jsonl` |
 | FR-028 | 列表接口的 P95 口径与实测结果 MUST 记录在 `plan.md`（本机、预热 5 次、样本 ≥ 20） | 报告：口径与数值可复测 |
 | FR-029 | 单文件 MUST NOT 超过 500 行（原则二）；前端轮询与「未完成轮次」判定 MUST 落在独立模块，`composables/useChatStream.ts` 行数 MUST NOT 增长 | 检查：行数门禁；新增模块 ≤ 200 行 |
+
+### 4.7 未完成轮次的撤回与收口（P1，v1.4）
+
+| 编号 | 需求 | 验收 |
+|---|---|---|
+| FR-030 | 点「重试」后，未完成标记 MUST 立即消失（MUST NOT 等到新一轮收尾）；若该次重试失败或中断，标记 MUST 在轮次结束后重新出现且指向**最新**那条未收口的 user 行 | 组件测试：点击后同步消失；重试中断后再次出现且 `unfinished` 指向新消息 |
+| FR-031 | 「取消」MUST 走 `POST /api/threads/:id/cancel-turn`：服务端在该轮 user 行之后追加一条 `role=assistant`、`status=failed`、`error.code=CANCELLED_BY_USER` 的记录；成功响应 `{ cancelled: true, message_id }`，无未完成轮时幂等返回 `{ cancelled: false, message_id: null }` | 集成测试：尾为 user → 追加一行且尾为 assistant；尾已是 assistant → 幂等返回 false；连续两次调用只产生一行 |
+| FR-032 | 「取消」成功后输入区 MUST 解锁并以**服务端权威历史**为准（刷新详情，不只改本地缓存）；取消失败 MUST NOT 假装已取消——提示错误并保留标记与草稿 | 集成 + 组件测试：成功后 `unfinished` 为假；网络失败 → 提示且标记仍在 |
+| FR-033 | `running === true`（服务端在跑）时取消 MUST 返回 `409 THREAD_RUN_ACTIVE`，前端 MUST 引导走「停止本轮」；cancel-turn MUST NOT 写入任何记录 | 集成测试：活跃轮次时 409 且历史不变 |
 
 ## 5. 术语与口径
 
@@ -282,17 +297,19 @@
   - `domain/run-finalize.ts`：`done`/`error` 只追加 assistant；`aborted` 不追加；
   - `routes/chat.ts`：`startRun` 后写 `first_turn_at` + user 行；收尾 `touch` 保留；失败日志；
   - `routes/threads.ts`：list 传入活跃判据并返回 `running`；
-  - `domain/history.ts`：按 `client_message_id` 复用已落盘 user 行的查询（扩展既有 `findByClientMessageId`）。
+  - `domain/history.ts`：按 `client_message_id` 复用已落盘 user 行的查询（扩展既有 `findByClientMessageId`）；
+  - **新增（v1.4）** `domain/turn-abandon.ts`：取消收口记录的构造（纯函数，判定「尾是否为 user」与记录内容）；
+  - **新增（v1.4）** `routes/chat.ts`：`POST /api/threads/:id/cancel-turn`。
 - **前端**：
   - `views/WorkbenchView.vue`：恢复判据改为「以详情为准」；切换可用性拆分「本端在收流 / 服务端在跑」；
-  - `composables/useThreads.ts`：列表项 `running` 透传；未完成轮次的派生；
-  - **新增** `composables/useRunningThreadWatch.ts`：有界轮询；
-  - `composables/useAppSession.ts`：接线；
-  - `composables/useChatPanel.ts`：`onSend` 首行守卫（`running && !streaming` → 拒绝并提示，行数不得增长出模块上限）；
-  - `components/chat/*`：「仍在生成中」提示、「本轮未生成回复 + 重试」、停止入口、发送禁用原因；
+  - `composables/useThreads.ts`：列表项 `running` 透传；未完成轮次的派生；**（v1.4）** `cancelTurn()` 走新端点并刷新权威历史；
+  - **新增** `composables/useRunningThreadWatch.ts`：有界轮询；**（v1.4）** `unfinished` 增加「本端在跑」维度（注入 `busy`）；
+  - `composables/useAppSession.ts`：接线（`busy` 取自 `chat.phase`）；
+  - `composables/useChatPanel.ts`：`onSend` 首行守卫（`running && !streaming` → 拒绝并提示，行数不得增长出模块上限）；**（v1.4）** 未完成态同一守卫（重试路径显式豁免）；
+  - `components/chat/*`：「仍在生成中」提示、「本轮未生成回复 + 重试 / 取消」、停止入口、发送禁用原因；**（v1.4）** 已取消轮的中性渲染（MUST NOT 走错误提示）；
   - `components/layout/HistorySidebar.vue` 与会话条目：`running` 标记（无障碍文本）；切换禁用条件改为「本端在收流」；
-  - `api/types.ts`：`Conversation.running`。
-- **契约**：`GET /api/threads` 每项 +1 可选字段 `running`；`meta.json` +1 可选字段 `first_turn_at`；复用既有 `POST /api/threads/:id/stop`；无新增端点、无新增错误码、SSE 事件不变。
+  - `api/types.ts`：`Conversation.running`、`CancelTurnResponse`。
+- **契约**：`GET /api/threads` 每项 +1 可选字段 `running`；`meta.json` +1 可选字段 `first_turn_at`；复用既有 `POST /api/threads/:id/stop`；**（v1.4）新增 `POST /api/threads/:id/cancel-turn`**（200 `{ cancelled, message_id }`，活跃轮次 409 `THREAD_RUN_ACTIVE`）；SSE 事件不变。
 - **管理端**：零改动（不涉及平台侧数据流）。
 
 ## 11. 待修订的上游条文（与实现同批回写）
@@ -322,4 +339,6 @@
 | 2026-12-02 | 初稿：依据用户报告的「等 MCP 时刷新会话消失」与三次讨论，确定三处缺口（可见性 / 写入先行 / 恢复判据）与四层目标；明确与 033 P3 的边界（本特性只做 L1）；列出六条待修订上游条文、六条风险 |
 | 2026-12-02 | v1.1（specify 完善）：补 `Clarifications`（Q1~Q5，含发送禁用与停止入口、切换允许的口径）与「待澄清项：无」；每个用户故事补「为什么是这个优先级」「独立测试」；新增「边界情况」（10 条）与「关键实体」（6 个）；4.5 改名为「交互可用性」并新增 **FR-024**（`running` 时发送禁用与草稿保留）、**FR-025**（停止入口走既有 `stop`），原 4.6 需求顺延为 **FR-026~029**；FR-016 补「恢复在途呈现加载态、不得先渲染空态」；成功标准量化为 SC-1~SC-6（含 4 类等待、5 例空壳构造、读取次数与 P95 口径）；假设补「`running` 是瞬时快照」「页面隐藏可暂停轮询」；影响面补 `useChatPanel` 守卫、ChatPanel 停止入口、HistorySidebar 禁用条件；新增风险 **R7**（双状态源）与 **R8**（轮询与收尾刷新并发）。需求条数 27 → 29 |
 | 2026-12-02 | v1.2（`/speckit.analyze` 后修订）：FR-016 明确恢复加载态为「视图本地、不复用列表 `loading`」；SC-1 统一为「3 次加载中位 < 1s 且全程无手动操作」。其余为 plan/tasks 层修订（轮询静默合并、覆盖率阈值、R5 依据既有 `DELETE` 实现、补充 T059/T060），需求条数不变 |
+| 2026-12-02 | v1.3（第二轮 analyze 后修订）：FR-017 明确轮询间隔为 composable 参数（不新增 env/配置）；术语表标注「本特性 reattach 即轮询」，消除与 plan/tasks 的措辞差异。需求条数不变 |
+| 2026-12-03 | v1.4（实测反馈修订）：**FR-020 语义反转**——未完成态 MUST 锁输入，只留「重试」「取消」；FR-018 判据补「本端没有轮次正在跑」，修掉「点重试后提示条赖着不走」；新增 **FR-030**（重试即时撤回与失败后重新出现）、**FR-031**（取消走 `POST /api/threads/:id/cancel-turn`，以 `CANCELLED_BY_USER` 收口历史）、**FR-032**（取消后以权威历史收敛、失败不假装成功）、**FR-033**（活跃轮次取消返回 409 且不写记录）；影响面增 `domain/turn-abandon.ts` 与取消端点。需求条数 29 → 33 |
 | 2026-12-02 | v1.3（第二轮 analyze 后修订）：FR-017 明确轮询间隔为 composable 参数（不新增 env/配置）；术语表标注「本期 reattach 即轮询」，消除与 plan/tasks 的措辞差异。需求条数不变 |

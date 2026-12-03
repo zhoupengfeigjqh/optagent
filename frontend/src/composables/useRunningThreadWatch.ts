@@ -15,6 +15,13 @@ export interface RunningThreadWatchDeps {
   loadList(): Promise<void>
   /** 停止服务端仍在跑的轮次（刷新后本端未接流时的唯一入口） */
   stopRun(threadId: string): Promise<void>
+  /**
+   * 本端是否有轮次正在跑（`PREPARING` / `STREAMING`）。
+   *
+   * 缺了它就会误判：由前端发起的新一轮里，`running` 不会被置真、新 user 行也要等收尾才回到
+   * 客户端，于是历史尾部一直停在上一轮那条 user 行上，提示条会挂满整段生成期。
+   */
+  busy?: () => boolean
   toast?: ToastStore
   intervalMs?: number
   maxMs?: number
@@ -53,7 +60,8 @@ export function useRunningThreadWatch(deps: RunningThreadWatchDeps): RunningThre
   let watchedId: string | null = null
 
   const unfinished = computed<Message | null>(() => {
-    if (deps.running.value) return null
+    // 本端在跑 = 尾部那条 user 行正被这一轮消费，不是「无人回答」
+    if (deps.running.value || deps.busy?.() === true) return null
     const last = deps.messages.value.at(-1)
     return last !== undefined && last.role === 'user' ? last : null
   })

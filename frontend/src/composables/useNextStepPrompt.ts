@@ -6,6 +6,12 @@ import type { ToastStore } from './useToast'
 
 export interface NextStepPromptDeps {
   streaming: Readonly<Ref<unknown | null>>
+  /**
+   * 发送侧被别的原因锁住时的额外判据（034 v1.4：上一轮未生成回复）。
+   *
+   * 建议卡片是发送入口之一，判据必须与输入框同源，否则会出现"输入框点不动、卡片还能发"。
+   */
+  blocked?: Readonly<Ref<boolean>>
   currentAgent: Readonly<Ref<{ agent_name: string } | null>>
   send(
     payload: {
@@ -34,7 +40,7 @@ export function useNextStepPrompt(deps: NextStepPromptDeps): NextStepPrompt {
   const suggestionSending = ref(false)
 
   function onPickNextStep(action: NextStepAction): void {
-    if (streaming.value !== null) return
+    if (streaming.value !== null || deps.blocked?.value === true) return
     if (currentAgent.value === null) {
       toast.push('error', '请先选择数字人再发送')
       return

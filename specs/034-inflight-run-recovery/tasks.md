@@ -1,4 +1,4 @@
-# Tasks: 034 进行中轮次的可见性与刷新恢复
+﻿# Tasks: 034 进行中轮次的可见性与刷新恢复
 
 **Input**: `specs/034-inflight-run-recovery/`（`spec.md` / `plan.md` / `research.md` / `data-model.md` / `contracts/threads-api-delta.md` / `quickstart.md`）
 
@@ -306,3 +306,48 @@
 **未执行（需人工在浏览器中走查，未做）**
 
 - T028 / T036 / T041 / T057：`quickstart.md` 场景 A~D 的人工验证。对应行为已由自动化用例覆盖（等待期列表/详情、停止后仅 user 行、刷新后恢复并停止、空壳回退、删除进行中会话），但"杀进程后重启浏览器"这类端到端观察必须在真实环境中完成，本次未做。
+
+### 2026-12-03 —— v1.4 未完成轮次的锁输入与取消收口（T061~T068）
+
+**动因（实测两个缺陷）**：①未完成态输入口仍可发送，发送后旧提问留在历史里被下一轮重新读进上下文（用户视角＝"发新问题，答的像旧问题"）；②点「重试」后提示条一直挂到新一轮收尾（本地发起的轮次不置 `threads.running`、新 user 行要等 `done` 才回前端）。
+
+**后端**
+
+- **新增** `domain/turn-abandon.ts`：`buildCancelledTurn()`（尾为 user 才产出收口行；`status=failed` + `error.code=CANCELLED_BY_USER`）。
+- **新增** `POST /api/threads/:id/cancel-turn`（放 `routes/threads.ts`——`chat.ts` 已 530 行，超存量上限，不得借机增长）：活跃轮次 409 `THREAD_RUN_ACTIVE`；未收口尾部不存在时幂等返回 `cancelled=false`，不写任何记录。
+- 测试：`tests/unit/turn-abandon.spec.ts`（4 条）+ `tests/integration/threads.spec.ts` 新增 4 条（正常收口 / 幂等 / 空会话 / 活跃轮次 409）。
+
+**前端**
+
+- `useRunningThreadWatch`：注入 `busy?: () => boolean`，`unfinished` 增「本端在跑」维度；`useAppSession` 以 `chat.phase ∈ {PREPARING, STREAMING}` 接线。这一条同时修掉现象②与"发送后提示条原地存活"。
+- `useChatPanel.onSend`：新增未完成态统一守卫（`allowUnfinished` 仅重试路径豁免），保证 `useTermNormalize` 等旁路也过同一判据。
+- 入口同源拦截：`Composer`（Enter / 按钮）、`toolbarCanSend`、首屏问题卡片、下一步建议卡片（`useNextStepPrompt` 新增 `blocked` 依赖）。
+- `TurnRecoveryNotice`：`unfinished` 态改为「重试」「取消」两个出口，取消在途禁用并显示「取消中…」。
+- `useThreads.cancelUnfinishedTurn()`：先打端点，成功后 `refresh()` 以**权威历史**收敛（本地不猜收口行）；失败只提示、不改界面。
+- `MessageBubble`：`CANCELLED_BY_USER` 不走 `ErrorNotice`（用户自己取消不该变成红字告警）。
+- 测试：`useRunningThreadWatch`（busy 维度）、`useNextStepPrompt`（blocked）、`useChatPanel.retry`（守卫 / 重试豁免 / 取消成功与失败）、`ChatPanel`（未完成态锁输入 + 双动作 + 取消中）、`TurnRecoveryNotice`（双动作 / 在途态）、`MessageList`（已取消轮中性渲染）、`useThreads`（取消成功 / 失败 / 无选中）。另修 `ChatPanel.starters`、`useChatPanel.{preparing,nextSteps,attachmentOnly,retry}` 五个夹具缺桩导致的连带失败。
+
+**门禁与记录**
+
+- 后端 177 files / 2245 用例全绿；前端 148 files / 1675 用例全绿；两侧 `tsc` / `lint` 通过。
+- 覆盖率：后端 88.94 / 82.35 / 90.25 / 90.58（stmts/branch/funcs/lines）；前端 85.79 / 81.50 / 82.51 / 87.23。均过 80% 门槛。
+- 规格：`spec.md` v1.4（FR-018/FR-020 修订、新增 FR-030~FR-033、Q6~Q8、影响面与契约、修订记录）。
+
+**仍未执行（需人工在浏览器走查）**
+
+- 原 T028 / T036 / T041 / T057 不变；v1.4 另需人工确认三件事：未完成态输入区确实打不出字、点重试后提示条即时消失、点取消后刷新仍不再出现。
+
+## Phase 11: v1.4 未完成轮次的锁输入与取消收口（2026-12-03）
+
+**Goal**：实测反馈的两个缺陷——①未完成态输入口仍可发送，发送后旧提问被再次喂给模型；②点「重试」后提示条一直挂到新一轮收尾。规格见 `spec.md` v1.4（FR-018 / FR-020 修订，新增 FR-030~FR-033）。
+
+**Independent Test**：仅一条 user 行的历史 → 提示条出现且输入不可发；点重试 → 提示条即时消失；点取消 → 历史追加 `CANCELLED_BY_USER` 行、刷新后不再出现、输入解锁。
+
+- [x] T061 [P] `agent-backend/src/domain/turn-abandon.ts`：取消收口记录的构造（纯函数：仅当尾为 user 才产出记录）+ 单测
+- [x] T062 `agent-backend/src/routes/chat.ts`：`POST /api/threads/:id/cancel-turn`（活跃轮次 409、无未完成轮幂等 false）+ 集成测试
+- [x] T063 `useRunningThreadWatch`：`unfinished` 增加「本端在跑」维度（注入 `busy`），`useAppSession` 以 `chat.phase` 接线 + 单测
+- [x] T064 锁输入：`onSend` 统一守卫（重试路径豁免）+ `Composer` / `toolbarCanSend` / 首屏卡片 / 下一步卡片同源拦截 + 单测
+- [x] T065 `TurnRecoveryNotice`：`unfinished` 态「重试」「取消」双动作（取消中禁用），`ChatPanel` 接线 + 组件测试
+- [x] T066 `useThreads.cancelTurn()` + `useChatPanel.onCancelUnfinished()`：成功后以权威历史收敛，失败提示且不假装已取消 + 单测
+- [x] T067 已取消轮的中性渲染：`CANCELLED_BY_USER` 不走错误提示、保留「重试本轮」入口 + 组件测试
+- [x] T068 两侧全量测试与覆盖率门禁（≥80%）通过并记录结果

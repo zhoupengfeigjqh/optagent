@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import type { ErrorInfo, FileReference, Message, NextStepAction } from '../../api/types'
 import type { ThreadNextSteps } from '../../api/threads'
-import { MESSAGE_ROLE, MESSAGE_STATUS, RUN_PHASE } from '../../constants/events'
+import { CANCEL_ERROR_CODE, MESSAGE_ROLE, MESSAGE_STATUS, RUN_PHASE } from '../../constants/events'
 import { formatTimestamp } from '../../utils/format'
 import { visibleActions } from '../../utils/next-steps'
 import { countMatches } from '../../utils/segments'
@@ -130,8 +130,13 @@ const streamSegments = computed<StreamSegmentView[]>(() => {
  * 可重发时「重试本轮」，否则「重新获取」；两处各管一段生命周期，避免重复告警。
  */
 const errorInfo = computed<ErrorInfo | null>(() => props.message.error ?? null)
+/** 034 v1.4：用户取消留下的收口行——是记录，不是失败（正文已说明「本轮已取消」） */
+const isCancelled = computed(() => errorInfo.value?.code === CANCEL_ERROR_CODE)
 const showError = computed(
-  () => props.message.status === MESSAGE_STATUS.FAILED && errorInfo.value !== null,
+  () =>
+    props.message.status === MESSAGE_STATUS.FAILED &&
+    errorInfo.value !== null &&
+    !isCancelled.value,
 )
 
 const isActionable = computed(

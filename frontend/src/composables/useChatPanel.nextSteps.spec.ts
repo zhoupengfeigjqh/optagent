@@ -36,6 +36,8 @@ function makeSession(options: { agentSelected?: boolean; activeThread?: string |
     // 模拟"未选数字人 → 创建失败"：activeId 保持为空，聊天区不发生任何事
   })
   return {
+    // 034 v1.4：`onSend` 的未完成守卫会读它
+    runningWatch: { unfinished: ref(null) },
     chat: {
       draft: ref(''),
       phase: ref<string>(RUN_PHASE.IDLE),

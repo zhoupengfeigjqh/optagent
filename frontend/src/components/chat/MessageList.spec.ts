@@ -439,3 +439,37 @@ describe('MessageList —— 本轮状态的可见性（2026-11-26）', () => {
     expect(wrapper.find('.message-bubble').text()).toContain('上一条消息')
   })
 })
+
+/**
+ * 034 v1.4：取消未完成轮次后落的那条收口行。
+ *
+ * 它是用户自己的决定，不是失败——MUST NOT 变成红字报错，否则用户一点「取消」就挨一条告警。
+ */
+describe('MessageList —— 已取消轮的中性渲染（034 v1.4）', () => {
+  const CANCELLED_TURN: Message = {
+    id: 'm_cancelled',
+    role: 'assistant',
+    content: '本轮已取消，未生成回复。',
+    ts: '2026-12-03T10:00:00Z',
+    feedback: null,
+    status: 'failed',
+    error: { code: 'CANCELLED_BY_USER', message: '本轮已由用户取消' },
+  }
+
+  it('正文可见、不渲染错误提示（不当作失败告警）', () => {
+    const wrapper = mount(MessageList, {
+      props: { messages: [FAILED_TURN_USER, CANCELLED_TURN] },
+    })
+
+    expect(wrapper.text()).toContain('本轮已取消')
+    expect(wrapper.find('.error-notice').exists()).toBe(false)
+  })
+
+  it('真正的失败轮仍照常显示错误提示（不被这条规则连带吞掉）', () => {
+    const wrapper = mount(MessageList, {
+      props: { messages: [FAILED_TURN_USER, FAILED_TURN] },
+    })
+
+    expect(wrapper.find('.error-notice').exists()).toBe(true)
+  })
+})

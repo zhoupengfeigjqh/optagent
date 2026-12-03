@@ -130,8 +130,10 @@ const {
   // 034：刷新后本端未接流的两态（进行中 / 未完成）
   runningWithoutStream,
   unfinishedTurn,
+  cancelling,
   onStopRecovery,
   onRetryUnfinished,
+  onCancelUnfinished,
 } = useChatPanel()
 
 /**
@@ -150,7 +152,9 @@ const toolbarCanSend = computed(
   () =>
     canSendContent(chat.draft.value, skill.selected.value, mention.references.value.length) &&
     !sending.value &&
-    !preparing.value,
+    !preparing.value &&
+    // 034 v1.4：上一轮未生成回复时只能「重试」或「取消」，工具栏发送同源禁掉
+    unfinishedTurn.value === null,
 )
 
 
@@ -200,7 +204,8 @@ watch(
  * 未选数字人或本轮进行中时不响应（未选数字人的提示由 `threads.create()` 兜底）。
  */
 function onStarterClick(starter: AgentStarter): void {
-  if (!agentSelected.value || streaming.value !== null) return
+  // 034 v1.4：首屏卡片同样是发送入口，未完成态一律不响应
+  if (!agentSelected.value || streaming.value !== null || unfinishedTurn.value !== null) return
   void onSend({
     content: starter.prompt,
     attachments: [],
@@ -331,7 +336,9 @@ useChatEscape({
         v-else-if="unfinishedTurn"
         class="chat-panel__recovery"
         mode="unfinished"
+        :pending="cancelling"
         @retry="onRetryUnfinished"
+        @cancel="onCancelUnfinished"
       />
 
       <!-- 028 FR-034：计划进度条（单行，贴输入区；本轮结束淡出，不进历史） -->
@@ -354,7 +361,7 @@ useChatEscape({
       <Composer
         :model-value="chat.draft.value"
         :sending="sending"
-        :disabled="sending || preparing || runningWithoutStream"
+        :disabled="sending || preparing || runningWithoutStream || unfinishedTurn !== null"
         :references="mention.references.value"
         :mention-open="mention.open.value"
         :skill="skill.selected.value"

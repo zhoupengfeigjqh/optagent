@@ -7,6 +7,7 @@ import { getCurrentUser } from '../domain/current-user.js';
 import { userAgentsDir } from '../domain/dirs.js';
 import { defaultTitleOf, type ThreadSource } from '../domain/thread-store.js';
 import type { ToolCallRecord } from '../domain/tool-events.js';
+import { buildCancelledTurn } from '../domain/turn-abandon.js';
 import { ApiError } from '../server.js';
 
 const createBodySchema = {
@@ -190,6 +191,46 @@ export function registerThreadRoutes(app: FastifyInstance, ctx: AppContext): voi
     const { agentName } = resolveAgentScope(ctx, userId, { route: 'PATCH /api/threads/:id' });
     const meta = ctx.threadStore.rename(userId, agentName, threadId, title);
     return { thread_id: meta.threadId, title: meta.title };
+  });
+
+  /**
+   * 034 v1.4：取消未完成的一轮（把历史收口）。
+   *
+   * 与 `POST /api/threads/:id/stop` 的分工：stop 只中断**正在跑**的轮次，本轮随后仍是
+   * 「未生成回复」（这是 034 的核心能力，不能被自动收口掉）；cancel 是用户明确放弃这一轮，
+   * MUST 留下收口记录，否则那条提问会一直留在历史里被后续每一轮重新读进上下文。
+   */
+  app.post('/api/threads/:id/cancel-turn', async (req) => {
+    const userId = getCurrentUser().userId;
+    const { id: threadId } = req.params as { id: string };
+    const { agentName } = resolveAgentScope(ctx, userId, {
+      route: 'POST /api/threads/:id/cancel-turn',
+    });
+    ctx.threadStore.get(userId, agentName, threadId);
+    // 进行中的轮次不属于「未完成」：让调用方先 stop，避免把一条正在生成的行标记成已取消
+    if (ctx.runManager.hasActive(threadId)) {
+      throw new ApiError(409, 'THREAD_RUN_ACTIVE', '本轮仍在生成，请先停止本轮再取消');
+    }
+    const now = Date.now();
+    const record = buildCancelledTurn({
+      last: ctx.history.readAll(userId, agentName, threadId).at(-1),
+      agentName,
+      now,
+    });
+    // 幂等：已收口（或从未开始）时不写入，返回 false 让前端按「无需再取消」收敛
+    if (record === null) return { cancelled: false, message_id: null };
+    await ctx.history.append(userId, agentName, threadId, record);
+    ctx.loggers.logger.info(
+      {
+        event: 'chat.turn.cancelled',
+        user_id: userId,
+        agent_name: agentName,
+        thread_id: threadId,
+        message_id: record.id,
+      },
+      '用户取消了未完成的轮次',
+    );
+    return { cancelled: true, message_id: record.id ?? null };
   });
 
   app.delete('/api/threads/:id', async (req, reply) => {

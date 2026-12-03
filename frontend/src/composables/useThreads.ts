@@ -56,6 +56,8 @@ export interface ThreadsStore {
   select(id: string): Promise<boolean>
   loadMore(): Promise<void>
   refresh(): Promise<void>
+  /** 034 v1.4：取消未完成的一轮（服务端收口 + 以权威历史刷新）；返回是否成功 */
+  cancelUnfinishedTurn(): Promise<boolean>
   /**
    * 清空当前选中并回到空态（002 特性）。
    *
@@ -189,6 +191,25 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     } catch (cause) {
       error.value = toErrorInfo(cause)
     }
+  }
+
+  /**
+   * 034 v1.4：取消未完成的一轮，返回是否成功。
+   *
+   * 成功后 MUST 以服务端权威历史收敛（`refresh`），不能只改本地缓存：收口行由服务端生成，
+   * 本地猜不出它的 `id` 与时间；反过来，失败时也绝不能把界面改成"已取消"。
+   */
+  async function cancelUnfinishedTurn(): Promise<boolean> {
+    const threadId = deps.activeThreadId.value
+    if (threadId === null) return false
+    try {
+      await deps.threads.cancelTurn(threadId)
+    } catch (cause) {
+      deps.toast?.push('error', toUserMessage(toErrorInfo(cause), 'send-message'))
+      return false
+    }
+    await refresh()
+    return true
   }
 
   /**
@@ -369,6 +390,7 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
     select,
     loadMore,
     refresh,
+    cancelUnfinishedTurn,
     clearActive,
     remove,
     rename,

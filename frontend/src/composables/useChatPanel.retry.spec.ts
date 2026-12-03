@@ -24,6 +24,8 @@ function makeSession() {
   const send = vi.fn(async () => undefined)
   const recover = vi.fn()
   return {
+    // 034 v1.4：`onSend` 的未完成守卫会读它（默认不命中，即"没有未完成的轮次"）
+    runningWatch: { unfinished: ref(null) },
     chat: {
       draft: ref(''),
       phase: ref<string>(RUN_PHASE.IDLE),
@@ -57,6 +59,7 @@ function makeSession() {
       pendingInteraction: ref(null),
       refresh: vi.fn(async () => undefined),
       create: vi.fn(async () => undefined),
+      cancelUnfinishedTurn: vi.fn(async () => true),
       loadMore: noop,
     },
     search: {
@@ -443,5 +446,74 @@ describe('useChatPanel —— 033 幂等键的复用边界', () => {
       content: '帮我看看这份计划',
       attachments: [ATTACHMENT],
     })
+  })
+})
+
+/**
+ * 034 v1.4：未完成态只留两个出口（重试 / 取消），输入口必须锁死。
+ *
+ * 放行的代价不是"多一轮"，而是那条无人回答的 user 行会留在历史里，被下一轮重新读进上下文。
+ */
+describe('useChatPanel —— 034 v1.4 未完成轮次的锁输入与取消', () => {
+  const UNFINISHED = { id: 'm_u', role: 'user', content: '旧问题', ts: '', feedback: null }
+
+  function withUnfinished(session: Record<string, unknown>): void {
+    ;(session.runningWatch as { unfinished: { value: unknown } }).unfinished.value = UNFINISHED
+  }
+
+  it('未完成态：onSend 被拦下，不发请求、保留草稿', async () => {
+    const session = makeSession()
+    withUnfinished(session)
+    const { panel } = mountHarness(session)
+    const chat = session.chat as { draft: { value: string }; send: ReturnType<typeof vi.fn> }
+    const toast = session.toast as { push: ReturnType<typeof vi.fn> }
+    chat.draft.value = '这是新问题'
+
+    const ok = await panel.onSend({ content: '这是新问题', attachments: [] })
+
+    expect(ok).toBe(false)
+    expect(chat.send).not.toHaveBeenCalled()
+    expect(chat.draft.value).toBe('这是新问题')
+    expect(toast.push).toHaveBeenCalledWith('info', expect.stringContaining('重试'))
+  })
+
+  it('重试是合法出口：豁免守卫，照常把旧提问发出去', async () => {
+    const session = makeSession()
+    withUnfinished(session)
+    const { panel } = mountHarness(session)
+    const chat = session.chat as { send: ReturnType<typeof vi.fn> }
+
+    panel.onRetryUnfinished()
+    await flush()
+
+    expect(chat.send).toHaveBeenCalledTimes(1)
+    expect(chat.send).toHaveBeenCalledWith({ content: '旧问题', attachments: [] })
+  })
+
+  it('取消：调一次 cancelUnfinishedTurn，结束回到非取消中', async () => {
+    const session = makeSession()
+    withUnfinished(session)
+    const { panel } = mountHarness(session)
+    const threads = session.threads as { cancelUnfinishedTurn: ReturnType<typeof vi.fn> }
+
+    const pending = panel.onCancelUnfinished()
+    expect(panel.cancelling.value).toBe(true)
+    await pending
+
+    expect(threads.cancelUnfinishedTurn).toHaveBeenCalledTimes(1)
+    expect(panel.cancelling.value).toBe(false)
+  })
+
+  it('取消失败：不抛、退出取消中，标记由权威数据决定（本地不擅自清掉）', async () => {
+    const session = makeSession()
+    withUnfinished(session)
+    const threads = session.threads as { cancelUnfinishedTurn: ReturnType<typeof vi.fn> }
+    threads.cancelUnfinishedTurn.mockResolvedValue(false)
+    const { panel } = mountHarness(session)
+
+    await panel.onCancelUnfinished()
+
+    expect(panel.cancelling.value).toBe(false)
+    expect(panel.unfinishedTurn.value).toEqual(UNFINISHED)
   })
 })

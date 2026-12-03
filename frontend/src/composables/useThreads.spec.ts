@@ -487,3 +487,54 @@ describe('034 applySnapshot —— 静默写入轮询快照', () => {
     expect(store.total.value).toBe(1)
   })
 })
+
+describe('ThreadsStore.cancelUnfinishedTurn —— 034 v1.4 取消未完成轮次', () => {
+  it('成功：调一次 cancel-turn，并以权威详情收敛（末条变 assistant）', async () => {
+    const cancelTurn = vi.fn(async () => ({ cancelled: true, message_id: 'm_c' }))
+    const cancelled: Message = {
+      id: 'm_c',
+      role: 'assistant',
+      content: '本轮已取消，未生成回复。',
+      ts: '',
+      feedback: null,
+      status: 'failed',
+      error: { code: 'CANCELLED_BY_USER', message: '本轮已由用户取消' },
+    }
+    const { api, calls } = makeApi({ cancelTurn })
+    const { store, activeThreadId } = makeStore(api)
+    activeThreadId.value = 'th_1'
+    calls.detail.mockResolvedValue({ ...DETAIL_FIXTURE, total: 2, messages: [ONE_MESSAGE[0]!, cancelled] })
+
+    const ok = await store.cancelUnfinishedTurn()
+
+    expect(ok).toBe(true)
+    expect(cancelTurn).toHaveBeenCalledWith('th_1')
+    // 收敛以服务端为准：本地不猜收口行的 id / 时间
+    expect(store.messages.value.map((m) => m.id)).toEqual(['m-1', 'm_c'])
+  })
+
+  it('失败：提示错误、返回 false，且不刷新（界面不能假装已取消）', async () => {
+    const cancelTurn = vi.fn(async () => {
+      throw Object.assign(new Error('offline'), { code: 'NETWORK_ERROR' })
+    })
+    const { api, calls } = makeApi({ cancelTurn })
+    const { store, activeThreadId, toast } = makeStore(api)
+    activeThreadId.value = 'th_1'
+
+    const ok = await store.cancelUnfinishedTurn()
+
+    expect(ok).toBe(false)
+    expect(toast.push).toHaveBeenCalledWith('error', expect.any(String))
+    expect(calls.detail).not.toHaveBeenCalled()
+  })
+
+  it('没有选中会话：直接返回 false，不发任何请求', async () => {
+    const cancelTurn = vi.fn(async () => ({ cancelled: true, message_id: 'm_c' }))
+    const { api, calls } = makeApi({ cancelTurn })
+    const { store } = makeStore(api)
+
+    expect(await store.cancelUnfinishedTurn()).toBe(false)
+    expect(cancelTurn).not.toHaveBeenCalled()
+    expect(calls.detail).not.toHaveBeenCalled()
+  })
+})

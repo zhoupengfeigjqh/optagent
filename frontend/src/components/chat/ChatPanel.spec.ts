@@ -31,6 +31,7 @@ function makePanel(
     accessState?: 'idle' | 'loading' | 'ready' | 'blocked' | 'error'
     runningWithoutStream?: boolean
     unfinished?: Message | null
+    cancelling?: boolean
   } = {},
 ) {
   const noop = vi.fn()
@@ -99,8 +100,11 @@ function makePanel(
     // 034：刷新后本端未接流的两态（默认都不命中）
     runningWithoutStream: ref(options.runningWithoutStream ?? false),
     unfinishedTurn: ref(options.unfinished ?? null),
+    cancelling: ref(options.cancelling ?? false),
     onStopRecovery: noop,
     onRetryUnfinished: noop,
+    // 单独的 spy：与 onRetryUnfinished 共用同一个 `noop` 会让「点重试再点取消」的断言串味
+    onCancelUnfinished: vi.fn(),
     pendingUserMessage: ref(null),
     pendingInteraction: ref(null),
     interactionError: ref(null),
@@ -543,7 +547,7 @@ describe('034 —— 刷新后未接流的两态提示（US1 / US5）', () => {
     expect(panel.onStopRecovery).toHaveBeenCalledTimes(1)
   })
 
-  it('未完成轮次 → 渲染「未生成回复」，点重试转到 onRetryUnfinished', async () => {
+  it('未完成轮次 → 渲染「未生成回复」，点重试转到 onRetryUnfinished，点取消转到 onCancelUnfinished', async () => {
     const unfinished = { id: 'm_user', role: 'user', content: '你好', ts: '', feedback: null }
     const panel = makePanel({ unfinished: unfinished as Message })
     const wrapper = mountWith(panel)
@@ -552,9 +556,25 @@ describe('034 —— 刷新后未接流的两态提示（US1 / US5）', () => {
     const notice = wrapper.findComponent(TurnRecoveryNotice)
     expect(notice.props('mode')).toBe('unfinished')
     expect(wrapper.text()).toContain('本轮未生成回复')
+    // 034 v1.4：未完成态锁输入——只能走「重试」或「取消」
+    expect(wrapper.findComponent(Composer).props('disabled')).toBe(true)
 
-    await notice.get('button').trigger('click')
+    const [retry, cancel] = notice.findAll('button')
+    await retry!.trigger('click')
     expect(panel.onRetryUnfinished).toHaveBeenCalledTimes(1)
+
+    await cancel!.trigger('click')
+    expect(panel.onCancelUnfinished).toHaveBeenCalledTimes(1)
+  })
+
+  it('取消中 → 两个动作都禁用，文案改为「取消中…」', async () => {
+    const unfinished = { id: 'm_user', role: 'user', content: '你好', ts: '', feedback: null }
+    const wrapper = mountWith(makePanel({ unfinished: unfinished as Message, cancelling: true }))
+    await nextTick()
+
+    const buttons = wrapper.findComponent(TurnRecoveryNotice).findAll('button')
+    expect(buttons.map((button) => button.attributes('disabled'))).toEqual(['', ''])
+    expect(buttons[1]!.text()).toBe('取消中…')
   })
 
   it('两态都不命中 → 不渲染提示，输入不被锁', async () => {

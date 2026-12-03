@@ -80,6 +80,13 @@ function makePanel(options: { agent?: unknown; onSend?: ReturnType<typeof vi.fn>
     isFailed: ref(false),
     errorInfo: ref(null),
     sending: ref(false),
+    // 034 v1.4：首屏卡片是发送入口之一，点击时要读这两个判据
+    runningWithoutStream: ref(false),
+    unfinishedTurn: ref(null),
+    cancelling: ref(false),
+    onStopRecovery: noop,
+    onRetryUnfinished: noop,
+    onCancelUnfinished: noop,
     hasMessages: ref(false),
     pendingUserMessage: ref(null),
     pendingInteraction: ref(null),

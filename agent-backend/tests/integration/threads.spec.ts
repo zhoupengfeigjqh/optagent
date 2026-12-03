@@ -246,3 +246,76 @@ describe('034 存量兼容：无 first_turn_at 的旧会话（US6 / FR-003）', 
     expect(detail.messages.map((m) => m.content)).toEqual(['旧问题', '旧回答']);
   });
 });
+
+describe('034 v1.4 取消未完成轮次（FR-031 / FR-033）', () => {
+  const cancelTurn = (threadId: string) =>
+    app.inject({ method: 'POST', url: `/api/threads/${threadId}/cancel-turn` });
+
+  it('尾为 user → 追加一条 CANCELLED_BY_USER 的 assistant 行，历史随即收口', async () => {
+    const threadId = await createThreadId();
+    await ctx().history.append(USER, AGENT, threadId, { role: 'user', content: '没人回答的问题' });
+
+    const res = await cancelTurn(threadId);
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { cancelled: boolean; message_id: string | null };
+    expect(body.cancelled).toBe(true);
+    expect(body.message_id).toBeTruthy();
+
+    const rows = ctx().history.readAll(USER, AGENT, threadId);
+    expect(rows.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(rows.at(-1)?.status).toBe('failed');
+    expect(rows.at(-1)?.error?.code).toBe('CANCELLED_BY_USER');
+
+    const detail = (await threadDetail(threadId)).json() as {
+      messages: Array<{ role: string; status?: string; error?: { code: string } }>;
+    };
+    expect(detail.messages.at(-1)?.role).toBe('assistant');
+    expect(detail.messages.at(-1)?.error?.code).toBe('CANCELLED_BY_USER');
+  });
+
+  it('幂等：连续两次取消只写一行，第二次返回 cancelled=false', async () => {
+    const threadId = await createThreadId();
+    await ctx().history.append(USER, AGENT, threadId, { role: 'user', content: '只问一次' });
+
+    expect((await cancelTurn(threadId)).statusCode).toBe(200);
+    const again = await cancelTurn(threadId);
+    expect(again.statusCode).toBe(200);
+    expect((again.json() as { cancelled: boolean }).cancelled).toBe(false);
+
+    expect(ctx().history.readAll(USER, AGENT, threadId)).toHaveLength(2);
+  });
+
+  it('从未开始过的会话：无记录可取消，cancelled=false 且历史仍为空', async () => {
+    const threadId = await createThreadId();
+
+    const res = await cancelTurn(threadId);
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { cancelled: boolean }).cancelled).toBe(false);
+    expect(ctx().history.readAll(USER, AGENT, threadId)).toHaveLength(0);
+  });
+
+  it('轮次仍在跑 → 409 THREAD_RUN_ACTIVE 且不写任何记录', async () => {
+    const threadId = await createThreadId();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const run = ctx().runManager.startRun({
+      userId: USER,
+      threadId,
+      agent: gatedAgent(gate),
+      userMessage: '这条正在跑',
+      thinking: false,
+      clientMessageId: 'c_threads_cancel_0001',
+    });
+    await tick();
+
+    const res = await cancelTurn(threadId);
+    expect(res.statusCode).toBe(409);
+    expect((res.json() as { error: { code: string } }).error.code).toBe('THREAD_RUN_ACTIVE');
+    expect(ctx().history.readAll(USER, AGENT, threadId).map((m) => m.role)).toEqual(['user']);
+
+    release();
+    await run.settled;
+  });
+});
