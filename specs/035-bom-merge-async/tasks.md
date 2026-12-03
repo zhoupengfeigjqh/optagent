@@ -44,6 +44,7 @@
 - [x] T26 问题清单可定位性收口：加「编号」列（6 列，折叠时与行号并列）；拆 `EMPTY_ITEM_ID_KEEP/SKIP`；`REVIEW_COLUMNS` 带 `skipped` 统一写「未合并」；去掉 `UNMATCHED_LIMIT=50` 截断；新增 `MAPPING_INCOMPLETE`（`engine/contracts.MappingIncomplete`）；无插入行但有记录仍交付 xlsx；`summary` 问题条数改为表行数；删除提示类四项与 `critical` 字段
 - [x] T25 列匹配同名直配（FR-037）：`review.triage` 对 `exact_header` 直接返回（删 `data_conflict` 与 `conflict_gap`），`review.decide` 去掉"同名也要人工确认"分支；连带删除复核屏蔽原表头机制（`header_masked_for_review` / `suspected_wrong`）；冒烟加同名 + 数值撞车的 `direct` 断言
 - [x] T27 归因补齐（FR-040~045）：`planner.py` 无位置号时改 `DUPLICATE_ITEM` 并点明根因、`AMBIGUOUS_EXISTING_HIERARCHY` 结论词收口；`service.map_child` 空子表记 `EMPTY_CHILDREN`；`file_space.unpack_children` 单文件不合法只跳过并返回 `[(名称, 原因)]`（整包失败只留 ZIP 损坏/无可用文件）；`merge_job` 投影 `CHILD_SKIPPED`、`summary` 提示未被引用子 BOM、删掉 JSON 交付不可达的 `failed` 分支；`workbook_issues` 补三个新码 + 三条自检。顺带修正 `bom.job.done` 里 `rows=rows`（未定义名）的 NameError——成功交付后被队列兜底吞成 `bom.job.unhandled`，完成日志一直缺失
+- [x] T29 `问题清单` 缩放修复：UNO 新建 sheet 无视图设置，导出 xlsx 落成 `zoomScale="10"`（打开需手动放大）。`calc_writer.zoom_to` 显式钉 100% 并把活动 sheet 切回主表；`excel_write.ps1` 同语义（`ActiveWindow.Zoom = 100` 后 `$sheet.Activate()`）；冒烟加 `问题清单.sheet_view.zoomScale == 100` 断言
 - [x] T28 文档回写：`spec.md` §4.9 + FR-010/FR-045 + §6 第 10、11 条；`contracts/bom-merge-async.md` §4.3；`README.md` §3 公式缓存值、§4 压缩包与空子表口径；`smoke_test.py` 加「副本同名子 BOM 只跳过」与「summary 提示未被引用」断言
 
 ## 实现记录（补充）

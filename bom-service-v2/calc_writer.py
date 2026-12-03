@@ -19,6 +19,19 @@ def prop(name, value):
 WIDTHS = (2400, 1200, 3600, 1800, 2000, 1200)
 
 
+def zoom_to(doc, sheet, percent=100):
+    """把指定 sheet 的视图缩放钉住。
+
+    新建的 sheet 没有视图设置，导出 xlsx 时会被写成 zoomScale=10（整页缩放），
+    用户打开问题清单要先手动放大才能看。
+    """
+    controller = doc.getCurrentController()
+    if controller is None:
+        return
+    controller.setActiveSheet(sheet)
+    controller.ZoomValue = percent
+
+
 def _append_sheet(doc, name, rows):
     existing = set(doc.Sheets.ElementNames)
     final, index = name, 2
@@ -40,6 +53,7 @@ def _append_sheet(doc, name, rows):
                 sheet.getCellByPosition(c, 0).CharWeight = 150.0
     for index, width in enumerate(WIDTHS[:len(rows[0])]):
         sheet.Columns.getByIndex(index).Width = width
+    zoom_to(doc, sheet)
 
 
 def main(plan_path):
@@ -92,6 +106,8 @@ def main(plan_path):
                     sheet.getCellRangeByPosition(0, start + offset, len(values) - 1, start + offset).CharColor = 0xFF0000
         if plan.get("issues") is not None:
             _append_sheet(doc, plan.get("issue_sheet") or "问题清单", plan["issues"])
+            # 打开文件时仍停在主表：问题清单是待查清单，不是主视图
+            doc.getCurrentController().setActiveSheet(sheet)
         doc.storeToURL(Path(plan["output"]).as_uri(), (prop("FilterName", "Calc MS Excel 2007 XML"),))
     finally:
         try:

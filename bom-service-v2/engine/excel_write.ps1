@@ -66,6 +66,10 @@ try {
         $ws.Rows.Item(1).Font.Bold = $true
         $widths = @(24, 12, 36, 18, 20, 12)
         for ($c = 1; $c -le $cols; $c++) { $ws.Columns.Item($c).ColumnWidth = $widths[$c - 1] }
+        # 新建 sheet 的缩放可能沿用上一张表的视图；钉成 100% 再切回主表
+        $ws.Activate()
+        $excel.ActiveWindow.Zoom = 100
+        $sheet.Activate()
     }
     $book.Save()
     Write-Output 'OK'

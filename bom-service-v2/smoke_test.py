@@ -239,6 +239,7 @@ async def run(args, file_url, endpoint, written):
             assert entry["filename"] == f"产品A_{accepted['job_id']}.xlsx", entry
             assert entry["summary"].startswith("合并完成"), entry
             assert [cell.value for cell in book["问题清单"][1]] == ISSUE_HEADER
+            assert book["问题清单"].sheet_view.zoomScale == 100, book["问题清单"].sheet_view.zoomScale
             assert book["BOM"]["A5"].value == "PRIVATE_ROW_16"
             assert not is_red(book["BOM"]["A5"]), "无风险行不应标红"
             unmatched = issue_row(book, "未找到子 BOM")
