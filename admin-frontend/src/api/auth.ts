@@ -2,7 +2,7 @@
  * 登录鉴权 API（024 §2 + 028 §13 扩展）。
  *
  * `login` 支持 `user_id` 与 `phone` 二选一。注册（`/register`、`/register-links/{token}`）
- * 只由前台 `frontend` 调用，管理台没有注册入口，故本文件不再包含这两个接口。
+ * 只由前台 `agent-frontend` 调用，管理台没有注册入口，故本文件不再包含这两个接口。
  */
 import { http } from './http'
 import type { MeProfile } from './account-types'

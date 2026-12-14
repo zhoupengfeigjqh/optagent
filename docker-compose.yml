@@ -11,15 +11,16 @@ services:
     ports:
       - "82:80"
     depends_on:
-      - frontend
+      - agent-frontend
       - backend
       - admin-frontend
       - admin-backend
     restart: unless-stopped
     logging: *default-logging
 
-  frontend:
-    build: ./frontend
+  agent-frontend:
+    build: ./agent-frontend
+    # 服务键已改 agent-frontend；容器名保留 optagent-frontend，避免 optagent-agent-frontend 叠字
     container_name: optagent-frontend
     restart: unless-stopped
     logging: *default-logging

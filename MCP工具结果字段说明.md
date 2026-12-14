@@ -217,8 +217,8 @@ HTTP/1.1 202
 | 视图链接抽取（`viewUrl` / `filePath`） | `agent-backend/src/domain/view-links.ts` |
 | sidecar 落盘与读回（`view_links`） | `agent-backend/src/domain/tool-events.ts` |
 | 内置 `write_file` 的结构化结果 | `agent-backend/src/infra/builtin-tools.ts` |
-| 前端归一化（拼入口、去重、显示名） | `frontend/src/utils/view-link.ts` |
-| 前端点开分流（文件预览 / 同源面板 / 异源新标签） | `frontend/src/composables/usePreview.ts` |
+| 前端归一化（拼入口、去重、显示名） | `agent-frontend/src/utils/view-link.ts` |
+| 前端点开分流（文件预览 / 同源面板 / 异源新标签） | `agent-frontend/src/composables/usePreview.ts` |
 | 参考范本：同步 + 回写双产出 | `bom-service/server.py` |
 
 ---

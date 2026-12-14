@@ -17,7 +17,7 @@ import process from 'node:process'
 /** D2 登记：管理界面零第三方运行时依赖 */
 const ALLOWED_DEPENDENCIES = new Set(['vue'])
 
-/** D2 登记的开发依赖（版本与既有 `frontend` 一致） */
+/** D2 登记的开发依赖（版本与既有 `agent-frontend` 一致） */
 const ALLOWED_DEV_DEPENDENCIES = new Set([
   '@eslint/js',
   '@types/node',

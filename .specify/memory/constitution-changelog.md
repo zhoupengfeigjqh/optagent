@@ -11,6 +11,35 @@
 
 ---
 
+## 2.3.1（2026-12-14）Agent 前端命名统一
+
+本次修订 (2.3.0 → 2.3.1) 判定为 PATCH：只改子项目标识名与路径，不新增、不删除、
+不改写任何原则条文的语义。
+
+变更理由（用户 2026-12-14 提出）:
+  - 目录名 `frontend` 与对侧 `agent-backend` 不对称，而 `admin-backend` ↔ `admin-frontend` 是对称的；
+  - 运维与排障全部以 compose 服务名为真名（`docker compose logs/exec/up`、gateway upstream、
+    镜像标签 `optagent-<service>`），只改目录会留下"目录一个名、服务另一个名"的长期不一致。
+
+修改范围:
+  - 目录：`frontend/` → `agent-frontend/`（`git mv`，保留文件历史）；
+  - `docker-compose.yml`：服务键 `frontend` → `agent-frontend`、`depends_on` 同改、
+    `build: ./agent-frontend`；`container_name` 保留 `optagent-frontend`（避免 `optagent-agent-frontend` 叠字）；
+  - `gateway/nginx.conf`：`proxy_pass http://frontend:80` → `http://agent-frontend:80`；
+  - 宪章正文 6 处子项目名：文首待办 1、开篇子项目清单、原则七、原则八、技术栈「组成与端口」、
+    治理「受约束的子项目」；
+  - `README.md`：服务表、仓库结构树、本地开发命令、compose 启动命令、门禁表、源码路径引用。
+
+未改（已实测零引用，无需动作）:
+  - `agent-backend` / `admin-backend` / `admin-frontend` 源码；
+  - 各服务 `.env` 与运行态数据（`admin-backend/.platform-data`、`agent-backend/.opt-agent`）；
+  - 历史 `specs/**`：保留原表述，其中的 `frontend/` 指代同一子项目的旧名。
+
+部署注意: 服务名变更后 MUST 先 `docker compose down --remove-orphans` 再 `up -d --build`，
+  否则旧 `frontend` 容器成为孤儿；镜像标签由 `optagent-frontend` 变为 `optagent-agent-frontend`。
+
+---
+
 ## 2.3.0（2026-11-26）注释极简
 
 本次修订 (2.2.0 → 2.3.0) 判定为 MINOR:

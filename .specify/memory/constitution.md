@@ -1,15 +1,14 @@
 <!--
-当前版本: 2.3.0（语义化 MAJOR.MINOR.PATCH；Ratified 2026-09-14，Last Amended 2026-11-26）
-最近一次修订: 2.3.0（2026-11-26，MINOR）—— 原则二新增「注释极简」硬约束：
-  注释不是理解代码的参考物，理解代码以读代码为准；只保留代码无法表达的"为什么"与
-  工具指令，其余（复述代码、过程流水账、设计宣讲、过期说明、装饰性横幅）一律不得留存。
-  同时授权一次四侧**存量注释清理**（仅删/缩注释、不改行为），不受「不追溯」限制。
+当前版本: 2.3.1（语义化 MAJOR.MINOR.PATCH；Ratified 2026-09-14，Last Amended 2026-12-14）
+最近一次修订: 2.3.1（2026-12-14，PATCH）—— Agent 前端子项目目录与部署名由 `frontend`
+  统一为 `agent-frontend`（目录、`docker-compose.yml` 服务键、`gateway/nginx.conf` upstream）：
+  仅命名与路径更正，不改任何原则条文语义。前次 2.3.0（2026-11-26，MINOR）见变更日志。
 完整变更历史（1.0.0 起 8 次修订的明细、被取代的结论、风险记录）:
   见同目录 ./constitution-changelog.md（2026-10-12 由本报告**逐字拆分**，内容未改写；
   本报告此后只保留下面的规范性摘要）。
 
 仍生效的待办与口径（规范，MUST）:
-  1. 存量补测待办（原 2.0.2，未闭合）：`frontend` 的 `src/api/**`（7）与 `src/composables/**`（13）
+  1. 存量补测待办（原 2.0.2，未闭合）：`agent-frontend` 的 `src/api/**`（7）与 `src/composables/**`（13）
      共 20 个模块仍为 0%，仅由防倒退地板托底；MUST NOT 发起存量补齐专项，其**补测顺序与范围
      MUST 在下一个特性的 `plan.md` 给出结论**（先例：`specs/002-conversation-runtime/plan.md` §4）。
   2. 覆盖率地板只上不下：当前 53 / 59 / 42 / 52（实测 54.28 / 60.47 / 43.03 / 53.17）。
@@ -25,7 +24,7 @@
 # optagent 项目宪章 (Project Constitution)
 
 本宪章约束四个子项目的后续开发：数字人运行侧 `agent-backend`（Agent 对话后端）与
-`frontend`（Agent 前端交互页面，三栏工作台），数字人管理平台侧 `admin-backend`（管理服务）
+`agent-frontend`（Agent 前端交互页面，三栏工作台），数字人管理平台侧 `admin-backend`（管理服务）
 与 `admin-frontend`（管理界面）。
 四者属**同一产品的多个可独立交付的侧**，任何开发活动 MUST 同时以本宪章为准则；
 涉及跨侧契约、共享数据结构或部署编排的改动，MUST 同步评估并同步修改受影响的所有侧。
@@ -153,7 +152,7 @@
 
 ### 七、接口契约与前后端一致性
 
-- 本项目由四个子项目共同构成同一产品：数字人运行侧 `agent-backend` ↔ `frontend`，
+- 本项目由四个子项目共同构成同一产品：数字人运行侧 `agent-backend` ↔ `agent-frontend`，
   管理平台侧 `admin-backend` ↔ `admin-frontend`。**任何功能或缺陷修改 MUST 同时评估
   相关各侧影响**；若变更跨越契约边界，MUST 在同一次改动中同步修改涉及的每一侧，
   **MUST NOT 只改一侧**。
@@ -178,7 +177,7 @@
   使人不必读配置文件才能把测试跑起来。
 - **门禁 MUST 从当前源码重新构建**：MUST NOT 依赖仓库内已有的陈旧产物（`dist/`、
   上一次构建的缓存）得出结论——"忘了重新构建"跑出的假绿是最危险的失败模式。
-- **前后端对称**：四个子项目（`agent-backend` / `admin-backend` / `frontend` / `admin-frontend`）
+- **前后端对称**：四个子项目（`agent-backend` / `admin-backend` / `agent-frontend` / `admin-frontend`）
   MUST 各自具备可一键运行的本地门禁命令；
   MUST NOT 出现"一侧能一键跑、另一侧只能手工拼"的不对称。
 - **容器只做部署（唯一容器步骤）**：全套栈 MUST 能由单条 `docker compose up -d --build` 拉起；
@@ -214,7 +213,7 @@
 
 ## 技术栈与工程约束
 
-- **组成与端口**：`gateway`（nginx，唯一对外入口，默认 `82 → 80`）、`frontend`
+- **组成与端口**：`gateway`（nginx，唯一对外入口，默认 `82 → 80`）、`agent-frontend`
   （Vue 3 + Vite，构建为静态资源由 nginx 托管）、`agent-backend`
   （Node 20+ / TypeScript ESM / Fastify 5，容器内 `3000`，接口前缀 `/api`，SSE 流式）、
   `ocr-service`（RapidOCR，MCP streamable-http，仅内网）。
@@ -259,7 +258,7 @@
 - **效力**：本宪章优先于其他实践与习惯。与规格、计划、任务冲突时以本宪章为准。
   宪章冲突 MUST 通过修订宪章解决，MUST NOT 通过稀释、重新解释或静默忽略来绕过。
 - **适用范围与不追溯（Grandfathering）**：本宪章自生效起约束**增量开发**，**不回溯**存量代码。
-  - **受约束的子项目（2026-10-12 明确）**：`agent-backend`、`admin-backend`、`frontend`、
+  - **受约束的子项目（2026-10-12 明确）**：`agent-backend`、`admin-backend`、`agent-frontend`、
     `admin-frontend` 四个子项目一致适用本宪章全部原则与本节；仓库内其余子项目（`gateway`、
     `ocr-service`、`jev-service`）是否纳入，MUST 经本文件修订后生效（见文首 2.2.0 的待确认项）。
   - 存量代码（既有组件、端点、模块及其既有测试）MUST NOT 因宪章升级而被要求重新测试、

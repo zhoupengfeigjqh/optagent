@@ -8,7 +8,7 @@
  * - `READ_TRUNCATE_KB`：`read_file` 的**返回语义**（超限即截断并提示分页），属于工具行为，
  *   配置化会让同一句话在不同机器上得到不同结果，回放不可复现。
  *
- * 要改这三个值 = 改规格：四侧（agent-backend / admin-backend / gateway / frontend）同步修改。
+ * 要改这三个值 = 改规格：四侧（agent-backend / admin-backend / gateway / agent-frontend）同步修改。
  */
 export const UPLOAD_MAX_MB = 5;
 export const PREVIEW_MAX_MB = 5;

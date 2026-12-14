@@ -261,7 +261,7 @@ flowchart TB
 | 组件 | 技术栈 | 端口（dev → 容器） | 职责 |
 |---|---|---|---|
 | `gateway` | nginx | 82 → 80 | 唯一外部入口；SSE 关缓冲；`/dataApi/` 反代外部数据服务 |
-| `frontend` | Vue 3 + Vite | 5173 → 80 | 对话工作台 |
+| `agent-frontend` | Vue 3 + Vite | 5173 → 80 | 对话工作台 |
 | `agent-backend` | Fastify 5 + TS | 3000 | 运行面：SSE 对话、工具编排、HITL、文件空间、后台产出、用量 |
 | `admin-frontend` | Vue 3 + Vite | 5174 → 80（base `/admin/`） | 管理后台 |
 | `admin-backend` | Fastify 5 + TS | 3001 | 控制面：设计态配置、部署下发、账号与会话 |
@@ -363,7 +363,7 @@ flowchart TB
 optagent/
 ├── agent-backend/        运行端（TS）：对话、工具编排、文件空间
 ├── admin-backend/        管理端（TS）：设计态、部署、账号
-├── frontend/             对话工作台（Vue 3）
+├── agent-frontend/       对话工作台（Vue 3）
 ├── admin-frontend/       管理后台（Vue 3，base /admin/）
 ├── gateway/              网关（nginx.conf）
 ├── ocr-service/          OCR MCP（Python）
@@ -427,7 +427,7 @@ cp config.example.yaml config.yaml  # 填 models（缺省或为空会拒绝启�
 npm install && npm run dev
 
 # ② 对话工作台 :5173
-cd frontend && npm install && npm run dev
+cd agent-frontend && npm install && npm run dev
 
 # ③ 管理端 :3001
 cd admin-backend
@@ -575,7 +575,7 @@ intent_focus:
 只取核心能力时不构建 `laya`（省 647MB 模型与 6G 内存上限）：
 
 ```bash
-docker compose up -d --build gateway backend admin-backend frontend admin-frontend ocr jev bom fresh
+docker compose up -d --build gateway backend admin-backend agent-frontend admin-frontend ocr jev bom fresh
 ```
 
 账号域用 `STORAGE_DRIVER=mysql` 时，同一份 `admin-backend/.env` 同时注入 `mysql` 与 `admin-backend`：
@@ -859,7 +859,7 @@ Content-Type: application/json
 两个容易踩的点：
 
 - **⑥ 的合成话术自带指代词**，首轮只拖文件不写字时可能真的发起一次改写调用；没有上文可依，留档记 `no_history`
-  （不会出错，属"不该改写却改写了"）。话术定义在 `frontend/src/utils/attachment-only-prompt.ts`。
+  （不会出错，属"不该改写却改写了"）。话术定义在 `agent-frontend/src/utils/attachment-only-prompt.ts`。
 - **`[引用文件]` 段不进系统提示词**。⑤⑥ 的附件路径由 `refsText()` 追加在 **user 消息末尾**
   （`agent-backend/src/domain/message-format.ts`），历史行本体保持纯净。
 
@@ -881,7 +881,7 @@ Content-Type: application/json
 
 ## 9. 开发与质量门禁
 
-| 目的 | agent-backend | admin-backend | frontend | admin-frontend |
+| 目的 | agent-backend | admin-backend | agent-frontend | admin-frontend |
 |---|---|---|---|---|
 | 开发 | `npm run dev` | `npm run dev` | `npm run dev` | `npm run dev` |
 | 类型检查 | `npm run typecheck` | `npm run typecheck` | `npm run typecheck` | `npm run typecheck` |
