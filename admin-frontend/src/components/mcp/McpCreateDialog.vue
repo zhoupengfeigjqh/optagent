@@ -19,7 +19,7 @@ import McpToolPicker from './McpToolPicker.vue'
  * 新建态的请求头说明（与详情页同源，但此处**没有存量**：留空即"不带请求头"，
  * 而非"不修改"——这个差别写在文案里，避免管理员以为留空是沿用某处已有配置）。
  */
-const CREATE_HEADERS_HINT = `${MCP_HEADERS_HINT}。需要访问令牌的服务（如本体侧「自建发布」的 X-MCP-Token）填在此处，否则连接与创建都会 401。`
+const CREATE_HEADERS_HINT = `需要访问令牌的服务（如本体侧「自建发布」的 X-MCP-Token）填在此处，否则连接与创建都会 401。`
 
 const props = defineProps<{ open: boolean }>()
 
@@ -223,7 +223,7 @@ onBeforeUnmount(() => {
             type="text"
             :placeholder="MCP_NAME_HINT"
           />
-          <span class="field__hint">{{ MCP_NAME_HINT }}；创建后不可改名。</span>
+          <span class="field__hint">名称创建后不可更改。</span>
         </label>
 
         <label class="field" for="mcp-create-display-name">
