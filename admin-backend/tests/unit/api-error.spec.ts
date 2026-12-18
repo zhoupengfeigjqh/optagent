@@ -8,8 +8,8 @@ import {
 } from '../../src/domain/error-codes.js';
 
 describe('错误码总表', () => {
-  it('共 31 个码，且与 HTTP 状态映射一一对应（028 §13 绑定类码，已随 grants 下线移除 1 个）', () => {
-    expect(ALL_ERROR_CODES).toHaveLength(31);
+  it('共 38 个码，且与 HTTP 状态映射一一对应（028 §13 绑定类码 31 + 知识库 POC 7 个 ADM_KB_*）', () => {
+    expect(ALL_ERROR_CODES).toHaveLength(38);
     for (const code of ALL_ERROR_CODES) {
       expect(ERROR_STATUS[code]).toBeTypeOf('number');
     }

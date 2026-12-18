@@ -186,6 +186,97 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  # ===== 知识库向量服务（2026-12-17：Milvus 2.6.27 + knowledge-service / BGE-M3）=====
+  # 轻量部署（只把知识库服务放到局域网另一台机器）：用 knowledge-service/docker-compose.yml，
+  # 镜像/参数与下面四个服务保持一致（改一处请同步另一处）。
+  etcd:
+    container_name: milvus-etcd
+    image: quay.io/coreos/etcd:v3.5.25
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - ./knowledge-service/volumes/etcd:/etcd
+    command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+    logging: *default-logging
+
+  minio:
+    container_name: milvus-minio
+    image: milvusdb/minio:RELEASE.2024-12-18T13-15-44Z
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    # 控制台端口默认不发布；需要时取消注释
+    # ports:
+    #   - "9001:9001"
+    volumes:
+      - ./knowledge-service/volumes/minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+    logging: *default-logging
+
+  milvus:
+    container_name: milvus-standalone
+    image: milvusdb/milvus:v2.6.27
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MQ_TYPE: woodpecker
+    volumes:
+      - ./knowledge-service/volumes/milvus:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    depends_on:
+      - etcd
+      - minio
+    restart: unless-stopped
+    logging: *default-logging
+
+  # 可选推理服务：不加入其它服务的 depends_on；admin-backend 通过 VECTOR_SERVICE_URL /
+  # KB_PARSE_SERVICE_URL 指向它（同一台机器时填 http://knowledge:8000 或宿主机 :8105）
+  knowledge:
+    build: ./knowledge-service
+    container_name: optagent-knowledge
+    ports:
+      - "8105:8000"
+    env_file:
+      - path: ./knowledge-service/.env
+        required: false
+    environment:
+      KB_MILVUS_URI: http://milvus:19530
+      KB_MILVUS_TOKEN: root:Milvus
+    volumes:
+      - ./knowledge-service/models:/models
+    depends_on:
+      milvus:
+        condition: service_healthy
+    mem_limit: 6g
+    restart: unless-stopped
+    logging: *default-logging
+
 volumes:
   # 显式命名：备份/迁移时认这个名字，且不随项目目录名变化（不写 name 会变成 <项目名>_optagent_mysql_data）
   optagent_mysql_data:

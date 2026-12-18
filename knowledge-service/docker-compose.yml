@@ -1,0 +1,108 @@
+# knowledge-service 独立部署编排（2026-12-17）
+#
+# 适用：把「Milvus 2.6.27 + knowledge-service（BGE-M3）」整包部署到局域网另一台机器，
+#       给本机 admin-backend（以及数字人 MCP）远程调用。
+# 用法（在本目录 knowledge-service/ 下执行）：
+#   docker compose up -d --build
+#   docker compose ps
+#   curl http://127.0.0.1:8105/health
+#
+# 端口：宿主 8105 → 容器 8000（REST：/health /search /ingest /delete /embed /parse；MCP：/mcp）
+#      宿主 19530 / 9091 → Milvus（gRPC / 健康检查+WebUI）
+# 数据卷：./volumes/{etcd,minio,milvus}；模型缓存 ./models → 容器 /models
+# 注意：容器名与根目录 optagent/docker-compose.yml 里的同名服务一致，不要在同一台机器上同时起两套。
+#       Milvus 官方镜像版本：v2.6.27（etcd v3.5.25 / minio RELEASE.2024-12-18T13-15-44Z）
+
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  etcd:
+    container_name: milvus-etcd
+    image: quay.io/coreos/etcd:v3.5.25
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - ./volumes/etcd:/etcd
+    command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+    logging: *default-logging
+
+  minio:
+    container_name: milvus-minio
+    image: milvusdb/minio:RELEASE.2024-12-18T13-15-44Z.
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    # MinIO 控制台（9001）默认不发布到宿主，需要排查时再取消注释
+    # ports:
+    #   - "9001:9001"
+    volumes:
+      - ./volumes/minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+    logging: *default-logging
+
+  milvus:
+    container_name: milvus-standalone
+    image: milvusdb/milvus:v2.6.27
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MQ_TYPE: woodpecker
+    volumes:
+      - ./volumes/milvus:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    depends_on:
+      - etcd
+      - minio
+    restart: unless-stopped
+    logging: *default-logging
+
+  knowledge:
+    build: .
+    container_name: optagent-knowledge
+    ports:
+      - "8105:8000"
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      # 容器内走 compose 服务名；优先级高于 env_file
+      KB_MILVUS_URI: http://milvus:19530
+      KB_MILVUS_TOKEN: root:Milvus
+    volumes:
+      - ./models:/models
+    depends_on:
+      milvus:
+        condition: service_healthy
+    mem_limit: 6g
+    restart: unless-stopped
+    logging: *default-logging

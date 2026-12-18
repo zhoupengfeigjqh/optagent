@@ -48,6 +48,36 @@ const envSchema = z.object({
    * 缺省空串 → 生成的 `url` 用相对路径 `/register?link=…`（仅供前端拼接展示）。
    */
   REGISTER_LINK_PUBLIC_BASE_URL: z.string().default(''),
+
+  /**
+   * ===== 知识库 POC（2026-12-15；2026-12-17 上传目录并入知识库数据目录）=====
+   *
+   * 知识库数据根目录（相对 admin-backend 工作目录解析）。
+   * 默认 `./.platform-data/knowledge` → 与知识库元数据同目录，即
+   * `<admin-backend>/.platform-data/knowledge`；容器内即 `/app/.platform-data/knowledge`（已在挂载卷里）。
+   * 每个知识库一个同名子目录，原始文件落在：`<根目录>/<知识库名称>/upload/<原始文件名>`。
+   */
+  KB_UPLOAD_ROOT: z.string().min(1).default('./.platform-data/knowledge'),
+  /**
+   * 外部检索/向量服务地址（Python 侧，负责 Milvus 读写 / embedding / 检索）。
+   * 留空 = 用内置本地兜底引擎（BM25 + 本地哈希向量 + RRF），POC 演示不依赖外部服务。
+   * 注意：留空时**必须整行删除**（空字符串会触发 min(1) 校验失败）。
+   */
+  VECTOR_SERVICE_URL: z.string().min(1).optional(),
+  VECTOR_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
+  /** 切片完成后推送向量入库（`POST /ingest`）的超时；CPU 侧批量 embedding 较慢，默认 120s */
+  KB_INGEST_TIMEOUT_MS: z.coerce.number().int().min(100).default(120_000),
+  /** 外部文档解析服务地址（PDF / 图片 OCR 等本地抽不出文本的格式） */
+  KB_PARSE_SERVICE_URL: z.string().min(1).optional(),
+  KB_PARSE_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(100).default(60_000),
+  /** LLM 标签生成（OpenAI 兼容 /chat/completions 完整地址）；留空 = 本地规则兜底 */
+  KB_LLM_API_URL: z.string().min(1).optional(),
+  KB_LLM_API_KEY: z.string().min(1).optional(),
+  KB_LLM_MODEL: z.string().min(1).default('deepseek-chat'),
+  KB_LLM_TIMEOUT_MS: z.coerce.number().int().min(100).default(30_000),
+  /** 向量检索相似度阈值（摘要路径 / 切片路径分别配置） */
+  KB_VECTOR_SUMMARY_THRESHOLD: z.coerce.number().min(0).max(1).default(0.15),
+  KB_VECTOR_TEXT_THRESHOLD: z.coerce.number().min(0).max(1).default(0.1),
 });
 
 export interface AppConfig {
@@ -71,6 +101,22 @@ export interface AppConfig {
   registerLinkTtlSeconds: number;
   /** 028 阶段 2：注册链接对外基址；空串 = 相对路径 */
   registerLinkPublicBaseUrl: string;
+  /** 知识库上传根目录（绝对路径） */
+  kbUploadRoot: string;
+  /** 外部检索/向量服务地址；`null` = 使用内置本地兜底引擎 */
+  vectorServiceUrl: string | null;
+  vectorServiceTimeoutMs: number;
+  kbIngestTimeoutMs: number;
+  /** 外部解析服务地址（PDF / 图片）；`null` = 该类文件标「待解析」 */
+  kbParseServiceUrl: string | null;
+  kbParseServiceTimeoutMs: number;
+  /** LLM 标签生成配置；`apiUrl === null` 时走本地规则 */
+  kbLlmApiUrl: string | null;
+  kbLlmApiKey: string | null;
+  kbLlmModel: string;
+  kbLlmTimeoutMs: number;
+  kbVectorSummaryThreshold: number;
+  kbVectorTextThreshold: number;
 }
 
 /** 028：MySQL 连接配置（`STORAGE_DRIVER=mysql` 时由 `loadConfig` 装配） */
@@ -156,6 +202,18 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
         : null,
     registerLinkTtlSeconds: e.REGISTER_LINK_DEFAULT_TTL_SECONDS,
     registerLinkPublicBaseUrl: e.REGISTER_LINK_PUBLIC_BASE_URL,
+    kbUploadRoot: path.resolve(cwd, e.KB_UPLOAD_ROOT),
+    vectorServiceUrl: e.VECTOR_SERVICE_URL ?? null,
+    vectorServiceTimeoutMs: e.VECTOR_SERVICE_TIMEOUT_MS,
+    kbIngestTimeoutMs: e.KB_INGEST_TIMEOUT_MS,
+    kbParseServiceUrl: e.KB_PARSE_SERVICE_URL ?? null,
+    kbParseServiceTimeoutMs: e.KB_PARSE_SERVICE_TIMEOUT_MS,
+    kbLlmApiUrl: e.KB_LLM_API_URL ?? null,
+    kbLlmApiKey: e.KB_LLM_API_KEY ?? null,
+    kbLlmModel: e.KB_LLM_MODEL,
+    kbLlmTimeoutMs: e.KB_LLM_TIMEOUT_MS,
+    kbVectorSummaryThreshold: e.KB_VECTOR_SUMMARY_THRESHOLD,
+    kbVectorTextThreshold: e.KB_VECTOR_TEXT_THRESHOLD,
   };
   return Object.freeze(config);
 }

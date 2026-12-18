@@ -142,8 +142,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   await accountStore.init();
   const agentServices = new AgentServiceCatalog(accountStore, users);
   const registerLinks = new RegisterLinkService(accountStore, {
-    defaultTtlSeconds:
-      config.registerLinkTtlSeconds === 0 ? null : config.registerLinkTtlSeconds,
+    defaultTtlSeconds: config.registerLinkTtlSeconds === 0 ? null : config.registerLinkTtlSeconds,
     publicBaseUrl: config.registerLinkPublicBaseUrl,
   });
   const registration = new RegistrationService(users, registerLinks, loggers.logger);
