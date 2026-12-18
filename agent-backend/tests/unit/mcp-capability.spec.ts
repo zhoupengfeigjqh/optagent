@@ -15,7 +15,7 @@ function config(overrides: Partial<McpServerConfig> = {}): McpServerConfig {
     headers: { 'X-MCP-Token': 'secret-token' },
     command: 'python',
     args: ['-u', 'srv.py'],
-    displayName: ' 排产决策助手 ',
+    title: ' 排产决策助手 ',
     description: ' 提供排产推演与查询 ',
     ...overrides,
   };
@@ -41,7 +41,7 @@ describe('toMcpCapabilityView —— 白名单非空', () => {
       discovered,
     );
 
-    expect(view.display_name).toBe('排产决策助手');
+    expect(view.title).toBe('排产决策助手');
     expect(view.description).toBe('提供排产推演与查询');
     expect(view.tool_count).toBe(3);
     expect(view.tools).toEqual([
@@ -112,9 +112,9 @@ describe('toMcpCapabilityView —— 白名单为空', () => {
 describe('toMcpCapabilityView / toMcpSnapshotItem —— 安全与回退', () => {
   it('缺失中文名/介绍时返回空串（不返回 undefined）', () => {
     const view = toMcpCapabilityView(
-      config({ displayName: undefined, description: '  ', allowedTools: ['t1'] }),
+      config({ title: undefined, description: '  ', allowedTools: ['t1'] }),
     );
-    expect(view.display_name).toBe('');
+    expect(view.title).toBe('');
     expect(view.description).toBe('');
   });
 
@@ -127,7 +127,7 @@ describe('toMcpCapabilityView / toMcpSnapshotItem —— 安全与回退', () =>
       expect(serialized).not.toContain(leaked);
     }
     expect(Object.keys(view).sort()).toEqual(
-      ['description', 'display_name', 'name', 'status', 'tool_count', 'tools', 'transport'].sort(),
+      ['description', 'title', 'name', 'status', 'tool_count', 'tools', 'transport'].sort(),
     );
   });
 

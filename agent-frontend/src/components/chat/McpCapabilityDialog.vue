@@ -69,8 +69,7 @@ function handleClose(): void {
     @close="handleClose"
   >
     <template v-if="viewModel">
-      <p class="mcp-cap__intro">{{ viewModel.intro }}</p>
-      <p class="mcp-cap__service-name">{{ viewModel.name }}</p>
+      <p v-if="viewModel.intro" class="mcp-cap__intro">{{ viewModel.intro }}</p>
 
       <h3 class="mcp-cap__section-title">{{ MCP_CAPABILITY_COPY.sectionTitle }}</h3>
       <p v-if="viewModel.emptyText" class="mcp-cap__empty">{{ viewModel.emptyText }}</p>
@@ -82,10 +81,7 @@ function handleClose(): void {
           :data-accent="(index % 4) + 1"
         >
           <h4 class="mcp-cap__card-title">{{ tool.label }}</h4>
-          <p class="mcp-cap__card-desc">{{ tool.description }}</p>
-          <div class="mcp-cap__chips">
-            <code class="mcp-cap__chip">{{ tool.code }}</code>
-          </div>
+          <p v-if="tool.description" class="mcp-cap__card-desc">{{ tool.description }}</p>
         </li>
       </ul>
 
@@ -125,14 +121,6 @@ function handleClose(): void {
   overflow-wrap: anywhere;
 }
 
-.mcp-cap__service-name {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-muted);
-  font-family: var(--font-family-mono);
-  font-size: var(--font-size-xs);
-  overflow-wrap: anywhere;
-}
-
 .mcp-cap__section-title {
   margin: var(--space-5) 0 var(--space-3);
   font-size: var(--font-size-lg);
@@ -141,7 +129,9 @@ function handleClose(): void {
 
 .mcp-cap__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  /* 固定列数：弹窗内容区宽 868px 接近 3×280+2×12 临界值，auto-fill 会被滚动条挤成 2 列；
+     显式 3 列 + minmax(0, 1fr) 让卡片随滚动条略微收窄而不换列数。 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -188,23 +178,6 @@ function handleClose(): void {
   overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
-  overflow-wrap: anywhere;
-}
-
-.mcp-cap__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.mcp-cap__chip {
-  display: inline-flex;
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--color-bg-muted);
-  color: var(--color-text-secondary);
-  font-family: var(--font-family-mono);
-  font-size: var(--font-size-xs);
   overflow-wrap: anywhere;
 }
 
@@ -299,6 +272,18 @@ function handleClose(): void {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   text-align: center;
+}
+
+@media (max-width: 760px) {
+  .mcp-cap__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .mcp-cap__grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {

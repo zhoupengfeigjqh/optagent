@@ -24,7 +24,7 @@ vi.mock('../../api/references', () => ({
 
 const SERVICE: Detail = {
   name: 'ocr',
-  display_name: '',
+  title: '',
   transport: 'http',
   description: 'OCR 识别服务',
   url: 'http://192.168.1.2:8000/mcp',
@@ -205,16 +205,16 @@ describe('McpServiceDetail —— 加载态（方案 B，2026-09-28）', () => {
   })
 
   it('详情标题：有中文名展示中文名并以英文名作副标识；无中文名与现状一致', async () => {
-    const wrapper = mountDetail({ ...SERVICE, display_name: '排产决策助手' })
+    const wrapper = mountDetail({ ...SERVICE, title: '排产决策助手' })
     await flushPromises()
     const title = wrapper.get('#mcp-detail-title')
     expect(title.text()).toContain('排产决策助手')
-    expect(title.get('[data-test="display-name-alias"]').text()).toBe('ocr')
+    expect(title.get('[data-test="title-alias"]').text()).toBe('ocr')
 
-    const plain = mountDetail({ ...SERVICE, display_name: '' })
+    const plain = mountDetail({ ...SERVICE, title: '' })
     await flushPromises()
     expect(plain.get('#mcp-detail-title').text()).toBe('ocr')
-    expect(plain.find('[data-test="display-name-alias"]').exists()).toBe(false)
+    expect(plain.find('[data-test="title-alias"]').exists()).toBe(false)
   })
 
   it('数据到手后动作区恢复可用', async () => {

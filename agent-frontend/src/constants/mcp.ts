@@ -25,9 +25,7 @@ export const MCP_STATUS_NO_SNAPSHOT_TONE: McpStatusTone = 'muted'
 
 /** 能力全景弹窗固定文案（逐字口径见 contracts/ui-contract.md §2.5） */
 export const MCP_CAPABILITY_COPY = {
-  sectionTitle: 'MCP 能力全景',
-  introFallback: '暂无介绍',
-  toolDescFallback: '暂无说明',
+  sectionTitle: '工具服务',
   emptyWhitelistHint: '未配置工具白名单，连接后可查看',
   noTools: '暂无可用工具',
   footer: '仅展示该服务已配置的工具能力',
@@ -42,11 +40,11 @@ export const MCP_CAPABILITY_COPY = {
 } as const
 
 /** 弹窗标题：`{显示名} 能力全景` */
-export function capabilityDialogTitle(displayName: string): string {
-  return `${displayName}${MCP_CAPABILITY_COPY.dialogSuffix}`
+export function capabilityDialogTitle(title: string): string {
+  return `${title}${MCP_CAPABILITY_COPY.dialogSuffix}`
 }
 
 /** 入口可读名称：`查看 {显示名} 的能力全景` */
-export function capabilityOpenLabel(displayName: string): string {
-  return `${MCP_CAPABILITY_COPY.openAriaPrefix}${displayName}${MCP_CAPABILITY_COPY.openAriaSuffix}`
+export function capabilityOpenLabel(title: string): string {
+  return `${MCP_CAPABILITY_COPY.openAriaPrefix}${title}${MCP_CAPABILITY_COPY.openAriaSuffix}`
 }

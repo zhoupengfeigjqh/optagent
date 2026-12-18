@@ -50,11 +50,7 @@ def build_mcp(store: MilvusKnowledgeStore) -> FastMCP:
             Field(description="返回条数，1~20，默认 5"),
         ] = 5,
     ) -> dict[str, Any]:
-        """从知识库中检索与 query 最相关的切片，返回切片正文、摘要、关键词、来源文件与得分。
-
-        返回：{query, kb_name, mode, total_chunks, note, hits:[{file_id, file_name, chunk_index,
-        text, summary, keywords, questions, score, keyword_score?, vector_score?, vector_path?}]}
-        """
+        """检索知识库切片，返回正文、来源与得分。"""
         query_text = (query or "").strip()
         if query_text == "":
             return {"error": "query 不能为空", "hits": []}
@@ -83,7 +79,7 @@ def build_mcp(store: MilvusKnowledgeStore) -> FastMCP:
 
     @mcp.tool(title="知识库列表")
     def knowledge_list() -> dict[str, Any]:
-        """列出当前已有知识库名称与各自切片数量（用于确认 kb_name 参数怎么填）。"""
+        """列出知识库名称与切片数量。"""
         try:
             return {"items": store.list_kbs()}
         except Exception as exc:  # noqa: BLE001

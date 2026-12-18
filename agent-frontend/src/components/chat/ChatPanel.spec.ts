@@ -592,7 +592,7 @@ describe('037 —— MCP 服务能力全景弹窗（两处入口共用唯一弹�
     name: 'jev_agent',
     transport: 'http',
     status: 'connected' as const,
-    display_name: '实时中文名',
+    title: '实时中文名',
     description: '实时介绍',
     tool_count: 1,
     tools: [{ name: 'run_pipeline', label: '启动推演', description: '实时说明' }],
@@ -600,7 +600,7 @@ describe('037 —— MCP 服务能力全景弹窗（两处入口共用唯一弹�
   const detailServer = {
     name: 'jev_agent',
     transport: 'http',
-    display_name: '详情中文名',
+    title: '详情中文名',
     description: '详情介绍',
     tool_count: 1,
     tools: [{ name: 'run_pipeline', label: '启动推演', description: '' }],
@@ -659,7 +659,7 @@ describe('037 —— MCP 服务能力全景弹窗（两处入口共用唯一弹�
     const dialog = wrapper.getComponent(McpCapabilityDialog)
     expect(dialog.get('.base-dialog__title').text()).toBe('实时中文名 能力全景')
     expect(wrapper.get('.mcp-cap__intro').text()).toBe('实时介绍')
-    expect(wrapper.get('.mcp-cap__section-title').text()).toBe('MCP 能力全景')
+    expect(wrapper.get('.mcp-cap__section-title').text()).toBe('工具服务')
     expect(fetchSpy).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
@@ -684,7 +684,7 @@ describe('037 —— MCP 服务能力全景弹窗（两处入口共用唯一弹�
     await wrapper.get('.test-header-mcp').trigger('click')
     await nextTick()
     agents.mcpServers.value = [
-      { ...liveServer, name: 'bom_agent', display_name: '另一个服务', description: '另一段介绍' },
+      { ...liveServer, name: 'bom_agent', title: '另一个服务', description: '另一段介绍' },
     ]
     await nextTick()
     await wrapper.get('.test-header-mcp').trigger('click')
@@ -718,7 +718,7 @@ describe('037 —— MCP 服务能力全景弹窗（两处入口共用唯一弹�
           AgentPanel: {
             ...AgentPanelStub,
             template:
-              '<button class="test-agent-mcp-other" @click="$emit(\'open-mcp-capability\', \'agent-b\', { name: \'jev_agent\', transport: \'http\', display_name: \'候选服务\', description: \'候选介绍\', tool_count: null, tools: [] })">其他</button>',
+              '<button class="test-agent-mcp-other" @click="$emit(\'open-mcp-capability\', \'agent-b\', { name: \'jev_agent\', transport: \'http\', title: \'候选服务\', description: \'候选介绍\', tool_count: null, tools: [] })">其他</button>',
           },
         },
       },
@@ -731,5 +731,73 @@ describe('037 —— MCP 服务能力全景弹窗（两处入口共用唯一弹�
     )
     expect(wrapper.get('.mcp-cap__status').text()).toContain('未知')
     expect(wrapper.get('.mcp-cap__metric-hint').text()).toBe('未配置工具白名单，连接后可查看')
+  })
+
+  it('弹窗打开期间快照更新：当前数字人的服务内容就地刷新', async () => {
+    const { wrapper, panel } = setupMcp()
+    const agents = panel.agents as unknown as { mcpServers: { value: unknown[] } }
+
+    await wrapper.get('.test-header-mcp').trigger('click')
+    await nextTick()
+    expect(wrapper.getComponent(McpCapabilityDialog).get('.base-dialog__title').text()).toBe(
+      '实时中文名 能力全景',
+    )
+
+    agents.mcpServers.value = [
+      {
+        ...liveServer,
+        status: 'failed',
+        title: '更新后中文名',
+        description: '更新后介绍',
+        tool_count: 1,
+        tools: [{ name: 'run_pipeline', label: '启动推演', description: '更新后说明' }],
+      },
+    ]
+    await nextTick()
+
+    expect(wrapper.findAllComponents(McpCapabilityDialog)).toHaveLength(1)
+    const dialog = wrapper.getComponent(McpCapabilityDialog)
+    expect(dialog.get('.base-dialog__title').text()).toBe('更新后中文名 能力全景')
+    expect(wrapper.get('.mcp-cap__intro').text()).toBe('更新后介绍')
+    expect(wrapper.get('.mcp-cap__card-desc').text()).toBe('更新后说明')
+    expect(wrapper.get('.mcp-cap__status').text()).toContain('连接失败')
+  })
+
+  it('弹窗打开期间快照更新：非当前数字人的详情内容保持不变', async () => {
+    const panel = makePanel()
+    const agents = panel.agents as unknown as {
+      currentAgent: { value: unknown }
+      candidates: { value: unknown[] }
+      mcpServers: { value: unknown[] }
+    }
+    agents.currentAgent.value = currentAgent
+    agents.mcpServers.value = [liveServer]
+    h.panel = panel
+    const wrapper = mount(ChatPanel, {
+      global: {
+        stubs: {
+          ...STUBS,
+          ChatHeader: ChatHeaderStub,
+          AgentPanel: {
+            ...AgentPanelStub,
+            template:
+              '<button class="test-agent-mcp-other" @click="$emit(\'open-mcp-capability\', \'agent-b\', { name: \'jev_agent\', transport: \'http\', title: \'候选服务\', description: \'候选介绍\', tool_count: null, tools: [] })">其他</button>',
+          },
+        },
+      },
+    })
+    await wrapper.get('.test-agent-mcp-other').trigger('click')
+    await nextTick()
+
+    agents.mcpServers.value = [
+      { ...liveServer, title: '后续变化', description: '后续介绍', status: 'connected' },
+    ]
+    await nextTick()
+
+    expect(wrapper.getComponent(McpCapabilityDialog).get('.base-dialog__title').text()).toBe(
+      '候选服务 能力全景',
+    )
+    expect(wrapper.get('.mcp-cap__intro').text()).toBe('候选介绍')
+    expect(wrapper.get('.mcp-cap__status').text()).toContain('未知')
   })
 })

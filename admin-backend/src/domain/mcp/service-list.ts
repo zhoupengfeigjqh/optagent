@@ -14,7 +14,7 @@ export type McpToolView = McpToolDescriptor & { label: string };
 export interface McpServiceView {
   name: string;
   /** 中文名（`''` = 未配置，界面回退英文服务名） */
-  display_name: string;
+  title: string;
   description: string;
   transport: 'http' | 'stdio';
   url: string | null;
@@ -151,7 +151,7 @@ export class McpServiceListService {
 function toView(config: McpServiceConfig): McpServiceView {
   return {
     name: config.name,
-    display_name: config.display_name,
+    title: config.title,
     description: config.description,
     transport: config.transport,
     url: config.url,

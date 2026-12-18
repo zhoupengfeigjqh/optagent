@@ -22,7 +22,7 @@ describe('McpStatusItem —— 服务名 + 状态', () => {
 
   it('根元素是可点击按钮：具备对话语义与可读名称，点击 emit open', async () => {
     const wrapper = mount(McpStatusItem, {
-      props: { name: 'svc', status: 'connected', displayName: '排产决策助手' },
+      props: { name: 'svc', status: 'connected', title: '排产决策助手' },
     })
 
     expect(wrapper.element.tagName).toBe('BUTTON')

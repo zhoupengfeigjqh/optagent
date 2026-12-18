@@ -18,7 +18,7 @@ const emit = defineEmits<{ select: [server: McpServiceStatus] }>()
       <McpStatusItem
         :name="server.name"
         :status="server.status"
-        :display-name="server.display_name"
+        :title="server.title"
         @open="emit('select', server)"
       />
     </li>

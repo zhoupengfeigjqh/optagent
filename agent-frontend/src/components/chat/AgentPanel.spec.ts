@@ -57,7 +57,7 @@ describe('AgentPanel —— MCP 服务入口（037）', () => {
     {
       name: 'jev_agent',
       transport: 'http',
-      display_name: '排产决策助手',
+      title: '排产决策助手',
       description: '提供排产推演',
       tool_count: 1,
       tools: [{ name: 'run_pipeline', label: '启动推演', description: '启动' }],

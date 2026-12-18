@@ -12,9 +12,39 @@ services:
       - "82:80"
     depends_on:
       - agent-frontend
-      - backend
+      - agent-backend
       - admin-frontend
       - admin-backend
+    restart: unless-stopped
+    logging: *default-logging
+
+  admin-frontend:
+    build: ./admin-frontend
+    container_name: optagent-admin-frontend
+    restart: unless-stopped
+    logging: *default-logging
+
+  admin-backend:
+    build: ./admin-backend
+    container_name: optagent-admin-backend
+    hostname: optagent-admin-backend
+    # 其余参数在服务自己的 .env；只从仓库根 .env 取它需要的 AUTH_SECRET（白名单，不整份灌入，
+    # 避免把 root .env 里 laya 用的 DECIS_API_KEY 也带进平台进程）。
+    env_file:
+      - ./admin-backend/.env
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET:?仓库根 .env 缺少 AUTH_SECRET（两侧签发/验签同一份）}
+    volumes:
+      - ./admin-backend/.platform-data:/app/.platform-data
+      - ./agent-backend/.opt-agent:/app/.opt-agent
+      # 本体市场（只读）
+      - ../optonto/.data/onto_market:/opt/onto_market:ro
+    depends_on:
+      agent-backend:
+        condition: service_started
+      # STORAGE_DRIVER=mysql 时启动期要连接成功，否则拒绝启动
+      mysql:
+        condition: service_healthy
     restart: unless-stopped
     logging: *default-logging
 
@@ -25,9 +55,23 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
-  admin-frontend:
-    build: ./admin-frontend
-    container_name: optagent-admin-frontend
+  agent-backend:
+    build: ./agent-backend
+    container_name: optagent-backend
+    hostname: optagent-backend
+    # 应用内 15s 优雅关闭，Docker 默认 10s 会提前 SIGKILL
+    stop_grace_period: 25s
+    # 2026-11-26: single source -- container-form values (incl. PUBLIC_BASE_URL,
+    # ADMIN_BACKEND_URL, INTENT_FOCUS_BASE_URL) all live in agent-backend/.env.
+    # No `environment:` overrides any more: one parameter, one owner.
+    # 2026-12-03: AUTH_SECRET 是"两侧 MUST 同值"的部署点共享密钥，唯一位于仓库根 .env；
+    # 先加载根文件、再加载服务文件（后者覆盖前者），服务文件不再各存一份。
+    env_file:
+      - ./.env
+      - ./agent-backend/.env
+    volumes:
+      - ./agent-backend/config.yaml:/app/config.yaml:ro
+      - ./agent-backend/.opt-agent:/app/.opt-agent
     restart: unless-stopped
     logging: *default-logging
 
@@ -84,7 +128,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
-  # 可选推理服务：不加入 backend 的 depends_on，缺失时后端按未配置降级
+  # 可选推理服务：不加入 agent-backend 的 depends_on，缺失时后端按未配置降级
   laya:
     build:
       context: ./laya-service
@@ -101,26 +145,6 @@ services:
       - DECIS_API_KEY=${DECIS_API_KEY:-}
       - DECIS_SHUTDOWN_GRACE_MS=25000
     mem_limit: 6g
-    restart: unless-stopped
-    logging: *default-logging
-
-  backend:
-    build: ./agent-backend
-    container_name: optagent-backend
-    hostname: optagent-backend
-    # 应用内 15s 优雅关闭，Docker 默认 10s 会提前 SIGKILL
-    stop_grace_period: 25s
-    # 2026-11-26: single source -- container-form values (incl. PUBLIC_BASE_URL,
-    # ADMIN_BACKEND_URL, INTENT_FOCUS_BASE_URL) all live in agent-backend/.env.
-    # No `environment:` overrides any more: one parameter, one owner.
-    # 2026-12-03: AUTH_SECRET 是"两侧 MUST 同值"的部署点共享密钥，唯一位于仓库根 .env；
-    # 先加载根文件、再加载服务文件（后者覆盖前者），服务文件不再各存一份。
-    env_file:
-      - ./.env
-      - ./agent-backend/.env
-    volumes:
-      - ./agent-backend/config.yaml:/app/config.yaml:ro
-      - ./agent-backend/.opt-agent:/app/.opt-agent
     restart: unless-stopped
     logging: *default-logging
 
@@ -159,30 +183,6 @@ services:
       retries: 6
       # 首次启动要跑 initdb（临时实例不监听 TCP），给足时间
       start_period: 60s
-    restart: unless-stopped
-    logging: *default-logging
-
-  admin-backend:
-    build: ./admin-backend
-    container_name: optagent-admin-backend
-    hostname: optagent-admin-backend
-    # 其余参数在服务自己的 .env；只从仓库根 .env 取它需要的 AUTH_SECRET（白名单，不整份灌入，
-    # 避免把 root .env 里 laya 用的 DECIS_API_KEY 也带进平台进程）。
-    env_file:
-      - ./admin-backend/.env
-    environment:
-      AUTH_SECRET: ${AUTH_SECRET:?仓库根 .env 缺少 AUTH_SECRET（两侧签发/验签同一份）}
-    volumes:
-      - ./admin-backend/.platform-data:/app/.platform-data
-      - ./agent-backend/.opt-agent:/app/.opt-agent
-      # 本体市场（只读）
-      - ../optonto/.data/onto_market:/opt/onto_market:ro
-    depends_on:
-      backend:
-        condition: service_started
-      # STORAGE_DRIVER=mysql 时启动期要连接成功，否则拒绝启动
-      mysql:
-        condition: service_healthy
     restart: unless-stopped
     logging: *default-logging
 

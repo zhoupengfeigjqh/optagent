@@ -93,9 +93,9 @@ function loadMcpServers(dir: string, agentName: string): McpServerConfig[] {
     }
     const cfg: McpServerConfig = { name: s.name, transport };
     // 展示元数据宽松解析：类型异常/空值忽略，不得因展示字段让整个数字人不可用
-    if (typeof s.display_name === 'string') {
-      const displayName = s.display_name.trim();
-      if (displayName !== '') cfg.displayName = displayName;
+    if (typeof s.title === 'string') {
+      const title = s.title.trim();
+      if (title !== '') cfg.title = title;
     }
     if (typeof s.description === 'string') {
       const description = s.description.trim();

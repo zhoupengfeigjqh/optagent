@@ -29,12 +29,12 @@ function transportLabel(transport: string): string {
   return transport === 'http' ? 'streamable-http' : transport
 }
 
-function displayNameOf(item: McpServiceListItem): string {
-  return (item.display_name ?? '').trim()
+function aliasTitleOf(item: McpServiceListItem): string {
+  return (item.title ?? '').trim()
 }
 
 function titleOf(item: McpServiceListItem): string {
-  return displayNameOf(item) || item.name
+  return aliasTitleOf(item) || item.name
 }
 </script>
 
@@ -62,9 +62,9 @@ function titleOf(item: McpServiceListItem): string {
             <span class="card__title">
               {{ titleOf(item as McpServiceListItem) }}
               <span
-                v-if="displayNameOf(item as McpServiceListItem)"
+                v-if="aliasTitleOf(item as McpServiceListItem)"
                 class="card__alias mono"
-                data-test="display-name-alias"
+                data-test="title-alias"
               >
                 {{ (item as McpServiceListItem).name }}
               </span>

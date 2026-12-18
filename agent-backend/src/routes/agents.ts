@@ -155,6 +155,9 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void
         (ctx.pool.get(selected) as ChatAgent | undefined) ??
         (await ctx.getOrCreateAgent({ userId, agentName: selected.agentName }));
       ready = await instance.mcpReady(ctx.config.mcpConnectTimeoutMs);
+      // 037：预热同时提前发现工具清单（服务端 title/说明进入缓存后经 onToolsDiscovered 补推快照），
+      // 避免能力全景弹窗在首轮对话前只能展示配置态/英文工具名
+      instance.prefetchTools?.();
     } catch (err) {
       ctx.loggers.logger.warn(
         { err, event: 'mcp.warm.failed', user_id: userId, agent_name: selected.agentName },

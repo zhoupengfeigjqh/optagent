@@ -167,8 +167,7 @@ watch(
   <section class="file-panel" aria-label="文件列表">
     <div class="file-panel__toolbar">
       <p class="file-panel__location">
-        上传目录：<code>{{ uploadRoot }}\{{ kbName }}\upload</code>
-        <span class="file-panel__hint">（支持图片 / PDF / Word / Excel / PPT / HTML / TXT，单文件 ≤ 5MB）</span>
+        <span class="file-panel__hint">本知识库支持图片 / PDF / Word / Excel / PPT / HTML / TXT，单文件 ≤ 5MB</span>
       </p>
       <input
         ref="fileInput"

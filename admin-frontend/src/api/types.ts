@@ -43,7 +43,7 @@ export interface BuiltinToolListResponse {
 export interface McpServiceListItem {
   name: string
   /** 中文名（`''` = 未配置；列表与详情展示时回退英文服务名） */
-  display_name: string
+  title: string
   description: string
   transport: 'http' | 'stdio'
   url: string | null
@@ -68,7 +68,7 @@ export interface ReferenceItem {
 export interface McpServiceDetail {
   name: string
   /** 中文名（`''` = 未配置） */
-  display_name: string
+  title: string
   transport: 'http' | 'stdio'
   description: string
   url: string | null
@@ -104,7 +104,7 @@ export interface McpServiceDetail {
 
 export interface McpServiceBasics {
   /** 中文名（可选；更新时缺省保持原值、空串清空） */
-  display_name?: string
+  title?: string
   description: string
   transport: 'http' | 'stdio'
   url?: string
@@ -143,7 +143,7 @@ export interface McpProbeResult {
 
 export interface McpServiceConfigSaved {
   name: string
-  display_name?: string
+  title: string
   description: string
   transport: 'http' | 'stdio'
   url: string | null

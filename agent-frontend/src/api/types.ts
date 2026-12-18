@@ -59,7 +59,7 @@ export interface McpToolCapability {
 export interface McpServerCapability {
   name: string
   transport: string
-  display_name: string
+  title: string
   description: string
   tool_count: number | null
   tools: McpToolCapability[]

@@ -291,24 +291,7 @@ async def bom_validate(
         Field(title="问题条目上限", description="返回的问题条目上限（默认 200），超出只给前 N 条并注明总数"),
     ] = 200,
 ) -> str:
-    """校验一批子BOM 能否合并成一棵完整的多级总BOM（**dry-run，不产出 BOM 文件**）。
-
-    检查项（判据与既有实现严格一致，逐条带错误码、文件、行号/列位与修复建议）：
-    - S0  输入取不到 / zip 损坏或空 / zip 内同名冲突 / 配置 JSON 非法 / schema 列序不自洽 /
-          总BOM 工作表不存在 / root 无法确定
-    - S1.2 子BOM 文件名无法识别编码族
-    - S1.5 找不到标题行 / 必需字段未集齐 / 存在未识别列（1:1 映射要求）
-    - S2 / S2.4 / S2.5 qty 非数值 / 文件内整行重复 / 编码匹配到多个文件（版本冲突）
-    - S4 / S5 循环引用截断 / 无子BOM 文件按叶子展开 / 累计用量无法计算
-
-    **本工具不产出任何文件**：校验汇总本身就是结果，它自己就是 JSON，不需要下载通道。
-    所以返回里恒有 ``"artifact": null``，也**没有** ``filePath``。
-
-    返回 {"status":"success"|"failed","message":"一行结论","summary":{统计},"issues":[...],"artifact":null}
-    其中 issues 每条含 code/level/stage/target/location/field/message/hint，便于直接定位。
-
-    注意：**只判断"能不能合并"**，不做与真实BOM 的一致性比对；两者不要混用。
-    """
+    """校验子BOM能否合并，不产出文件。"""
     # `anyio.to_thread.run_sync` 只接位置参数 ⇒ 关键字用 functools.partial 收进去
     public, _bytes, _internal = await anyio.to_thread.run_sync(
         functools.partial(
@@ -370,32 +353,7 @@ async def bom_merge(
         ),
     ] = None,
 ) -> str:
-    """把一批子BOM 合并成一棵多级总BOM，按 schema_path 输出 xlsx，并**写入调用者的文件空间**。
-
-    流程（**同步**：调用返回时结果已经算完、文件也已经交付）：
-    先跑与 ``bom_validate`` **同一个**校验函数 →
-    - 有阻断性错误：**不产出 BOM**（避免半成品被误用），返回 ``status: "failed"`` + 问题清单，
-      没有 ``filePath``（没有文件可下载）；
-    - 无阻断性错误：按 schema_path 的 excel_column_order 输出 17 列 xlsx
-      （列集合/列序/表头/留空判据 100% 由 schema_path 驱动，代码不硬编码列），
-      组件行加粗、mat_code 按层级缩进、"无子BOM 按叶子展开"的行标红，
-      并附一个 `校验汇总` sheet；另外生成一份 **HTML 合并报告**（结构树可折叠 + 问题清单）。
-
-    产出交付：**两个文件**都通过运行环境注入的 ``resultUrl`` **回写到文件空间**
-    （落点 ``临时空间/后台产出/``），因此返回**两条入口**：
-    - ``filePath`` / ``filePathName`` → 报告（点开即读，聊天区第一行）；
-    - ``mergedFile: {filePath, filePathName}`` → xlsx（点开即下载）。
-    两者都是**文件空间的相对路径**（可直接交给 ``read_file`` / 文件空间接口），也都是平台给的
-    **权威路径**——本服务不自己拼。报告里**刻意不含下载链接**：`.html` 在平台是以
-    ``sandbox=""`` 内联预览的，下载/脚本都被沙箱关掉，真正的下载入口是平台渲染的那一行。
-
-    返回形状（与校验一致，同一份 JSON）：
-    status/message/summary/issues/artifact（+ 回写成功时的 filePath/filePathName/mergedFile）。
-    其中 ``summary`` 就是这次合并的汇总统计：``tree.nodes``（行数）/``tree.components``（组件数）
-    /``counts``（error/warn 条数）/``by_code``/``by_stage``/``files``/``elapsed_s`` 等。
-
-    注意：**只负责合并**，不做与真实BOM 的一致性比对。
-    """
+    """同步合并子BOM，回写xlsx与报告。"""
     kwargs = _pipeline_kwargs(sub_bom_zip_path, total_bom_path, schema_path, mapping_path,
                               total_bom_sheet, root, order_units, emit=True)
     job_id = make_job_id()

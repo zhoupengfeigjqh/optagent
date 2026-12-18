@@ -9,7 +9,7 @@ function server(overrides: Partial<McpServiceStatus> = {}): McpServiceStatus {
     name: 'jev_agent',
     transport: 'http',
     status: 'connected',
-    display_name: '排产决策助手',
+    title: '排产决策助手',
     description: '提供排产推演与查询',
     tool_count: 2,
     tools: [
@@ -37,23 +37,24 @@ afterEach(() => {
 })
 
 describe('McpCapabilityDialog —— 版式与固定文案', () => {
-  it('展示标题、介绍、英文名、分区标题、工具卡片网格、三格指标与页脚', () => {
+  it('展示标题、介绍、分区标题、工具卡片网格、三格指标与页脚（标题下仅介绍，无英文服务名）', () => {
     const wrapper = mountDialog()
     expect(wrapper.get('.base-dialog__title').text()).toBe('排产决策助手 能力全景')
     expect(wrapper.get('.base-dialog').attributes('aria-labelledby')).toBe(
       wrapper.get('.base-dialog__title').attributes('id'),
     )
     expect(wrapper.get('.mcp-cap__intro').text()).toBe('提供排产推演与查询')
-    expect(wrapper.get('.mcp-cap__service-name').text()).toBe('jev_agent')
-    expect(wrapper.get('.mcp-cap__section-title').text()).toBe('MCP 能力全景')
+    expect(wrapper.find('.mcp-cap__service-name').exists()).toBe(false)
+    expect(wrapper.get('.mcp-cap__section-title').text()).toBe('工具服务')
 
     const cards = wrapper.findAll('.mcp-cap__card')
     expect(cards).toHaveLength(2)
     expect(wrapper.find('ul[aria-label="工具能力清单"]').exists()).toBe(true)
     expect(cards[0]!.get('.mcp-cap__card-title').text()).toBe('启动推演')
     expect(cards[0]!.get('.mcp-cap__card-desc').text()).toBe('启动一次排产推演')
-    expect(cards[0]!.get('.mcp-cap__chip').text()).toBe('run_pipeline')
-    expect(cards[1]!.get('.mcp-cap__card-desc').text()).toBe('暂无说明')
+    expect(cards[1]!.find('.mcp-cap__card-desc').exists()).toBe(false)
+    expect(wrapper.find('.mcp-cap__chip').exists()).toBe(false)
+    expect(wrapper.find('.mcp-cap__chips').exists()).toBe(false)
     expect(cards[0]!.attributes('data-accent')).toBe('1')
     expect(cards[1]!.attributes('data-accent')).toBe('2')
 
@@ -79,14 +80,14 @@ describe('McpCapabilityDialog —— 版式与固定文案', () => {
 })
 
 describe('McpCapabilityDialog —— 状态、空态与兜底', () => {
-  it('未配置中文名/介绍：回退英文服务名与「暂无介绍」', () => {
+  it('未配置中文名/介绍/工具说明：标题回退英文服务名，介绍与说明缺省不渲染（不显示占位文案）', () => {
     const wrapper = mountDialog({
-      server: server({ display_name: '', description: '', tool_count: 1, tools: [{ name: 't1', label: '', description: '' }] }),
+      server: server({ title: '', description: '', tool_count: 1, tools: [{ name: 't1', label: '', description: '' }] }),
     })
     expect(wrapper.get('.base-dialog__title').text()).toBe('jev_agent 能力全景')
-    expect(wrapper.get('.mcp-cap__intro').text()).toBe('暂无介绍')
+    expect(wrapper.find('.mcp-cap__intro').exists()).toBe(false)
     expect(wrapper.get('.mcp-cap__card-title').text()).toBe('t1')
-    expect(wrapper.get('.mcp-cap__card-desc').text()).toBe('暂无说明')
+    expect(wrapper.find('.mcp-cap__card-desc').exists()).toBe(false)
   })
 
   it('四态连接状态：正常/失败/未连接/未知（圆点 + 文字）', () => {
@@ -135,7 +136,7 @@ describe('McpCapabilityDialog —— 状态、空态与兜底', () => {
     }))
     const wrapper = mountDialog({
       server: server({
-        display_name: '长'.repeat(60),
+        title: '长'.repeat(60),
         description: '长'.repeat(500),
         tool_count: 12,
         tools,

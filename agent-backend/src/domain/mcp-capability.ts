@@ -23,7 +23,7 @@ export interface McpToolCapabilityView {
 export interface McpServerCapabilityView {
   name: string;
   transport: 'stdio' | 'http';
-  display_name: string;
+  title: string;
   description: string;
   tool_count: number | null;
   tools: McpToolCapabilityView[];
@@ -108,7 +108,7 @@ export function toMcpCapabilityView(
   return {
     name: config.name,
     transport: config.transport,
-    display_name: nonEmpty(config.displayName),
+    title: nonEmpty(config.title),
     description: nonEmpty(config.description),
     tool_count: toolCount,
     tools,

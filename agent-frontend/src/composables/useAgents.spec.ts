@@ -160,7 +160,7 @@ const mcp = (status: McpServiceStatus['status']): McpServiceStatus[] => [
     name: 'svc',
     transport: 'streamable-http',
     status,
-    display_name: '',
+    title: '',
     description: '',
     tool_count: null,
     tools: [],

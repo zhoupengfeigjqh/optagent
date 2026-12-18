@@ -329,34 +329,7 @@ def fresh_order_parse(
         ),
     ] = "auto",
 ) -> dict:
-    """
-    解析一张生鲜订货单据图片，产出 SKU 匹配三表，并可交付一份三表工作簿 xlsx。
-
-    四个文件入参在工具声明里都是**文件空间相对路径**（如 `临时空间/订单1.png`）：
-    平台按 `file_args` 声明把它们原位铸造成签名直链再发给本服务，模型不必、也不应填 http 地址。
-
-    Args:
-        image_path: 订单图片的文件空间相对路径（单张图片，必填）。
-        sku_path: SKU清单 xlsx 的文件空间相对路径（必填）。
-        noise_path: 噪声词表 xlsx 的相对路径（留空用服务内置默认表）。
-        synonyms_path: 映射表 xlsx 的相对路径（留空用服务内置默认表）。
-        resultUrl: 产出回写地址（平台自动注入；模型不填）。
-        layout: 版面模式（auto/table/list/off），默认 auto；平台侧无需填写。
-        reader: 识别通道（auto/ocr/llm），默认 auto；平台侧无需填写。
-
-    返回 JSON（每行均带 order_no / source）：
-        auto_rows    —— 高度匹配行：raw_line、normalized_name、quantity、unit、
-                        matched_name、sku_id、score 等
-        review_rows  —— 候选审核行：raw_line、normalized_name、quantity、
-                        top_score、candidates[{name, sku_id, score}] 等
-        error_rows   —— 异常记录行：raw_line、error_type、top_candidate、
-                        top_score、candidates、message 等
-        auto_count / review_count / error_count —— 三表行数
-
-    产出交付（收到 resultUrl 且回写成功时，末尾多出这些字段）：
-        filePath / filePathName —— 三表工作簿 xlsx（文件空间相对路径，点开即下载）
-        delivery_note —— 仅在 xlsx 没交付时出现，说明原因（解析结果不受影响）
-    """
+    """解析单张订单图片为三表，可选回写xlsx。"""
     # 并发闸门：满员时最多排队 _QUEUE_TIMEOUT_S 秒，超时明确拒绝（而不是一起变慢到超时）
     if not _GATE.acquire(timeout=_QUEUE_TIMEOUT_S):
         raise ValueError(

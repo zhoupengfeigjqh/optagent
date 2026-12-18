@@ -38,7 +38,7 @@ function writeAgent(name: string): void {
           transport: 'http',
           url: 'http://127.0.0.1:1/mcp',
           headers: { 'X-MCP-Token': TOKEN },
-          display_name: ' 排产决策助手 ',
+          title: ' 排产决策助手 ',
           description: '提供排产推演与查询',
           allowed_tools: ['run_pipeline', 'query_result'],
           tool_labels: { run_pipeline: '启动推演' },
@@ -60,7 +60,7 @@ function select(name: string) {
 interface CapabilityView {
   name: string;
   transport: string;
-  display_name: string;
+  title: string;
   description: string;
   tool_count: number | null;
   tools: Array<{ name: string; label: string; description: string }>;
@@ -131,7 +131,7 @@ describe('MCP 能力视图 —— 详情与快照', () => {
     expect(server).toMatchObject({
       name: 'jev_agent',
       transport: 'http',
-      display_name: '排产决策助手',
+      title: '排产决策助手',
       description: '提供排产推演与查询',
       tool_count: 2,
     });
@@ -154,7 +154,7 @@ describe('MCP 能力视图 —— 详情与快照', () => {
     expect(server).toMatchObject({
       name: 'jev_agent',
       status: 'unknown',
-      display_name: '排产决策助手',
+      title: '排产决策助手',
       description: '提供排产推演与查询',
       tool_count: 2,
     });
@@ -179,7 +179,7 @@ describe('MCP 能力视图 —— 详情与快照', () => {
 
     expect(snap.mcp_servers[0]).toMatchObject({
       status: 'connected',
-      display_name: '排产决策助手',
+      title: '排产决策助手',
       description: '提供排产推演与查询',
       tool_count: 2,
       tools: [
@@ -203,7 +203,7 @@ describe('MCP 能力视图 —— 详情与快照', () => {
     });
     const server = (detail.json() as DetailBody).mcp_servers[0]!;
     expect(server).not.toHaveProperty('status');
-    expect(server.display_name).toBe('排产决策助手');
+    expect(server.title).toBe('排产决策助手');
     expect(server.tool_count).toBe(2);
     expect(server.tools[0]?.description).toBe('');
   });
@@ -230,7 +230,7 @@ describe('MCP 能力视图 —— 详情与快照', () => {
       expect(server).toMatchObject({
         name: 'jev_agent',
         status: 'connected',
-        display_name: '排产决策助手',
+        title: '排产决策助手',
         description: '提供排产推演与查询',
         tool_count: 2,
       });

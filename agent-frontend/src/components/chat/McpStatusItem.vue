@@ -8,7 +8,7 @@ const props = defineProps<{
   name: string
   status: McpConnectionStatus
   /** 中文名（缺省回退英文服务名），用于可读名称 */
-  displayName?: string
+  title?: string
 }>()
 
 const emit = defineEmits<{ open: [] }>()
@@ -16,7 +16,7 @@ const emit = defineEmits<{ open: [] }>()
 /** 未知取值一律按 `unknown` 兜底：宁可显示"未连接"，也不误报为"连接失败" */
 const statusLabel = computed(() => MCP_STATUS_LABEL[props.status] ?? MCP_STATUS_LABEL.unknown)
 const openLabel = computed(() => {
-  const display = (props.displayName ?? '').trim() || props.name
+  const display = (props.title ?? '').trim() || props.name
   return capabilityOpenLabel(display)
 })
 </script>

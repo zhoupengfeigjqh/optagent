@@ -9,7 +9,7 @@ function server(overrides: Partial<McpServiceStatus> = {}): McpServiceStatus {
     name: 'jev_agent',
     transport: 'http',
     status: 'connected',
-    display_name: '排产决策助手',
+    title: '排产决策助手',
     description: '提供排产推演与查询',
     tool_count: 2,
     tools: [
@@ -23,7 +23,7 @@ function server(overrides: Partial<McpServiceStatus> = {}): McpServiceStatus {
 describe('toMcpCapabilityView —— 基础归一与回退', () => {
   it('完整字段：标题、介绍、状态、接入方式、工具数与卡片', () => {
     const vm = toMcpCapabilityView(server())
-    expect(vm.displayName).toBe('排产决策助手')
+    expect(vm.title).toBe('排产决策助手')
     expect(vm.dialogTitle).toBe('排产决策助手 能力全景')
     expect(vm.intro).toBe('提供排产推演与查询')
     expect(vm.transportLabel).toBe('HTTP')
@@ -33,30 +33,29 @@ describe('toMcpCapabilityView —— 基础归一与回退', () => {
     expect(vm.toolCountHint).toBe('')
     expect(vm.emptyText).toBeNull()
     expect(vm.tools).toEqual([
-      { key: 'run_pipeline', label: '启动推演', description: '启动一次排产推演', code: 'run_pipeline' },
-      { key: 'query_result', label: '查询结果', description: '暂无说明', code: 'query_result' },
+      { key: 'run_pipeline', label: '启动推演', description: '启动一次排产推演' },
+      { key: 'query_result', label: '查询结果', description: '' },
     ])
   })
 
-  it('缺中文名/介绍/工具标签/工具说明时全部兜底', () => {
+  it('缺中文名/介绍/工具标签/工具说明时：名称兜底，介绍与说明为空串（不造占位文案）', () => {
     const vm = toMcpCapabilityView(
       server({
-        display_name: '  ',
+        title: '  ',
         description: '',
         tools: [{ name: 't1', label: '', description: '  ' }],
         tool_count: 1,
       }),
     )
-    expect(vm.displayName).toBe('jev_agent')
+    expect(vm.title).toBe('jev_agent')
     expect(vm.dialogTitle).toBe('jev_agent 能力全景')
-    expect(vm.intro).toBe('暂无介绍')
+    expect(vm.intro).toBe('')
     expect(vm.tools[0]).toEqual({
       key: 't1',
       label: 't1',
-      description: '暂无说明',
-      code: 't1',
+      description: '',
     })
-    expect(mcpOpenLabel({ name: 'jev_agent', display_name: ' ' })).toBe('查看 jev_agent 的能力全景')
+    expect(mcpOpenLabel({ name: 'jev_agent', title: ' ' })).toBe('查看 jev_agent 的能力全景')
   })
 
   it('四态连接状态文案与色调：connected / failed / unknown / 无快照（未知）', () => {
@@ -96,11 +95,11 @@ describe('toMcpCapabilityView —— 基础归一与回退', () => {
     expect(vm.emptyText).toBe('暂无可用工具')
   })
 
-  it('旧后端缺字段（display_name/description/tools/tool_count 缺失）不报错、按未配置兜底', () => {
+  it('旧后端缺字段（title/description/tools/tool_count 缺失）不报错、按未配置兜底', () => {
     const legacy = { name: 'ocr', transport: 'http', status: 'connected' } as unknown as McpServiceStatus
     const vm = toMcpCapabilityView(legacy)
-    expect(vm.displayName).toBe('ocr')
-    expect(vm.intro).toBe('暂无介绍')
+    expect(vm.title).toBe('ocr')
+    expect(vm.intro).toBe('')
     expect(vm.tools).toEqual([])
     expect(vm.toolCountText).toBe('—')
     expect(vm.emptyText).toBe(MCP_CAPABILITY_COPY.emptyWhitelistHint)
@@ -111,13 +110,13 @@ describe('resolveDialogServer —— 当前数字人优先实时快照', () => {
   const detail: McpServerRef = {
     name: 'jev_agent',
     transport: 'http',
-    display_name: '排产决策助手',
+    title: '排产决策助手',
     description: '提供排产推演与查询',
     tool_count: 2,
     tools: [],
     status: 'unknown',
   }
-  const live: McpServiceStatus = server({ status: 'connected', display_name: '实时名称' })
+  const live: McpServiceStatus = server({ status: 'connected', title: '实时名称' })
 
   it('当前数字人且快照含同名项 → 使用实时快照', () => {
     expect(resolveDialogServer('agent-a', detail, 'agent-a', [live])).toBe(live)

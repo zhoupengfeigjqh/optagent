@@ -125,11 +125,7 @@ def noul(
         Field(title="命题为假的含义", description="（可选）命题为假代表什么"),
     ] = "",
 ) -> str:
-    """判断一个命题是否成立，返回真值概率（0=假，1=真）。
-
-    适合"是/否"型原子判断：是否紧急、是否重复工单、是否满足某条件。
-    返回标准 JSON：{"status":"success","type":"noul","noul":0.95}；失败时 {"status":"failed","message":"错误：…"}
-    """
+    """判断命题是否成立，返回真值概率。"""
     return _run("noul", noul_question(instructions, true_meaning, false_meaning), state, state_file)
 
 
@@ -143,11 +139,7 @@ def choice(
     state: Annotated[str, Field(title="判断上下文", description=STATE_DESC)] = "",
     state_file: Annotated[str, Field(title="上下文文件", description=STATE_FILE_DESC)] = "",
 ) -> str:
-    """从给定选项里选一个，返回选中项、各选项概率分布与置信度。
-
-    适合路由/分类类决策（该工单归哪个团队、属于哪类意图）。
-    返回标准 JSON：{"status":"success","type":"choice","choice":"billing","confidence":0.81,"probabilities":{...}}；失败时 {"status":"failed","message":"错误：…"}
-    """
+    """从候选选项中选一个并返回置信度。"""
     return _run(
         "choice",
         choice_question(
@@ -169,11 +161,7 @@ def score(
     state: Annotated[str, Field(title="判断上下文", description=STATE_DESC)] = "",
     state_file: Annotated[str, Field(title="上下文文件", description=STATE_FILE_DESC)] = "",
 ) -> str:
-    """按给定量表打分，返回概率加权分值（可能落在两级之间）、等级表与置信度。
-
-    适合强度/程度类判断（紧急程度、客户不满程度）。
-    返回标准 JSON：{"status":"success","type":"score","score":1.05,"confidence":0.92,"legend":{...},"probabilities":{...}}；失败时 {"status":"failed","message":"错误：…"}
-    """
+    """按有序量表打分，返回分值与置信度。"""
     return _run("score", score_question(instructions, levels), state, state_file)
 
 

@@ -37,10 +37,10 @@
 
 **⚠️ CRITICAL**: 本阶段完成前，任何用户故事都不得开始界面开发
 
-- [x] T003 [P] 在 `admin-backend/src/domain/mcp/service-config-fields.ts` 与 `admin-backend/src/domain/mcp/service-config.ts` 实现 `display_name` 归一与校验（trim、单行、≤40 字、控制字符拒绝、存量缺省 `''`、更新缺省保留 / `''` 清空），并扩展 `admin-backend/tests/unit/service-config.spec.ts` 与 `admin-backend/tests/unit/service-config-create.spec.ts` 覆盖正常/边界/非法/兼容
-- [x] T004 [P] 在 `admin-backend/src/domain/mcp/service-list.ts` 的列表与详情视图透出 `display_name`，扩展 `admin-backend/tests/unit/mcp-service-list.spec.ts` 与 `admin-backend/tests/integration/mcp.spec.ts`（创建/更新/读取响应含 `display_name`）
-- [x] T005 [P] 在 `admin-backend/src/domain/deploy/materialize.ts` 的 `buildMcpServerEntry` 中仅当非空时写入 `display_name` 与 `description`，扩展 `admin-backend/tests/unit/materialize-mcp-entry.spec.ts`（非空写入、空值不写键、既有键不变）
-- [x] T006 [P] 在 `agent-backend/src/types.ts` 为 `McpServerConfig` 增加 `displayName?`/`description?`，在 `agent-backend/src/domain/agent-instance.ts` 的 `loadMcpServers` 宽松解析 `display_name`/`description`（缺键/空串/非字符串忽略、不抛错），扩展 `agent-backend/tests/unit/agent-instance.spec.ts`（含旧 `MCP.json` 兼容与未知新键忽略）
+- [x] T003 [P] 在 `admin-backend/src/domain/mcp/service-config-fields.ts` 与 `admin-backend/src/domain/mcp/service-config.ts` 实现 `title` 归一与校验（trim、单行、≤40 字、控制字符拒绝、存量缺省 `''`、更新缺省保留 / `''` 清空），并扩展 `admin-backend/tests/unit/service-config.spec.ts` 与 `admin-backend/tests/unit/service-config-create.spec.ts` 覆盖正常/边界/非法/兼容
+- [x] T004 [P] 在 `admin-backend/src/domain/mcp/service-list.ts` 的列表与详情视图透出 `title`，扩展 `admin-backend/tests/unit/mcp-service-list.spec.ts` 与 `admin-backend/tests/integration/mcp.spec.ts`（创建/更新/读取响应含 `title`）
+- [x] T005 [P] 在 `admin-backend/src/domain/deploy/materialize.ts` 的 `buildMcpServerEntry` 中仅当非空时写入 `title` 与 `description`，扩展 `admin-backend/tests/unit/materialize-mcp-entry.spec.ts`（非空写入、空值不写键、既有键不变）
+- [x] T006 [P] 在 `agent-backend/src/types.ts` 为 `McpServerConfig` 增加 `title?`/`description?`，在 `agent-backend/src/domain/agent-instance.ts` 的 `loadMcpServers` 宽松解析 `title`/`description`（缺键/空串/非字符串忽略、不抛错），扩展 `agent-backend/tests/unit/agent-instance.spec.ts`（含旧 `MCP.json` 兼容与未知新键忽略）
 - [x] T007 [P] 在 `agent-backend/src/infra/mcp/mcp-manager.ts` 增加只读 `cachedTools(server)`（仅读 `toolListCache`，零请求、不抛错），在 `agent-backend/src/infra/agent-factory.ts` 的 `ChatAgent` 增加 `mcpCachedToolsOf(server)` 转发，扩展 `agent-backend/tests/unit/mcp-manager.spec.ts`（断言不触发客户端 `listTools`）
 - [x] T008 新建 `agent-backend/src/domain/mcp-capability.ts` 纯函数投影模块（`toMcpCapabilityView` / `toMcpSnapshotItem`，按 data-model.md §4 实现工具骨架、label 优先级、说明 240 字裁剪、`tool_count` 口径与不变量、安全字段白名单），新建 `agent-backend/tests/unit/mcp-capability.spec.ts` 覆盖白名单非空/白名单空+缓存/白名单空+无缓存/说明裁剪/不变量/敏感字段不出现
 - [x] T009 在 `agent-backend/src/domain/agent-catalog.ts`（数字人详情 `mcp_servers` 改用能力投影，安全字段白名单，详情字段 `AgentDetail.mcp_servers` 类型同步更新）与 `agent-backend/src/routes/agents.ts` 接入能力投影：`GET /api/agents/:name`（当前数字人且实例存在时合并 `status` 与缓存工具，否则配置态且不含 `status`）、`GET /api/agents/current/mcp`、`POST .../mcp/warm`、SSE `mcp-status` 统一输出；扩展 `agent-backend/tests/integration/agent-mcp-warm.spec.ts`、`agent-backend/tests/integration/agent-isolation.spec.ts`（详情响应字段）并新建 `agent-backend/tests/integration/agent-mcp-capability.spec.ts`（两入口一致、敏感字段不出现、查询不触发 `listTools`、非当前数字人无 `status`、SSE 载荷完整）
@@ -83,12 +83,12 @@
 
 ## Phase 5: User Story 3 - 管理端维护 MCP 服务中文名 (Priority: P3)
 
-**Goal**: 管理员可在管理端新建与编辑 MCP 服务中文名（`display_name`），列表/详情可见；未填写时展示与现状一致
+**Goal**: 管理员可在管理端新建与编辑 MCP 服务中文名（`title`），列表/详情可见；未填写时展示与现状一致
 
 **Independent Test**: 新建或编辑 MCP 服务填写中文名并保存，列表卡片与详情标题展示中文名且编辑表单回显；留存旧数据（无中文名）在表单为空串、列表/详情渲染与改造前一致
 
-- [x] T020 [P] [US3] 更新 `admin-frontend/src/api/types.ts`（`McpServiceListItem`/`McpServiceDetail` 增 `display_name`，`McpServiceBasics` 增可选 `display_name`）与 `admin-frontend/src/constants/mcp.ts`（新增 `MCP_DISPLAY_NAME_PLACEHOLDER` / `MCP_DISPLAY_NAME_HINT`）
-- [x] T021 [P] [US3] 更新 `admin-frontend/src/components/mcp/McpCreateDialog.vue` 增加可选「中文名」输入并在创建提交中带 `display_name`，更新 `admin-frontend/src/components/mcp/McpCreateDialog.spec.ts`
+- [x] T020 [P] [US3] 更新 `admin-frontend/src/api/types.ts`（`McpServiceListItem`/`McpServiceDetail` 增 `title`，`McpServiceBasics` 增可选 `title`）与 `admin-frontend/src/constants/mcp.ts`（新增 `MCP_TITLE_PLACEHOLDER` / `MCP_TITLE_HINT`）
+- [x] T021 [P] [US3] 更新 `admin-frontend/src/components/mcp/McpCreateDialog.vue` 增加可选「中文名」输入并在创建提交中带 `title`，更新 `admin-frontend/src/components/mcp/McpCreateDialog.spec.ts`
 - [x] T022 [P] [US3] 更新 `admin-frontend/src/components/mcp/McpCallConfigForm.vue` 增加「中文名」输入、回显（旧数据缺省空串）并随保存提交，更新 `admin-frontend/src/components/mcp/McpCallConfigForm.spec.ts`（含 headers 变体不回归）
 - [x] T023 [P] [US3] 更新 `admin-frontend/src/components/mcp/McpCardList.vue`：有中文名时主标题展示中文名、英文服务名保留副标识；无中文名渲染与现状一致，更新 `admin-frontend/src/components/mcp/McpCardList.spec.ts`
 - [x] T024 [P] [US3] 更新 `admin-frontend/src/components/mcp/McpServiceDetail.vue`：详情标题有中文名时展示中文名（英文名保留副标识），无中文名与现状一致，更新 `admin-frontend/src/components/mcp/McpServiceDetail.spec.ts`
@@ -101,7 +101,7 @@
 
 **Purpose**: 契约文档同源同步、端到端自查与四侧门禁收口
 
-- [x] T025 [P] 更新既有契约文档：`specs/001-digital-human-platform/contracts/admin-api.md`（MCP 服务配置新增 `display_name` 字段与校验/更新语义）与 `specs/001-digital-human-platform/contracts/runtime-api-delta.md`（追加 R25 能力视图增量与兼容矩阵，更新 `GET /api/agents/:name`、`GET /api/agents/current/mcp` 示例）
+- [x] T025 [P] 更新既有契约文档：`specs/001-digital-human-platform/contracts/admin-api.md`（MCP 服务配置新增 `title` 字段与校验/更新语义）与 `specs/001-digital-human-platform/contracts/runtime-api-delta.md`（追加 R25 能力视图增量与兼容矩阵，更新 `GET /api/agents/:name`、`GET /api/agents/current/mcp` 示例）
 - [x] T026 [P] 按 `specs/037-mcp-capability-dialog/quickstart.md` §3~§4 做跨端与安全核对：响应/SSE 不含 `headers/url/command/args`、固定文案逐字一致、旧配置/旧 `MCP.json`/旧前端兼容路径均有测试支撑；按 quickstart §4 步骤 1 完成 SC-001 验证（浏览器 Network 无新增请求、Performance/`performance.now()` 实测点击到弹窗内容可见 ≤100ms 并记录实测值）；发现缺口时补充到对应测试文件（`agent-backend/tests/integration/agent-mcp-capability.spec.ts`、`agent-frontend/src/components/chat/ChatPanel.mcpCapability.spec.ts` 等）
 - [x] T027 运行四侧完整门禁并修复到全绿：`admin-backend/package.json`（typecheck、lint、check:lines、check:deps、check:contract、test:unit、test:integration、build）、`admin-frontend/package.json`（typecheck、lint、check:lines、check:deps、test、build）、`agent-backend/package.json`（gate + test:integration）、`agent-frontend/package.json`（typecheck、lint、test、build）
 - [x] T028 核对新增核心模块覆盖率 ≥80% 并补齐缺口用例：`agent-backend/src/domain/mcp-capability.ts`（`agent-backend/tests/unit/mcp-capability.spec.ts`）、`agent-frontend/src/utils/mcp-capability.ts`、`agent-frontend/src/components/chat/McpCapabilityDialog.vue` 对应同目录 `.spec.ts`；同时确认各改动文件 ≤500 行

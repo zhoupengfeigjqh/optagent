@@ -19,20 +19,16 @@ export interface McpCapabilityToolView {
   key: string
   /** 工具中文展示名（空则回退原始名） */
   label: string
-  /** 工具说明（空则回退「暂无说明」） */
+  /** 工具说明（空串 = 未配置说明，展示层不渲染该行） */
   description: string
-  /** 工具标识胶囊（原始工具名） */
-  code: string
 }
 
 export interface McpCapabilityViewModel {
   /** 中文名（缺省回退英文服务名） */
-  displayName: string
-  /** 英文服务名 */
-  name: string
-  /** 中文介绍（缺省回退「暂无介绍」） */
+  title: string
+  /** 中文介绍（空串 = 未配置介绍，展示层不渲染该段） */
   intro: string
-  /** 弹窗标题：`{displayName} 能力全景` */
+  /** 弹窗标题：`{title} 能力全景` */
   dialogTitle: string
   /** 接入方式展示文案：`HTTP` / `stdio` */
   transportLabel: string
@@ -44,7 +40,7 @@ export interface McpCapabilityViewModel {
   toolCountText: string
   /** 工具数补充提示（仅未知时非空） */
   toolCountHint: string
-  /** 工具能力卡片（已做说明回退） */
+  /** 工具能力卡片（无说明时说明为空串） */
   tools: McpCapabilityToolView[]
   /** 卡片区/空态提示（非空时替代卡片网格） */
   emptyText: string | null
@@ -69,8 +65,8 @@ function resolveTransport(transport: unknown): string {
 
 export function toMcpCapabilityView(server: McpServerRef | McpServiceStatus): McpCapabilityViewModel {
   const name = typeof server.name === 'string' ? server.name : ''
-  const displayName = nonEmpty(server.display_name) || name
-  const intro = nonEmpty(server.description) || MCP_CAPABILITY_COPY.introFallback
+  const title = nonEmpty(server.title) || name
+  const intro = nonEmpty(server.description)
   const status = resolveStatus(server.status)
   const rawTools = Array.isArray(server.tools) ? server.tools : []
   const tools: McpCapabilityToolView[] = rawTools.map((tool, index) => {
@@ -78,8 +74,7 @@ export function toMcpCapabilityView(server: McpServerRef | McpServiceStatus): Mc
     return {
       key: toolName !== '' ? toolName : `tool-${index}`,
       label: nonEmpty(tool?.label) || toolName || '未命名工具',
-      description: nonEmpty(tool?.description) || MCP_CAPABILITY_COPY.toolDescFallback,
-      code: toolName,
+      description: nonEmpty(tool?.description),
     }
   })
   const toolCount =
@@ -97,10 +92,9 @@ export function toMcpCapabilityView(server: McpServerRef | McpServiceStatus): Mc
         : null
 
   return {
-    displayName,
-    name,
+    title,
     intro,
-    dialogTitle: capabilityDialogTitle(displayName),
+    dialogTitle: capabilityDialogTitle(title),
     transportLabel: resolveTransport(server.transport),
     statusLabel: status.label,
     statusTone: status.tone,
@@ -112,9 +106,9 @@ export function toMcpCapabilityView(server: McpServerRef | McpServiceStatus): Mc
 }
 
 /** 入口按钮的可读名称：`查看 {显示名} 的能力全景` */
-export function mcpOpenLabel(server: Pick<McpServerRef, 'name' | 'display_name'>): string {
-  const displayName = nonEmpty(server.display_name) || nonEmpty(server.name)
-  return capabilityOpenLabel(displayName)
+export function mcpOpenLabel(server: Pick<McpServerRef, 'name' | 'title'>): string {
+  const title = nonEmpty(server.title) || nonEmpty(server.name)
+  return capabilityOpenLabel(title)
 }
 
 /**

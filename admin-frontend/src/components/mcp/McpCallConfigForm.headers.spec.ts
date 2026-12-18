@@ -11,7 +11,7 @@ vi.mock('../../api/mcp', () => ({
 
 const SERVICE: McpServiceDetail = {
   name: 'raw_inventory_purchase_function',
-  display_name: '',
+  title: '',
   transport: 'http',
   description: '本体侧自建发布',
   url: 'http://localhost:8021/mcp',

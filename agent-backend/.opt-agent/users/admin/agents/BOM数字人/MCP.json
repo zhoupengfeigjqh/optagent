@@ -3,6 +3,8 @@
     {
       "name": "bom-service",
       "transport": "http",
+      "title": "BOM解析",
+      "description": "柯昆BOM解析",
       "url": "http://localhost:8102/mcp",
       "file_args": {
         "bom_merge": {

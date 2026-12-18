@@ -212,7 +212,7 @@ export interface McpServerConfig {
   name: string;
   transport: 'stdio' | 'http';
   /** 展示元数据：中文名（缺省 = 未配置，展示层回退英文服务名） */
-  displayName?: string;
+  title?: string;
   /** 展示元数据：中文介绍（缺省 = 未配置） */
   description?: string;
   command?: string;

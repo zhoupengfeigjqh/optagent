@@ -3,9 +3,8 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useMcpServices } from '../../composables/useMcpServices'
 import {
   MCP_DESCRIPTION_PLACEHOLDER,
-  MCP_DISPLAY_NAME_HINT,
-  MCP_DISPLAY_NAME_PLACEHOLDER,
-  MCP_HEADERS_HINT,
+  MCP_TITLE_HINT,
+  MCP_TITLE_PLACEHOLDER,
   MCP_NAME_HINT,
   MCP_URL_HINT,
 } from '../../constants/mcp'
@@ -37,7 +36,7 @@ let restoreFocusTo: HTMLElement | null = null
 
 const step = ref<'basics' | 'tools'>('basics')
 const name = ref('')
-const displayName = ref('')
+const title = ref('')
 const description = ref('')
 const transport = ref<'http' | 'stdio'>('http')
 const url = ref('')
@@ -51,7 +50,7 @@ const localError = ref<string | null>(null)
 function reset(): void {
   step.value = 'basics'
   name.value = ''
-  displayName.value = ''
+  title.value = ''
   description.value = ''
   transport.value = 'http'
   url.value = ''
@@ -160,7 +159,7 @@ async function submitCreate(): Promise<void> {
 
   const saved = await m.createService({
     name: name.value.trim(),
-    display_name: displayName.value,
+    title: title.value,
     description: description.value,
     transport: transport.value,
     ...(transport.value === 'http'
@@ -226,16 +225,16 @@ onBeforeUnmount(() => {
           <span class="field__hint">名称创建后不可更改。</span>
         </label>
 
-        <label class="field" for="mcp-create-display-name">
+        <label class="field" for="mcp-create-title-input">
           <span class="field__label">中文名</span>
           <input
-            id="mcp-create-display-name"
-            v-model="displayName"
+            id="mcp-create-title-input"
+            v-model="title"
             type="text"
-            data-test="display-name"
-            :placeholder="MCP_DISPLAY_NAME_PLACEHOLDER"
+            data-test="title"
+            :placeholder="MCP_TITLE_PLACEHOLDER"
           />
-          <span class="field__hint">{{ MCP_DISPLAY_NAME_HINT }}</span>
+          <span class="field__hint">{{ MCP_TITLE_HINT }}</span>
         </label>
 
         <label class="field" for="mcp-create-description">

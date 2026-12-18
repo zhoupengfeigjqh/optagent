@@ -1,0 +1,13 @@
+{
+  "name": "test",
+  "description": "test007",
+  "created_at": "2026-12-18T15:56:22.103Z",
+  "updated_at": "2026-12-18T15:56:22.103Z",
+  "chunk_rule": {
+    "mode": "token",
+    "max_tokens": 100,
+    "overlap": 50,
+    "separator": "\n\n",
+    "min_tokens": 10
+  }
+}

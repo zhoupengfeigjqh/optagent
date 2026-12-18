@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "f_mxt692g9_db043c",
+      "name": "本体PPT素材.txt",
+      "ext": "txt",
+      "kind": "text",
+      "size": 9141,
+      "uploaded_at": "2026-12-18T15:57:27.081Z",
+      "updated_at": "2026-12-18T15:57:52.490Z",
+      "stored_path": "test/upload/本体PPT素材.txt",
+      "status": "ready",
+      "chunk_count": 47,
+      "note": "切片 47 片 · 标签：本地规则 · 向量库：已入库 47 条",
+      "rule_override": null,
+      "processed_at": "2026-12-18T15:57:28.940Z"
+    }
+  ]
+}

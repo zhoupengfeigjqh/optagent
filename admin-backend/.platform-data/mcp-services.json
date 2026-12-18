@@ -79,6 +79,7 @@
     },
     "bom-service": {
       "name": "bom-service",
+      "title": "BOM解析",
       "description": "柯昆BOM解析",
       "transport": "http",
       "url": "http://localhost:8102/mcp",
@@ -97,7 +98,7 @@
       ],
       "tool_labels": {},
       "headers": {},
-      "updated_at": "2026-12-02T08:56:57.843Z"
+      "updated_at": "2026-12-18T14:41:18.404Z"
     },
     "fresh-parse": {
       "name": "fresh-parse",

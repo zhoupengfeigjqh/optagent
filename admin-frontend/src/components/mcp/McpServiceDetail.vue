@@ -53,8 +53,8 @@ const TABS = [
 ]
 
 const name = computed(() => props.service?.name ?? props.openedName)
-const displayName = computed(() => (props.service?.display_name ?? '').trim())
-const title = computed(() => displayName.value || name.value)
+const aliasTitle = computed(() => (props.service?.title ?? '').trim())
+const heading = computed(() => aliasTitle.value || name.value)
 /** 动作区在"加载中"也要渲染（只是禁用）：避免按钮在数据到达时突然出现造成布局跳动 */
 const showActions = computed(() => props.service !== null || props.loading)
 
@@ -129,11 +129,11 @@ async function confirmDelete(): Promise<void> {
       <div class="mcp-detail__heading">
         <button type="button" class="btn" @click="emit('back')">← 返回列表</button>
         <h2 id="mcp-detail-title" class="mcp-detail__title">
-          {{ title }}
+          {{ heading }}
           <span
-            v-if="displayName"
+            v-if="aliasTitle"
             class="mcp-detail__alias mono"
-            data-test="display-name-alias"
+            data-test="title-alias"
           >
             {{ name }}
           </span>

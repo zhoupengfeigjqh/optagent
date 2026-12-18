@@ -13,7 +13,7 @@ import type { McpServiceListItem } from '../../api/types'
 const ITEMS: McpServiceListItem[] = [
   {
     name: 'ocr',
-    display_name: '',
+    title: '',
     description: 'OCR 识别服务',
     transport: 'http',
     url: 'http://192.168.1.2:8000/mcp',
@@ -22,7 +22,7 @@ const ITEMS: McpServiceListItem[] = [
   },
   {
     name: 'local-mcp',
-    display_name: '',
+    title: '',
     description: '',
     transport: 'stdio',
     url: null,
@@ -84,16 +84,16 @@ describe('McpCardList', () => {
   it('有中文名：主标题展示中文名并保留英文服务名作副标识；无中文名渲染与现状一致', () => {
     const wrapper = mountList({
       items: [
-        { ...ITEMS[0]!, display_name: '文字识别' },
-        { ...ITEMS[1]!, display_name: '' },
+        { ...ITEMS[0]!, title: '文字识别' },
+        { ...ITEMS[1]!, title: '' },
       ],
       total: 2,
     })
     const cards = wrapper.findAll('.card')
     expect(cards[0]!.get('.card__title').text()).toContain('文字识别')
-    expect(cards[0]!.find('[data-test="display-name-alias"]').text()).toBe('ocr')
+    expect(cards[0]!.find('[data-test="title-alias"]').text()).toBe('ocr')
     expect(cards[1]!.get('.card__title').text()).toContain('local-mcp')
-    expect(cards[1]!.find('[data-test="display-name-alias"]').exists()).toBe(false)
+    expect(cards[1]!.find('[data-test="title-alias"]').exists()).toBe(false)
   })
 
   it('顶部工具栏提供「新建 MCP 服务」并发出 create()', async () => {

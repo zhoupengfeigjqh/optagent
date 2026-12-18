@@ -234,7 +234,10 @@ const {
   openFromSnapshot: openMcpCapability,
   openFromAgentPanel: openMcpFromAgentPanel,
   close: closeMcpCapability,
-} = useMcpCapabilityDialog()
+} = useMcpCapabilityDialog({
+  // 037：弹窗打开期间 SSE / 预热推送的新快照就地刷新当前数字人的服务内容
+  liveServers: () => agents.mcpServers.value,
+})
 
 function onAgentPanelMcp(agentName: string, server: Parameters<typeof openMcpFromAgentPanel>[1]): void {
   openMcpFromAgentPanel(

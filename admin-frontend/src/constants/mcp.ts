@@ -3,8 +3,8 @@
 export const MCP_DESCRIPTION_PLACEHOLDER = '展示在卡片上的用途说明'
 
 /** 中文名输入提示（037：展示在 Agent 能力全景弹窗标题；留空回退服务名称） */
-export const MCP_DISPLAY_NAME_PLACEHOLDER = '如：排产决策助手'
-export const MCP_DISPLAY_NAME_HINT = '展示在 Agent 能力全景弹窗标题的中文名；留空时显示服务名称'
+export const MCP_TITLE_PLACEHOLDER = '如：排产决策助手'
+export const MCP_TITLE_HINT = '展示在 Agent 能力全景弹窗标题的中文名；留空时显示服务名称'
 
 export const MCP_NAME_HINT =
   '字母、数字、单个下划线或连字符，且不得出现连续两个下划线'

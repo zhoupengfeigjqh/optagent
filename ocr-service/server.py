@@ -58,18 +58,7 @@ def ocr_image(
         ),
     ] = None,
 ) -> str:
-    """识别图片中的文字。
-
-    image：传用户消息 [引用文件] 中的相对路径（如 临时空间/a.png）即可，
-    backend 会自动铸成下载直链发过来。图片不超过 2MB，支持 jpg/png/bmp/webp/tif。
-
-    resultUrl：**请勿自行填写**——平台在把本工具声明为异步时会自动注入。
-    收到它时本服务**立即返回受理**（含 job_id），识别在后台进行、完成后自动回写，
-    结果会出现在后续对话里。留空时按同步方式直接返回识别结果（标准 JSON）。
-
-    返回（同步返回与异步回写**同一形状**）：
-    {"status":"success"|"failed","message":"一行说明或失败原因","text":"识别文本（失败时为空串）"}
-    """
+    """识别图片文字，支持同步返回或后台回写。"""
     if resultUrl:
         err = check_http_url(resultUrl)
         if err:

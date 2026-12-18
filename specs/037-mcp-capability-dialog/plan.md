@@ -10,8 +10,8 @@
 
 技术路径：
 
-1. **管理端补数据缺口**：`admin-backend` 的 MCP 服务配置新增可选「中文名」`display_name`（既有 `description` 作为中文介绍），`admin-frontend` 的新建弹窗与调用配置表单补齐录入/回显/展示；部署物化时把非空 `display_name`、`description` 写入运行环境 `MCP.json`。
-2. **agent-backend 统一能力投影**：`agent-instance` 宽松解析 `MCP.json` 的 `display_name`/`description`；新增纯函数能力投影模块，把「配置（白名单、工具显示名）+ 运行期缓存（`tools/list` 已发现工具）+ 连接状态」投影为统一的 `McpServerCapabilityView`，随既有 `GET /api/agents/:name`、`GET /api/agents/current/mcp`、`POST .../mcp/warm` 与 SSE `mcp-status` 下发；**不新增 RPC、不阻塞弹窗打开**。
+1. **管理端补数据缺口**：`admin-backend` 的 MCP 服务配置新增可选「中文名」`title`（既有 `description` 作为中文介绍），`admin-frontend` 的新建弹窗与调用配置表单补齐录入/回显/展示；部署物化时把非空 `title`、`description` 写入运行环境 `MCP.json`。
+2. **agent-backend 统一能力投影**：`agent-instance` 宽松解析 `MCP.json` 的 `title`/`description`；新增纯函数能力投影模块，把「配置（白名单、工具显示名）+ 运行期缓存（`tools/list` 已发现工具）+ 连接状态」投影为统一的 `McpServerCapabilityView`，随既有 `GET /api/agents/:name`、`GET /api/agents/current/mcp`、`POST .../mcp/warm` 与 SSE `mcp-status` 下发；**不新增 RPC、不阻塞弹窗打开**。
 3. **agent-frontend 单一弹窗**：`ChatPanel` 持有唯一 `activeMcpServer` 状态与 `McpCapabilityDialog` 实例；`ChatHeader → McpStatusList → McpStatusItem` 与 `AgentPanel` 只负责发出「查看能力」意图；视图模型归一在纯函数工具模块，文案/状态映射与既有头部组件共用一份常量，保证语义一致。
 
 全程不新增第三方依赖；四侧类型与契约文档同源同改；旧配置、旧运行期 `MCP.json`、旧前端/旧后端均向后兼容。
@@ -23,8 +23,8 @@
 **Primary Dependencies**: 既有依赖栈（`@modelcontextprotocol/sdk`、`yaml`、`zod`、Vue 3、Vitest 5、`@vue/test-utils`）。**不新增任何依赖**；前端弹窗复用 `agent-frontend` 既有 `BaseDialog`（原生 `<dialog>`）与 `tokens.css`，不使用第三方 UI 组件库。
 
 **Storage**:
-- 管理端：`admin-backend` 的 `platform-data/mcp-services.json` 每条记录新增可选 `display_name`（旧文档缺省归一为 `''`）；沿用既有 `PlatformStore` 原子落盘与 revision 并发控制，无新增存储引擎/迁移脚本。
-- 运行环境：物化产物 `users/<用户>/agents/<数字人>/MCP.json` 的 server 条目新增可选 `display_name` 与 `description`（仅非空时写入）。
+- 管理端：`admin-backend` 的 `platform-data/mcp-services.json` 每条记录新增可选 `title`（旧文档缺省归一为 `''`）；沿用既有 `PlatformStore` 原子落盘与 revision 并发控制，无新增存储引擎/迁移脚本。
+- 运行环境：物化产物 `users/<用户>/agents/<数字人>/MCP.json` 的 server 条目新增可选 `title` 与 `description`（仅非空时写入）。
 - 运行期工具清单说明：复用 `McpManager.toolListCache`（新增只读缓存窥视方法，不触发网络请求）。
 
 **Testing**:
@@ -44,7 +44,7 @@
 **Constraints**:
 - 弹窗任何位置 MUST NOT 出现 MCP 的 `headers`（令牌）、`url`、`command`、`args` 等敏感/内部配置；投影显式白名单字段。
 - 不破坏无关功能：不改动聊天发送前 MCP 预热/等待门禁、SSE 推送时机、工具白名单过滤、工具调用参数与确认策略、管理端工具探测/校验逻辑。
-- 兼容性：旧 `mcp-services.json` 无 `display_name` 正常读取；旧运行期 `MCP.json` 无新字段按回退规则展示；新 `MCP.json` 被旧运行环境读取时多余键被忽略（现有解析器只读已知键）；新后端响应多出字段被旧前端忽略；新前端对缺失字段做兜底不崩溃。
+- 兼容性：旧 `mcp-services.json` 无 `title` 正常读取；旧运行期 `MCP.json` 无新字段按回退规则展示；新 `MCP.json` 被旧运行环境读取时多余键被忽略（现有解析器只读已知键）；新后端响应多出字段被旧前端忽略；新前端对缺失字段做兜底不崩溃。
 - 文档全部中文。
 
 **Scale/Scope**:
@@ -94,15 +94,15 @@ specs/037-mcp-capability-dialog/
 
 ```text
 admin-backend/
-├── src/domain/mcp/service-config-fields.ts     # 新增 display_name 归一/校验（trim、单行、≤40 字、控制字符拒绝）
-├── src/domain/mcp/service-config.ts            # 存储结构、create/update/sanitize 支持 display_name（undefined 保留旧值）
-├── src/domain/mcp/service-list.ts              # 列表/详情视图透出 display_name
-├── src/domain/deploy/materialize.ts            # MCP.json 条目写出非空 display_name / description
+├── src/domain/mcp/service-config-fields.ts     # 新增 title 归一/校验（trim、单行、≤40 字、控制字符拒绝）
+├── src/domain/mcp/service-config.ts            # 存储结构、create/update/sanitize 支持 title（undefined 保留旧值）
+├── src/domain/mcp/service-list.ts              # 列表/详情视图透出 title
+├── src/domain/deploy/materialize.ts            # MCP.json 条目写出非空 title / description
 └── tests/unit|integration/                     # 扩展：mcp 配置校验/读写/路由与物化测试（含旧文档兼容）
 
 admin-frontend/
-├── src/api/types.ts                            # McpServiceListItem/Detail/Input/Payload 增 display_name
-├── src/constants/mcp.ts                        # 新增 MCP_DISPLAY_NAME_PLACEHOLDER/HINT（与「用途描述」文案区分）
+├── src/api/types.ts                            # McpServiceListItem/Detail/Input/Payload 增 title
+├── src/constants/mcp.ts                        # 新增 MCP_TITLE_PLACEHOLDER/HINT（与「用途描述」文案区分）
 ├── src/components/mcp/McpCreateDialog.vue      # 新建表单增可选「中文名」输入
 ├── src/components/mcp/McpCallConfigForm.vue    # 调用配置表单增「中文名」输入并随保存提交
 ├── src/components/mcp/McpCardList.vue          # 卡片展示中文名（缺省回退英文名，原名保留副标识）
@@ -110,8 +110,8 @@ admin-frontend/
 └── 对应 *.spec.ts                              # 扩展：新建/编辑回显与提交、列表/详情展示、旧数据缺省
 
 agent-backend/
-├── src/types.ts                                # McpServerConfig 增 displayName?/description?；McpCapability 相关类型
-├── src/domain/agent-instance.ts                # 宽松解析 MCP.json 的 display_name / description（缺省/异常忽略）
+├── src/types.ts                                # McpServerConfig 增 title?/description?；McpCapability 相关类型
+├── src/domain/agent-instance.ts                # 宽松解析 MCP.json 的 title / description（缺省/异常忽略）
 ├── src/domain/mcp-capability.ts                # 新增纯函数：配置 + 发现工具 + 状态 → McpServerCapabilityView
 ├── src/domain/agent-catalog.ts                 # 数字人详情 mcp_servers 改用能力投影（配置态，安全字段白名单）
 ├── src/infra/mcp/mcp-manager.ts                # 新增 cachedTools(server) 只读缓存窥视（不发网络、不超时）
@@ -133,7 +133,7 @@ agent-frontend/
 └── 同目录 *.spec.ts                            # 新增/扩展组件与工具模块测试
 
 specs/001-digital-human-platform/contracts/
-├── admin-api.md                                # MCP 服务配置接口增量（display_name）
+├── admin-api.md                                # MCP 服务配置接口增量（title）
 └── runtime-api-delta.md                        # 追加 R25 增量：能力视图字段与兼容矩阵
 ```
 
@@ -141,14 +141,14 @@ specs/001-digital-human-platform/contracts/
 
 | 编号 | 结论摘要 |
 | --- | --- |
-| D1 | 中文名采用 `display_name` 字段：trim、单行、≤40 字、拒绝控制字符；空串 = 未配置；管理端列表/详情/输入全链路透出；更新时 `undefined` 保留旧值、`''` 清空。 |
-| D2 | 中文介绍复用既有 `description`；物化只写非空 `display_name`/`description`，空值不写键；运行期解析宽松兼容（类型异常/空值忽略，不抛配置错误）。 |
+| D1 | 中文名采用 `title` 字段：trim、单行、≤40 字、拒绝控制字符；空串 = 未配置；管理端列表/详情/输入全链路透出；更新时 `undefined` 保留旧值、`''` 清空。 |
+| D2 | 中文介绍复用既有 `description`；物化只写非空 `title`/`description`，空值不写键；运行期解析宽松兼容（类型异常/空值忽略，不抛配置错误）。 |
 | D3 | 工具说明取自 `McpManager.toolListCache` 只读窥视（不触发 `tools/list` RPC、不等待）；连接后由既有 `onStatusChange → mcpEvents → SSE` 推送更新快照。 |
 | D4 | 能力视图由 agent-backend 单一纯函数投影，前端只做展示归一；`tool_count` 与 `tools` 满足不变量：非 `null` 时 `tools.length === tool_count`，`null` 时 `tools` 为空。 |
 | D5 | 连接状态展示四态：`connected`→连接正常、`failed`→连接失败、`unknown`→未连接（沿用既有文案）、无快照（非当前数字人详情）→未知；仅展示层派生，不新增后端枚举。 |
 | D6 | 前端状态与组件职责：`ChatPanel` 拥有唯一弹窗实例与 `activeMcpServer`；`ChatHeader`/`AgentPanel` 只发意图；`AgentPanel` 事件携带所属数字人标识，打开当前数字人服务时优先采用 `agents.mcpServers` 实时快照（避免详情快照与 SSE 状态不一致）；`McpCapabilityDialog` 纯展示；`utils/mcp-capability.ts` 归一视图模型并复用共享状态文案常量，避免两处组件文案漂移。 |
-| D7 | 布局映射参考图：标题（`{显示名} 能力全景`）→ 介绍区（中文介绍 + 英文标识）→ 「MCP 能力全景」工具卡片网格（宽屏两列/窄屏单列，左侧 4px 强调条按索引轮换 4 个新增 token）→ 底部三格指标（工具数 / 连接状态 / 接入方式）→ 页脚弱化说明；复用 `BaseDialog wide` 的内部滚动与焦点管理。 |
-| D8 | 管理端展示口径：新建弹窗、调用配置表单可录入/回显 `display_name`；列表卡片与详情标题有中文名时展示中文名（英文名保留为副标识），无中文名时与现状完全一致。 |
+| D7 | 布局映射参考图：标题（`{显示名} 能力全景`）→ 介绍区（中文介绍 + 英文标识）→ 「工具服务」工具卡片网格（固定列数：宽屏三列/中屏两列/窄屏单列，左侧 4px 强调条按索引轮换 4 个新增 token）→ 底部三格指标（工具数 / 连接状态 / 接入方式）→ 页脚弱化说明；复用 `BaseDialog wide` 的内部滚动与焦点管理。 |
+| D8 | 管理端展示口径：新建弹窗、调用配置表单可录入/回显 `title`；列表卡片与详情标题有中文名时展示中文名（英文名保留为副标识），无中文名时与现状完全一致。 |
 | D9 | 兼容与发布顺序：管理端与 agent-backend 先上、前端可后上；任意单侧先升级均不破坏现有功能（矩阵见 research.md §兼容性）。 |
 | D10 | 测试与门禁：列明四侧新增/修改测试文件与命令；不新增错误码，`check:contract`、`check:deps`、`check:lines` 必须保持通过。 |
 
@@ -165,7 +165,7 @@ specs/001-digital-human-platform/contracts/
 
 | 取舍 | 说明 |
 | --- | --- |
-| 跨 4 侧新增 `display_name` 字段 | 规格 FR-003/FR-013 要求「中文名」而现状仅有英文 `name` 与中文 `description`；由管理端作为唯一权威源维护并随既有部署链下发，避免前端硬编码映射或第二数据源。 |
+| 跨 4 侧新增 `title` 字段 | 规格 FR-003/FR-013 要求「中文名」而现状仅有英文 `name` 与中文 `description`；由管理端作为唯一权威源维护并随既有部署链下发，避免前端硬编码映射或第二数据源。 |
 | 能力投影放在 agent-backend 而非前端 | 规格 SC-002 要求两入口展示一致；由后端单一纯函数生成 `tools/tool_count/label/description`，前端只渲染，避免两处组件各算一套口径。 |
 | 详情接口对当前数字人合并状态与已发现工具 | 使 `AgentPanel` 与聊天头部打开同一服务时信息完全一致（SC-002），且无需前端再做跨接口拼装；非当前数字人详情不带 `status`，前端展示「未知」。 |
 | 新增 4 个能力卡片强调色 token | 参考图使用多色左条区分能力卡片；按治理要求所有颜色值集中在 `tokens.css`，新增变量不改动既有变量，避免组件内硬编码色值。 |

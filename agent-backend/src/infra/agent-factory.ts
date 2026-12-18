@@ -45,7 +45,7 @@ import { guardTools } from './tool-scope-guard.js';
 import type { LlmProvider } from './llm/llm-provider.js';
 import { PiAiLlmProvider } from './llm/pi-ai-provider.js';
 import type { AsyncToolContext } from './mcp/async-result-url.js';
-import { McpManager, type McpToolInfo } from './mcp/mcp-manager.js';
+import { McpManager, type McpClientLike, type McpToolInfo } from './mcp/mcp-manager.js';
 import { mcpToolsAsAgentTools } from './mcp/mcp-tool-adapter.js';
 import { mergeListedTools } from './mcp/list-tools-merge.js';
 
@@ -101,6 +101,8 @@ export interface AgentFactoryDeps {
   onMcpStatus?: (key: PoolKey) => void;
   onMcpCall?: (event: McpCallEvent) => void;
   planStore?: PlanStore;
+  /** 测试可注入自定义 MCP 客户端工厂；缺省使用真实 SDK 客户端 */
+  createMcpClient?: (cfg: McpServerConfig) => Promise<McpClientLike>;
 }
 
 const NO_LLM_RETRY: LlmRetryOptions = { maxRetries: 0, maxRetryDelayMs: 0 };
@@ -126,6 +128,8 @@ export class AgentInstanceFactory {
       },
     });
 
+    // 提前声明：McpManager 的 onStatusChange 回调可能在连接成功后立即调用它（闭包引用）
+    let prefetchTools: () => void = () => {};
     const mcp = new McpManager({
       timeoutMs: mcpTimeoutMs,
       ...(mcpConnectTimeoutMs !== undefined ? { connectTimeoutMs: mcpConnectTimeoutMs } : {}),
@@ -133,9 +137,22 @@ export class AgentInstanceFactory {
       logger: {
         warn: (msg: string) => logger.warn({ alert: true, agent_name: key.agentName }, msg),
       },
-      ...(this.deps.onMcpStatus ? { onStatusChange: () => this.deps.onMcpStatus!(key) } : {}),
+      ...(this.deps.createMcpClient ? { createClient: this.deps.createMcpClient } : {}),
+      onStatusChange: (_server, status) => {
+        this.deps.onMcpStatus?.(key);
+        // 037：连接建立后立即发现工具清单（填充缓存 → onToolsDiscovered 补推带工具说明的快照）。
+        // 否则能力全景弹窗只能回退到平台配置/英文工具名，直到真正跑一轮对话才拿到服务端 title/说明。
+        if (status === 'connected') prefetchTools();
+      },
       ...(this.deps.onMcpStatus ? { onToolsDiscovered: () => this.deps.onMcpStatus!(key) } : {}),
     });
+    prefetchTools = () => {
+      for (const server of config.mcpServers) {
+        if (!mcp.isAvailable(server.name)) continue;
+        // 失败一律吞掉：装配路径自己会重试/降级，这里只负责"早点问"
+        void mcp.listTools(server.name).catch(() => {});
+      }
+    };
     // 异步并发建连：不 await，不阻断实例就绪（保首字延迟 SC-001）；
     void mcp.connectAndTrack(config.mcpServers);
 
@@ -183,13 +200,7 @@ export class AgentInstanceFactory {
       probeMcp: () => mcp.probe(),
       mcpReady: (timeoutMs) => mcp.waitSettled(timeoutMs),
       dispose: () => mcp.closeAll(),
-      prefetchTools: () => {
-        for (const server of instance.config.mcpServers) {
-          if (!mcp.isAvailable(server.name)) continue;
-          // 失败一律吞掉：装配路径自己会重试/降级，这里只负责"早点问"
-          void mcp.listTools(server.name).catch(() => {});
-        }
-      },
+      prefetchTools,
       run: (req) => this.runWith(instance, mcp, req, scopeGuard, ruleGate),
     };
     return instance;

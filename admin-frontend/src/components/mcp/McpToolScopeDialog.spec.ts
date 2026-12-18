@@ -22,7 +22,7 @@ const PRICE: McpToolInfo = { name: 'query_price', description: '查价', paramet
 
 const SERVICE: McpServiceDetail = {
   name: 'ocr',
-  display_name: '',
+  title: '',
   transport: 'http',
   description: 'OCR 识别服务',
   url: 'http://192.168.1.2:8000/mcp',

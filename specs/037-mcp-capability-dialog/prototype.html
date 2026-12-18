@@ -271,13 +271,6 @@
       font-size: var(--font-size-md);
     }
 
-    .mcp-cap__service-name {
-      margin: var(--space-1) 0 0;
-      color: var(--color-text-muted);
-      font-family: var(--font-family-mono);
-      font-size: var(--font-size-xs);
-    }
-
     .mcp-cap__section-title {
       margin: var(--space-5) 0 var(--space-3);
       font-size: var(--font-size-lg);
@@ -326,25 +319,6 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
       word-break: break-word;
-    }
-
-    .mcp-cap__card-desc--empty { color: var(--color-text-muted); }
-
-    .mcp-cap__chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-1);
-    }
-
-    .mcp-cap__chip {
-      display: inline-flex;
-      padding: 1px var(--space-2);
-      border-radius: var(--radius-full);
-      background: var(--color-bg-muted);
-      color: var(--color-text-secondary);
-      font-family: var(--font-family-mono);
-      font-size: var(--font-size-xs);
-      word-break: break-all;
     }
 
     .mcp-cap__empty {
@@ -525,7 +499,7 @@
       normal: {
         name: 'jev_agent',
         transport: 'http',
-        display_name: '排产决策助手',
+        title: '排产决策助手',
         description: '提供排产推演、结果查询与工艺校验能力，帮助调度员快速生成可执行排产方案。',
         status: 'connected',
         tool_count: 4,
@@ -539,7 +513,7 @@
       fallback: {
         name: 'bom_agent',
         transport: 'http',
-        display_name: '',
+        title: '',
         description: '',
         status: 'connected',
         tool_count: 2,
@@ -551,7 +525,7 @@
       unknownCount: {
         name: 'knowledge_search',
         transport: 'http',
-        display_name: '知识库检索',
+        title: '知识库检索',
         description: '面向企业知识库的检索服务。',
         status: 'unknown',
         tool_count: null,
@@ -560,7 +534,7 @@
       zeroTools: {
         name: 'market_data',
         transport: 'stdio',
-        display_name: '行情服务',
+        title: '行情服务',
         description: '实时行情与资讯查询。',
         status: 'failed',
         tool_count: 0,
@@ -569,7 +543,7 @@
       nonCurrent: {
         name: 'bom_agent',
         transport: 'http',
-        display_name: 'BOM 校验服务',
+        title: 'BOM 校验服务',
         description: '提供 BOM 校验与合并能力。',
         status: null, // 非当前数字人：无实时快照 → 未知
         tool_count: 2,
@@ -595,8 +569,8 @@
     }
 
     function render(server) {
-      const displayName = (server.display_name || '').trim() || server.name
-      const intro = (server.description || '').trim() || '暂无介绍'
+      const capTitle = (server.title || '').trim() || server.name
+      const intro = (server.description || '').trim()
       const statusKey = server.status || 'no-snapshot'
       const status = STATUS_TEXT[statusKey] || STATUS_TEXT['no-snapshot']
       const countText = server.tool_count === null ? '—' : String(server.tool_count)
@@ -609,7 +583,7 @@
           : null
       const transportText = server.transport === 'http' ? 'HTTP' : 'stdio'
 
-      titleEl.textContent = `${displayName} 能力全景`
+      titleEl.textContent = `${capTitle} 能力全景`
 
       const cardsHtml = tools.map((tool, index) => {
         const label = (tool.label || '').trim() || tool.name
@@ -617,12 +591,7 @@
         return `
           <li class="mcp-cap__card" data-accent="${(index % 4) + 1}">
             <h4 class="mcp-cap__card-title">${esc(label)}</h4>
-            <p class="mcp-cap__card-desc${desc ? '' : ' mcp-cap__card-desc--empty'}">
-              ${esc(desc || '暂无说明')}
-            </p>
-            <div class="mcp-cap__chips">
-              <code class="mcp-cap__chip">${esc(tool.name)}</code>
-            </div>
+            ${desc ? `<p class="mcp-cap__card-desc">${esc(desc)}</p>` : ''}
           </li>`
       }).join('')
 
@@ -631,10 +600,9 @@
         : `<ul class="mcp-cap__grid" aria-label="工具能力清单">${cardsHtml}</ul>`
 
       bodyEl.innerHTML = `
-        <p class="mcp-cap__intro">${esc(intro)}</p>
-        <p class="mcp-cap__service-name">${esc(server.name)}</p>
+        ${intro ? `<p class="mcp-cap__intro">${esc(intro)}</p>` : ''}
 
-        <h3 class="mcp-cap__section-title">MCP 能力全景</h3>
+        <h3 class="mcp-cap__section-title">工具服务</h3>
         ${gridHtml}
 
         <dl class="mcp-cap__metrics" aria-label="能力指标">

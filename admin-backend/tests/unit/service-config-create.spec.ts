@@ -38,25 +38,25 @@ describe('新建与删除（2026-09-27）', () => {
       allowed_tools: ['t1'],
     });
     expect(configs.read('svc').url).toBe('http://host:8000/mcp');
-    expect(configs.read('svc').display_name).toBe('');
+    expect(configs.read('svc').title).toBe('');
   });
 
-  it('create 可携带 display_name（中文名）并 trim 保存', () => {
+  it('create 可携带 title（中文名）并 trim 保存', () => {
     configs.create({
       name: 'svc',
-      display_name: ' 排产决策助手 ',
+      title: ' 排产决策助手 ',
       transport: 'http',
       url: 'http://host:8000/mcp',
       allowed_tools: ['t1'],
     });
-    expect(configs.read('svc').display_name).toBe('排产决策助手');
+    expect(configs.read('svc').title).toBe('排产决策助手');
   });
 
-  it('validateForCreate 同样校验 display_name（非法即拒，不落盘）', () => {
+  it('validateForCreate 同样校验 title（非法即拒，不落盘）', () => {
     expect(() =>
       configs.validateForCreate({
         name: 'svc',
-        display_name: '字'.repeat(41),
+        title: '字'.repeat(41),
         transport: 'http',
         url: 'http://host:8000/mcp',
         allowed_tools: ['t1'],
