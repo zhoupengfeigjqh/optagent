@@ -6,7 +6,7 @@
  *  - `login` → 管理员登录页（整页，无导航壳）；
  *  - 其余为受守卫的功能区：会话探测完成后，**非管理员一律改道登录页**。
  *
- * 一级导航固定 5 项（`FR-053`）；功能区内由各自 Area 组件自行承载两级导航。
+ * 一级导航固定 6 项（`FR-053`，2026-12-18 新增「知识库管理」）；功能区内由各自 Area 组件自行承载两级导航。
  * 全局播报集中在 `AppShell` 的 `aria-live` 区域，避免多处重复播报（原则四）。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -17,6 +17,7 @@ import AgentArea from './components/agents/AgentArea.vue'
 import SkillArea from './components/skills/SkillArea.vue'
 import McpArea from './components/mcp/McpArea.vue'
 import OntologyArea from './components/ontology/OntologyArea.vue'
+import KnowledgeArea from './components/knowledge/KnowledgeArea.vue'
 import { useAuthSession } from './composables/useAuthSession'
 import { ADMIN_BASE_PATH } from './constants/entries'
 import { NAV_ITEMS, buildPath, createRouter, type RouteName } from './router'
@@ -121,6 +122,13 @@ onBeforeUnmount(() => router.destroy())
     />
     <SkillArea
       v-else-if="route.name === 'skills'"
+      :detail="route.detail"
+      :tab="route.tab"
+      @navigate="navigateTo"
+      @announce="announce"
+    />
+    <KnowledgeArea
+      v-else-if="route.name === 'knowledge'"
       :detail="route.detail"
       :tab="route.tab"
       @navigate="navigateTo"
