@@ -88,6 +88,11 @@ export interface McpManagerOptions {
   logger?: { warn(msg: string): void };
   createClient?: (cfg: McpServerConfig) => Promise<McpClientLike>;
   onStatusChange?: (server: string, status: McpConnectionStatus) => void;
+  /**
+   * 037：工具清单首次进入缓存（或重连后重新进入）时通知。
+   * 用于让既有快照推送补发一次「带工具说明」的新快照；不改变连接状态语义。
+   */
+  onToolsDiscovered?: (server: string) => void;
 }
 
 async function defaultCreateClient(cfg: McpServerConfig): Promise<McpClientLike> {
@@ -162,6 +167,7 @@ export class McpManager {
   private readonly createClient: (cfg: McpServerConfig) => Promise<McpClientLike>;
   private readonly onStatusChange:
     ((server: string, status: McpConnectionStatus) => void) | undefined;
+  private readonly onToolsDiscovered: ((server: string) => void) | undefined;
   private settled: Promise<void> | null = null;
 
   constructor(opts: McpManagerOptions) {
@@ -171,6 +177,7 @@ export class McpManager {
     this.logger = opts.logger;
     this.createClient = opts.createClient ?? defaultCreateClient;
     this.onStatusChange = opts.onStatusChange;
+    this.onToolsDiscovered = opts.onToolsDiscovered;
   }
 
   connectAndTrack(configs: McpServerConfig[]): Promise<void> {
@@ -397,6 +404,15 @@ export class McpManager {
     return 'unknown';
   }
 
+  /**
+   * 037：只读缓存窥视——永不发请求、不写状态、不抛错。
+   * 供能力视图投影读取已发现工具（含说明），页面查询路径 MUST NOT 调 `listTools()`。
+   */
+  cachedTools(server: string): McpToolInfo[] | undefined {
+    const cached = this.toolListCache.get(server);
+    return cached === undefined ? undefined : [...cached];
+  }
+
   async listTools(server: string): Promise<McpToolInfo[]> {
     const cached = this.toolListCache.get(server);
     if (cached !== undefined) return cached;
@@ -407,6 +423,8 @@ export class McpManager {
       const client = await this.requireClient(server);
       const res = await this.withTimeout(client.listTools(), this.listTimeoutMs);
       this.toolListCache.set(server, res.tools);
+      // 工具清单进入缓存后补发一次快照（能力视图据此携带工具说明）
+      this.onToolsDiscovered?.(server);
       return res.tools;
     })();
     this.listingFlight.set(server, pending);

@@ -17,7 +17,15 @@ let app: FastifyInstance;
 
 interface McpSnapshot {
   agent_name: string | null;
-  mcp_servers: Array<{ name: string; transport: string; status: string }>;
+  mcp_servers: Array<{
+    name: string;
+    transport: string;
+    status: string;
+    display_name: string;
+    description: string;
+    tool_count: number | null;
+    tools: Array<{ name: string; label: string; description: string }>;
+  }>;
 }
 
 /**
@@ -121,5 +129,15 @@ describe('POST /api/agents/current/mcp/warm —— 显式唤醒 MCP 建连', () 
     const got = (await readMcp()).json() as McpSnapshot;
 
     expect(got).toEqual(posted);
+  });
+
+  it('快照项携带能力字段：旧配置缺省 display_name/description 为空串，未配置白名单且无缓存 → tool_count=null', async () => {
+    const body = (await readMcp()).json() as McpSnapshot;
+    expect(body.mcp_servers[0]).toMatchObject({
+      display_name: '',
+      description: '',
+      tool_count: null,
+      tools: [],
+    });
   });
 });

@@ -45,7 +45,7 @@ import { guardTools } from './tool-scope-guard.js';
 import type { LlmProvider } from './llm/llm-provider.js';
 import { PiAiLlmProvider } from './llm/pi-ai-provider.js';
 import type { AsyncToolContext } from './mcp/async-result-url.js';
-import { McpManager } from './mcp/mcp-manager.js';
+import { McpManager, type McpToolInfo } from './mcp/mcp-manager.js';
 import { mcpToolsAsAgentTools } from './mcp/mcp-tool-adapter.js';
 import { mergeListedTools } from './mcp/list-tools-merge.js';
 
@@ -54,6 +54,8 @@ export interface ChatAgent extends PooledInstance {
   readonly configFingerprint: string;
   unavailableMcp(): string[];
   mcpStatusOf(server: string): McpConnectionStatus;
+  /** 037：读取已发现工具缓存（只读，不发请求）；未发现时返回 undefined */
+  mcpCachedToolsOf?(server: string): McpToolInfo[] | undefined;
   probeMcp(): Promise<string[]>;
   mcpReady(timeoutMs: number): Promise<boolean>;
   /**
@@ -132,6 +134,7 @@ export class AgentInstanceFactory {
         warn: (msg: string) => logger.warn({ alert: true, agent_name: key.agentName }, msg),
       },
       ...(this.deps.onMcpStatus ? { onStatusChange: () => this.deps.onMcpStatus!(key) } : {}),
+      ...(this.deps.onMcpStatus ? { onToolsDiscovered: () => this.deps.onMcpStatus!(key) } : {}),
     });
     // 异步并发建连：不 await，不阻断实例就绪（保首字延迟 SC-001）；
     void mcp.connectAndTrack(config.mcpServers);
@@ -176,6 +179,7 @@ export class AgentInstanceFactory {
       lastActiveAt: Date.now(),
       unavailableMcp: () => mcp.unavailable(),
       mcpStatusOf: (server) => mcp.statusOf(server),
+      mcpCachedToolsOf: (server) => mcp.cachedTools(server),
       probeMcp: () => mcp.probe(),
       mcpReady: (timeoutMs) => mcp.waitSettled(timeoutMs),
       dispose: () => mcp.closeAll(),

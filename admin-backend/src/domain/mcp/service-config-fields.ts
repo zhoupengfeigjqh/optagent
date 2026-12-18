@@ -13,6 +13,40 @@ import type { McpConfirmation, McpServiceConfig } from './service-config.js';
 export const MCP_SERVICE_NAME_HINT =
   '由字母、数字、单个下划线或连字符组成（不得出现连续两个下划线），1~64 字符（会成为运行环境的工具前缀）';
 
+/** 中文名长度上限：与工具显示名同口径（1 行文本，40 字以内） */
+export const MCP_DISPLAY_NAME_MAX_CHARS = 40;
+
+export const MCP_DISPLAY_NAME_HINT = `中文名（展示在 Agent 能力全景弹窗的标题），单行且不超过 ${MCP_DISPLAY_NAME_MAX_CHARS} 字；留空则回退显示服务名称`;
+
+/**
+ * 保存期归一中文名：`undefined`/`null` → 沿用 `fallback`（旧客户端编辑不丢中文名）；
+ * 其余必须为单行字符串（trim 后 0~40 字，不得含控制字符）。
+ */
+export function normalizeDisplayName(raw: unknown, fallback: string): string {
+  if (raw === undefined || raw === null) return fallback;
+  if (typeof raw !== 'string') {
+    throw new ApiError(
+      ERROR_CODES.VALIDATION_FAILED,
+      `display_name 须为字符串（中文名），当前：${JSON.stringify(raw)}`,
+    );
+  }
+  const value = raw.trim();
+  if ([...value].length > MCP_DISPLAY_NAME_MAX_CHARS) {
+    throw new ApiError(
+      ERROR_CODES.VALIDATION_FAILED,
+      `display_name 超过 ${MCP_DISPLAY_NAME_MAX_CHARS} 字（中文名须为单行短文本）`,
+    );
+  }
+  if (hasControlChars(value)) {
+    throw new ApiError(ERROR_CODES.VALIDATION_FAILED, 'display_name 须为单行文本（不得含换行或控制字符）');
+  }
+  return value;
+}
+
+function readDisplayName(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
 export function isValidMcpServiceName(name: string): boolean {
   return /^(?!.*__)[A-Za-z0-9_-]{1,64}$/.test(name);
 }
@@ -32,6 +66,7 @@ function normalizeUrl(raw: unknown): string | null {
 export function sanitize(raw: McpServiceConfig): McpServiceConfig {
   return {
     name: raw.name,
+    display_name: readDisplayName((raw as { display_name?: unknown }).display_name),
     description: typeof raw.description === 'string' ? raw.description : '',
     transport: normalizeTransport(raw.transport) ?? raw.transport,
     url: readUrl(raw),

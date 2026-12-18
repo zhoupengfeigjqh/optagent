@@ -28,6 +28,14 @@ function callsOf(name: string): string {
 function transportLabel(transport: string): string {
   return transport === 'http' ? 'streamable-http' : transport
 }
+
+function displayNameOf(item: McpServiceListItem): string {
+  return (item.display_name ?? '').trim()
+}
+
+function titleOf(item: McpServiceListItem): string {
+  return displayNameOf(item) || item.name
+}
 </script>
 
 <template>
@@ -52,7 +60,14 @@ function transportLabel(transport: string): string {
         <article class="card" :aria-label="`MCP 服务 ${(item as McpServiceListItem).name}`">
           <p class="card__head">
             <span class="card__title">
-              {{ (item as McpServiceListItem).name }}
+              {{ titleOf(item as McpServiceListItem) }}
+              <span
+                v-if="displayNameOf(item as McpServiceListItem)"
+                class="card__alias mono"
+                data-test="display-name-alias"
+              >
+                {{ (item as McpServiceListItem).name }}
+              </span>
               <span
                 v-if="(item as McpServiceListItem).has_headers"
                 class="card__badge"
@@ -109,6 +124,13 @@ function transportLabel(transport: string): string {
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
+}
+
+.card__alias {
+  margin-left: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
 }
 
 .card__badge {

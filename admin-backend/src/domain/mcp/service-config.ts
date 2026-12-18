@@ -2,11 +2,14 @@ import { ApiError } from '../api-error.js';
 import { ERROR_CODES } from '../error-codes.js';
 import { MCP_TRANSPORT_HINT, normalizeTransport, type McpTransport } from './transport.js';
 import {
+  MCP_DISPLAY_NAME_HINT,
+  MCP_DISPLAY_NAME_MAX_CHARS,
   MCP_SERVICE_NAME_HINT,
   MCP_URL_HINT,
   isValidMcpServiceName,
   normalizeAllowedTools,
   normalizeConfirmation,
+  normalizeDisplayName,
   normalizeFileArgs,
   normalizeHeaders,
   normalizeRulesFields,
@@ -20,10 +23,18 @@ const REL = 'mcp-services.json';
 
 export type { McpTransport };
 
-export { MCP_SERVICE_NAME_HINT, MCP_URL_HINT, isValidMcpServiceName };
+export {
+  MCP_DISPLAY_NAME_HINT,
+  MCP_DISPLAY_NAME_MAX_CHARS,
+  MCP_SERVICE_NAME_HINT,
+  MCP_URL_HINT,
+  isValidMcpServiceName,
+};
 
 export interface McpServiceConfig {
   name: string;
+  /** 中文名（展示在 Agent 能力全景弹窗；`''` = 未配置，前端回退英文服务名） */
+  display_name: string;
   description: string;
   transport: McpTransport;
   url: string | null;
@@ -46,6 +57,7 @@ interface Document {
 
 export interface McpConfigInput {
   name?: unknown;
+  display_name?: unknown;
   description?: unknown;
   transport?: unknown;
   url?: unknown;
@@ -64,6 +76,7 @@ export interface McpConfigInput {
 interface McpFallbacks {
   headers: Record<string, string>;
   toolLabels: Record<string, string>;
+  displayName: string;
 }
 
 export class McpServiceConfigService {
@@ -112,7 +125,7 @@ export class McpServiceConfigService {
       name,
       input,
       allowedTools,
-      { headers: {}, toolLabels: {} },
+      { headers: {}, toolLabels: {}, displayName: '' },
       revision,
     );
     return { config: this.read(name), revision: nextRevision };
@@ -134,7 +147,7 @@ export class McpServiceConfigService {
       throw new ApiError(ERROR_CODES.ADM_MCP_SERVICE_EXISTS, `MCP 服务名称已存在：${name}`);
     }
     normalizeAllowedTools(input.allowed_tools, true);
-    this.normalize(name, input, [], { headers: {}, toolLabels: {} });
+    this.normalize(name, input, [], { headers: {}, toolLabels: {}, displayName: '' });
   }
 
   remove(name: string, revision?: number): { name: string; revision: number } {
@@ -171,7 +184,7 @@ export class McpServiceConfigService {
       name,
       input,
       allowedTools,
-      { headers: existing.headers, toolLabels: existing.tool_labels },
+      { headers: existing.headers, toolLabels: existing.tool_labels, displayName: existing.display_name },
       revision,
     );
     return { config: this.read(name), revision: nextRevision };
@@ -230,6 +243,7 @@ export class McpServiceConfigService {
 
     return {
       name,
+      display_name: normalizeDisplayName(input.display_name, fallbacks.displayName),
       description,
       transport,
       url: transport === 'http' ? url : null,

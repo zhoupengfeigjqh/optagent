@@ -295,6 +295,47 @@ describe('校验', () => {
     expect(configs.read('ocr').description).toBe('');
   });
 
+  it('display_name 缺省为空串；合法值 trim 后保存；40 字边界与上限', () => {
+    upsert();
+    expect(configs.read('ocr').display_name).toBe('');
+    upsert({ display_name: '  排产决策助手  ' });
+    expect(configs.read('ocr').display_name).toBe('排产决策助手');
+    upsert({ display_name: '字'.repeat(40) });
+    expect(configs.read('ocr').display_name).toBe('字'.repeat(40));
+    expect(() => upsert({ display_name: '字'.repeat(41) })).toThrow(ApiError);
+  });
+
+  it('display_name 拒绝非字符串与换行/控制字符', () => {
+    for (const bad of [123, {}, ['x'], '第一行\n第二行', '带\u0000字符']) {
+      let caught: unknown;
+      try {
+        upsert({ display_name: bad });
+      } catch (err) {
+        caught = err;
+      }
+      expect((caught as ApiError).code).toBe(ERROR_CODES.VALIDATION_FAILED);
+    }
+  });
+
+  it('upsert 时 display_name 缺省保留原值，显式空串清空', () => {
+    upsert({ display_name: '排产助手' });
+    upsert({ description: '只改用途' });
+    expect(configs.read('ocr').display_name).toBe('排产助手');
+    upsert({ display_name: '' });
+    expect(configs.read('ocr').display_name).toBe('');
+  });
+
+  it('存量文档缺 display_name 或非字符串时读取归一为空串（不报错）', () => {
+    store.writeJson('mcp-services.json', {
+      items: {
+        legacy: { ...BASE, name: 'legacy' },
+        dirty: { ...BASE, name: 'dirty', display_name: 123 },
+      },
+    });
+    expect(configs.read('legacy').display_name).toBe('');
+    expect(configs.read('dirty').display_name).toBe('');
+  });
+
   it('保存失败时**不递增** revision（失败不留痕）', () => {
     const before = store.revision();
     expect(() => upsert({ url: '' })).toThrow(ApiError);

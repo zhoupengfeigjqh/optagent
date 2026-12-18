@@ -8,12 +8,19 @@ withDefaults(
   }>(),
   { servers: () => [] },
 )
+
+const emit = defineEmits<{ select: [server: McpServiceStatus] }>()
 </script>
 
 <template>
   <ul v-if="servers.length > 0" class="mcp-status-list" aria-label="MCP 服务状态">
     <li v-for="server in servers" :key="server.name" class="mcp-status-list__item">
-      <McpStatusItem :name="server.name" :status="server.status" />
+      <McpStatusItem
+        :name="server.name"
+        :status="server.status"
+        :display-name="server.display_name"
+        @open="emit('select', server)"
+      />
     </li>
   </ul>
 </template>

@@ -52,6 +52,36 @@ describe('AgentPanel —— 可切换时的正常态', () => {
   })
 })
 
+describe('AgentPanel —— MCP 服务入口（037）', () => {
+  const servers = [
+    {
+      name: 'jev_agent',
+      transport: 'http',
+      display_name: '排产决策助手',
+      description: '提供排产推演',
+      tool_count: 1,
+      tools: [{ name: 'run_pipeline', label: '启动推演', description: '启动' }],
+    },
+  ]
+
+  it('MCP 服务项为可点击按钮，文案仍为英文服务名，点击上抛所属数字人与服务对象', async () => {
+    const a = { ...agent('agent-a'), mcp_servers: servers } as unknown as DigitalHuman
+    const wrapper = mount(AgentPanel, {
+      props: { open: true, current: a, candidates: [a, agent('agent-b')] },
+      global: { stubs: { BaseDialog: { template: '<div><slot /></div>' } } },
+    })
+
+    const button = wrapper.get('.agent-panel__mcp-item')
+    expect(button.element.tagName).toBe('BUTTON')
+    expect(button.text()).toBe('jev_agent')
+    expect(button.attributes('aria-haspopup')).toBe('dialog')
+    expect(button.attributes('aria-label')).toBe('查看 排产决策助手 的能力全景')
+
+    await button.trigger('click')
+    expect(wrapper.emitted('open-mcp-capability')?.[0]).toEqual(['agent-a', servers[0]])
+  })
+})
+
 describe('AgentPanel —— 禁用原因可读（FR-015 / T034）', () => {
   const reason = '当前对话已有消息，请先新建对话再切换数字人'
 

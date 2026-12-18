@@ -51,9 +51,18 @@ function create(wrapper: ReturnType<typeof mountDialog>) {
 
 async function fillBasics(
   wrapper: ReturnType<typeof mountDialog>,
-  values: { name?: string; description?: string; url?: string; headers?: string } = {},
+  values: {
+    name?: string
+    display_name?: string
+    description?: string
+    url?: string
+    headers?: string
+  } = {},
 ): Promise<void> {
   if (values.name !== undefined) await wrapper.find('#mcp-create-name').setValue(values.name)
+  if (values.display_name !== undefined) {
+    await wrapper.find('#mcp-create-display-name').setValue(values.display_name)
+  }
   if (values.description !== undefined) {
     await wrapper.find('#mcp-create-description').setValue(values.description)
   }
@@ -65,11 +74,18 @@ async function fillBasics(
 
 async function gotoStepTwo(
   wrapper: ReturnType<typeof mountDialog>,
-  values: { name?: string; description?: string; url?: string; headers?: string } = {},
+  values: {
+    name?: string
+    display_name?: string
+    description?: string
+    url?: string
+    headers?: string
+  } = {},
 ): Promise<void> {
   await fillBasics(wrapper, {
     name: values.name ?? 'ocr',
     url: values.url ?? 'http://h:8000/mcp',
+    ...(values.display_name !== undefined ? { display_name: values.display_name } : {}),
     ...(values.description !== undefined ? { description: values.description } : {}),
     ...(values.headers !== undefined ? { headers: values.headers } : {}),
   })
@@ -89,6 +105,7 @@ describe('McpCreateDialog —— 打开与关闭', () => {
     await flushPromises()
 
     expect(wrapper.find('#mcp-create-name').exists()).toBe(true)
+    expect(wrapper.find('#mcp-create-display-name').exists()).toBe(true)
     expect(wrapper.find('#mcp-create-description').exists()).toBe(true)
     expect(wrapper.find('#mcp-create-transport').exists()).toBe(true)
     expect(wrapper.find('#mcp-create-url').exists()).toBe(true)
@@ -244,7 +261,11 @@ describe('McpCreateDialog —— 第二步：勾选并创建', () => {
   it('勾选后创建 → 载荷含 allowed_tools（基础字段一并带上）', async () => {
     const wrapper = mountDialog()
     await flushPromises()
-    await gotoStepTwo(wrapper, { name: 'ocr', description: '排产服务' })
+    await gotoStepTwo(wrapper, {
+      name: 'ocr',
+      display_name: '排产决策助手',
+      description: '排产服务',
+    })
 
     await wrapper.findAll('[data-test="tool"]')[1]!.setValue(true)
     await create(wrapper).trigger('click')
@@ -252,12 +273,25 @@ describe('McpCreateDialog —— 第二步：勾选并创建', () => {
 
     expect(createMcpService).toHaveBeenCalledWith({
       name: 'ocr',
+      display_name: '排产决策助手',
       description: '排产服务',
       transport: 'http',
       url: 'http://h:8000/mcp',
       allowed_tools: ['ocr_pdf'],
       headers: {},
     })
+  })
+
+  it('中文名留空同样合法（提交空串，由后端按未配置处理）', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+    await gotoStepTwo(wrapper, { name: 'ocr' })
+
+    await wrapper.findAll('[data-test="tool"]')[0]!.setValue(true)
+    await create(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(createMcpService.mock.calls[0]?.[0]).toMatchObject({ display_name: '' })
   })
 
   it('「全选」/「清空」两个快捷动作可用', async () => {
@@ -303,6 +337,7 @@ describe('McpCreateDialog —— 第二步：勾选并创建', () => {
 
     expect(createMcpService).toHaveBeenCalledWith({
       name: 'srv',
+      display_name: '',
       description: '',
       transport: 'stdio',
       command: 'python',

@@ -92,6 +92,15 @@ function loadMcpServers(dir: string, agentName: string): McpServerConfig[] {
       throw bad('声明写能力（write: true）必须提供 permission_boundary');
     }
     const cfg: McpServerConfig = { name: s.name, transport };
+    // 展示元数据宽松解析：类型异常/空值忽略，不得因展示字段让整个数字人不可用
+    if (typeof s.display_name === 'string') {
+      const displayName = s.display_name.trim();
+      if (displayName !== '') cfg.displayName = displayName;
+    }
+    if (typeof s.description === 'string') {
+      const description = s.description.trim();
+      if (description !== '') cfg.description = description;
+    }
     if (typeof s.command === 'string') cfg.command = s.command;
     if (Array.isArray(s.args)) cfg.args = s.args.map(String);
     if (typeof s.url === 'string') cfg.url = s.url;

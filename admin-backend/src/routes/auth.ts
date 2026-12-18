@@ -9,11 +9,9 @@
  * - `POST /api/admin/auth/logout`：清会话 + 清 Cookie。
  * - `GET  /api/admin/auth/session/valid`：会话内省（供运行侧，免鉴权只读）。
  */
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../context.js';
-import { ApiError } from '../domain/api-error.js';
 import { buildMyAgents } from '../domain/account/my-agents.js';
-import { ERROR_CODES } from '../domain/error-codes.js';
 import {
   AUTH_COOKIE_NAME,
   clearCookieHeader,

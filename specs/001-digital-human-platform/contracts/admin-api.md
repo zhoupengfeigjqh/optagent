@@ -210,6 +210,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `name` | string | 服务名（同时是运行环境的工具前缀，须匹配 `^(?!.*__)[A-Za-z0-9_-]{1,64}$`——`__` 是暴露名分隔符，禁止） |
+| `display_name` | string | **中文名**（2026-12-18，特性 037；可选，未配置为空串）——展示在 Agent 能力全景弹窗标题；列表/详情缺省回退英文服务名 |
 | `description` | string | **用途描述**（未填写为空串）——满足 `FR-006` 对卡片信息的要求 |
 | `transport` | string | `http` / `stdio`（规范值；界面按 `streamable-http` 展示 `http`） |
 | `url` | string \| null | **连接地址**（`http` 必有；`stdio` 为 `null`） |
@@ -229,7 +230,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `name` / `transport` / `description` / `url` | — | 同 `3.1` |
+| `name` / `display_name` / `transport` / `description` / `url` | — | 同 `3.1` |
 | `command` / `args` | string / array \| null | `stdio` 时有效 |
 | `file_args` | object | 文件参数映射：`{工具名: {取值路径: "url" \| "url:from=<来源路径>"}}`；取值路径可为顶层参数名或穿过数组（`items[].excelFileUrl`，2026-09-16）；派生模式 2026-09-18 |
 | `rules_fields` | object | 算法规则参数设置：`{工具名: 字段名或对象路径}`（2026-09-19 新增；2026-09-22 支持对象嵌套）；空对象 = 不启用 |
@@ -275,6 +276,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 | 字段 | 类型 | 必填 | 约束 |
 |---|---|---|---|
 | `name` | string | ✅ | **全局唯一**；须匹配 `^(?!.*__)[A-Za-z0-9_-]{1,64}$`（会成为运行环境的工具前缀；`__` 是暴露名分隔符，禁止）；首尾空白自动去除 |
+| `display_name` | string | 可选 | **中文名**（2026-12-18，特性 037）：trim 后 0~40 个字符（按码点）、单行、不得含换行/控制字符；缺省或空串即未配置（`''`）；非法即 `VALIDATION_FAILED` |
 | `allowed_tools` | array | ✅ | **工具白名单**（2026-10-03）：非空字符串数组（该服务的**原始工具名**），trim + 同服务内去重；**缺字段或空数组即 `VALIDATION_FAILED`**——MUST 在创建这一步就问清楚，不留"全部工具放行"的后门（创建后可在 §3.3 调整）。**只校验语法、不校验名字是否存在**（判据见下） |
 | 其余字段 | — | — | 见 §3.3 |
 
@@ -288,7 +290,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 3. 走一遍探测的**收益**：管理员据此在界面上勾选白名单（工具清单来自 §3.9）。
 
 **前端交互（2026-10-03 改版）**：本端点由**新建弹窗**调用，弹窗为**两步**：
-① 基本信息（`name` / `description` / `transport` / `url` 或 `command`）→ 调 §3.9 探测 →
+① 基本信息（`name` / `display_name` / `description` / `transport` / `url` 或 `command`）→ 调 §3.9 探测 →
 ② 从探测到的工具里**多选**（**默认不勾选，至少选一个**）→ 才提交本端点。
 其余调用配置由服务端补默认（`file_args: {}`、`confirmation: "never"`、`rules_fields: {}`、`headers: {}`），
 创建成功后再到详情页（§3.3）补全。**探测失败或白名单未选 → 弹窗 MUST NOT 关闭**（§0.5 原则 ④），
@@ -316,6 +318,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 
 | 字段 | 类型 | 必填 | 约束 |
 |---|---|---|---|
+| `display_name` | string | 可选 | **中文名**（2026-12-18，特性 037）：trim 后 0~40 字、单行、不得含控制字符，否则 `VALIDATION_FAILED`。**语义与 `headers` 同口径：缺省 = 沿用存量（旧客户端编辑不丢中文名），提供 = 全量替换（`""` 即清空）**。随部署物化进 `MCP.json`（非空才写） |
 | `description` | string | ✅ | **用途描述**（供卡片展示，满足 `FR-006`；可为空串） |
 | `transport` | string | ✅ | `http` \| `stdio`；**接受别名 `streamable-http`（含 `streamable_http`/大小写变体），响应与落盘统一为 `http`**（2026-09-16） |
 | `url` | string | 条件 | `transport=http` 时**必填**，且须为 `http(s)://` 绝对地址；`stdio` 时**丢弃**（与 http 丢弃 `command`/`args` 对称） |

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import type { DigitalHuman } from '../../api/types'
+import type { DigitalHuman, McpServerRef } from '../../api/types'
+import { mcpOpenLabel } from '../../utils/mcp-capability'
 import BaseButton from '../common/BaseButton.vue'
 import BaseDialog from '../common/BaseDialog.vue'
 
@@ -32,6 +33,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: []
   switch: [agentName: string]
+  /** 037：点击 MCP 服务项 → 打开能力全景弹窗（携带所属数字人名称） */
+  'open-mcp-capability': [agentName: string, server: McpServerRef]
 }>()
 
 const previewName = ref<string | null>(null)
@@ -157,7 +160,16 @@ function onSwitch(name: string): void {
         <h4 class="agent-panel__section">MCP 服务</h4>
         <ul v-if="displayed.mcp_servers.length > 0" class="agent-panel__list">
           <li v-for="server in displayed.mcp_servers" :key="server.name">
-            {{ server.name }}
+            <button
+              type="button"
+              class="agent-panel__mcp-item"
+              aria-haspopup="dialog"
+              :aria-label="mcpOpenLabel(server)"
+              :title="`查看 ${server.name} 的能力全景`"
+              @click="emit('open-mcp-capability', displayed.agent_name, server)"
+            >
+              {{ server.name }}
+            </button>
           </li>
         </ul>
         <p v-else class="agent-panel__hint">未挂载 MCP 服务</p>
@@ -314,6 +326,30 @@ function onSwitch(name: string): void {
 .agent-panel__hint {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+}
+
+.agent-panel__mcp-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.agent-panel__mcp-item:hover {
+  background: var(--color-bg-subtle);
+  border-color: var(--color-border-strong);
+}
+
+.agent-panel__mcp-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
 /* 禁用原因：与"提示"同色但用左侧竖线强调——用户必须能读到"为什么不能切" */

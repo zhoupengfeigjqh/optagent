@@ -12,6 +12,7 @@ import { computed, watch } from 'vue'
 import type { AgentStarter } from '../../api/types'
 import { useChatPanel } from '../../composables/useChatPanel'
 import { useChatEscape } from '../../composables/useChatEscape'
+import { useMcpCapabilityDialog } from '../../composables/useMcpCapabilityDialog'
 import { canSendContent } from '../../utils/can-send'
 import { EMPTY_DATA_HINT_TEXT } from '../../utils/empty-data-hint'
 import { toUserMessage } from '../../utils/error-message'
@@ -20,6 +21,7 @@ import ErrorNotice from '../common/ErrorNotice.vue'
 import ScheduleEntryButton from '../schedule/ScheduleEntryButton.vue'
 import AgentPanel from './AgentPanel.vue'
 import ChatHeader from './ChatHeader.vue'
+import McpCapabilityDialog from './McpCapabilityDialog.vue'
 import ChatHero from './ChatHero.vue'
 import Composer from './Composer.vue'
 import ComposerToolbar from './ComposerToolbar.vue'
@@ -224,6 +226,24 @@ useChatEscape({
   sending: () => sending.value,
   onStop,
 })
+
+/* ---------- 037：MCP 能力全景弹窗（唯一弹出实例，聊天头部与数字人弹窗两处入口共用） ---------- */
+
+const {
+  activeServer: activeMcpServer,
+  openFromSnapshot: openMcpCapability,
+  openFromAgentPanel: openMcpFromAgentPanel,
+  close: closeMcpCapability,
+} = useMcpCapabilityDialog()
+
+function onAgentPanelMcp(agentName: string, server: Parameters<typeof openMcpFromAgentPanel>[1]): void {
+  openMcpFromAgentPanel(
+    agentName,
+    server,
+    agents.currentAgent.value?.agent_name ?? null,
+    agents.mcpServers.value,
+  )
+}
 </script>
 
 <template>
@@ -239,6 +259,7 @@ useChatEscape({
       @toggle-search="onToggleSearch"
       @toggle-workspace="onToggleWorkspace"
       @open-agent="onOpenAgentPanel"
+      @select-mcp="openMcpCapability"
     >
       <!-- 后台产出铃铛（R11）：自带数据与面板，故不走上面对动作位的 toggle / open 通道 -->
       <template #actions-extra>
@@ -465,6 +486,15 @@ useChatEscape({
         :busy="agents.switching.value"
         @close="onCloseAgentPanel"
         @switch="onSwitchAgent"
+        @open-mcp-capability="onAgentPanelMcp"
+      />
+
+      <!-- 037：MCP 服务能力全景（两处入口共用同一弹窗；关闭即卸载并归还焦点） -->
+      <McpCapabilityDialog
+        v-if="activeMcpServer !== null"
+        :open="true"
+        :server="activeMcpServer"
+        @close="closeMcpCapability"
       />
 
       <!-- HITL：工具调用人工确认（Schema 驱动通用表单，与服务解耦） -->

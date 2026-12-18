@@ -51,6 +51,13 @@ export default defineConfig({
           functions: 80,
           lines: 80,
         },
+        // 2026-12-18（037）：MCP 服务能力视图投影（详情/快照单一实现，含安全字段白名单与不变量）
+        'src/domain/mcp-capability.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
         // 2026-10-15：LLM 失败分类（唯一实现；两条调用路径共用，判据必须被逐类钉住）
         'src/domain/llm-error.ts': {
           statements: 80,

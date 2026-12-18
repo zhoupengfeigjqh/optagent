@@ -5,8 +5,24 @@ import type { McpServiceStatus } from '../../api/types'
 import McpStatusList from './McpStatusList.vue'
 
 const SERVERS: McpServiceStatus[] = [
-  { name: 'ocr', transport: 'http', status: 'connected' },
-  { name: 'bom', transport: 'stdio', status: 'failed' },
+  {
+    name: 'ocr',
+    transport: 'http',
+    status: 'connected',
+    display_name: '文字识别',
+    description: '',
+    tool_count: 1,
+    tools: [],
+  },
+  {
+    name: 'bom',
+    transport: 'stdio',
+    status: 'failed',
+    display_name: '',
+    description: '',
+    tool_count: null,
+    tools: [{ name: 'bom_validate', label: 'BOM 校验', description: '校验' }],
+  },
 ]
 
 describe('McpStatusList', () => {
@@ -29,5 +45,14 @@ describe('McpStatusList', () => {
     const wrapper = mount(McpStatusList)
 
     expect(wrapper.find('ul').exists()).toBe(false)
+  })
+
+  it('点击任一服务项透传 select 事件（携带完整能力对象）', async () => {
+    const wrapper = mount(McpStatusList, { props: { servers: SERVERS } })
+
+    await wrapper.findAll('.mcp-status-item')[1]!.trigger('click')
+
+    expect(wrapper.emitted('select')).toHaveLength(1)
+    expect(wrapper.emitted('select')?.[0]).toEqual([SERVERS[1]])
   })
 })

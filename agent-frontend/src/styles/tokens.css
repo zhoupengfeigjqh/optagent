@@ -53,6 +53,12 @@
   --color-highlight: #ffe066;
   --color-highlight-active: #ffb020;
 
+  /* 能力全景卡片左侧强调条（按索引轮换；仅装饰用途，不承载状态语义） */
+  --color-capability-accent-1: #2f6feb;
+  --color-capability-accent-2: #7c5cff;
+  --color-capability-accent-3: #d98a00;
+  --color-capability-accent-4: #0e8f8f;
+
   --space-0: 0;
   --space-1: 4px;
   --space-2: 8px;

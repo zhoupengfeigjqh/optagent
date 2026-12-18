@@ -3,6 +3,8 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useMcpServices } from '../../composables/useMcpServices'
 import {
   MCP_DESCRIPTION_PLACEHOLDER,
+  MCP_DISPLAY_NAME_HINT,
+  MCP_DISPLAY_NAME_PLACEHOLDER,
   MCP_HEADERS_HINT,
   MCP_NAME_HINT,
   MCP_URL_HINT,
@@ -35,6 +37,7 @@ let restoreFocusTo: HTMLElement | null = null
 
 const step = ref<'basics' | 'tools'>('basics')
 const name = ref('')
+const displayName = ref('')
 const description = ref('')
 const transport = ref<'http' | 'stdio'>('http')
 const url = ref('')
@@ -48,6 +51,7 @@ const localError = ref<string | null>(null)
 function reset(): void {
   step.value = 'basics'
   name.value = ''
+  displayName.value = ''
   description.value = ''
   transport.value = 'http'
   url.value = ''
@@ -156,6 +160,7 @@ async function submitCreate(): Promise<void> {
 
   const saved = await m.createService({
     name: name.value.trim(),
+    display_name: displayName.value,
     description: description.value,
     transport: transport.value,
     ...(transport.value === 'http'
@@ -219,6 +224,18 @@ onBeforeUnmount(() => {
             :placeholder="MCP_NAME_HINT"
           />
           <span class="field__hint">{{ MCP_NAME_HINT }}；创建后不可改名。</span>
+        </label>
+
+        <label class="field" for="mcp-create-display-name">
+          <span class="field__label">中文名</span>
+          <input
+            id="mcp-create-display-name"
+            v-model="displayName"
+            type="text"
+            data-test="display-name"
+            :placeholder="MCP_DISPLAY_NAME_PLACEHOLDER"
+          />
+          <span class="field__hint">{{ MCP_DISPLAY_NAME_HINT }}</span>
         </label>
 
         <label class="field" for="mcp-create-description">

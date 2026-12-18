@@ -166,6 +166,7 @@ describe('formatHeaders', () => {
 describe('buildToolScopePayload（工具范围弹窗的"重放载荷"，2026-10-15）', () => {
   const SERVICE: McpServiceDetail = {
     name: 'ocr',
+    display_name: '',
     transport: 'http',
     description: 'OCR 识别服务',
     url: 'http://192.168.1.2:8000/mcp',

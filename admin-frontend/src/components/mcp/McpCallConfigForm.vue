@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { McpProbePayload } from '../../api/mcp'
 import type { McpConfirmation, McpServiceConfigInput, McpServiceDetail } from '../../api/types'
 import { useMcpConnectionTest } from '../../composables/useMcpConnectionTest'
-import { MCP_DESCRIPTION_PLACEHOLDER, MCP_NAME_HINT, MCP_URL_HINT } from '../../constants/mcp'
+import { MCP_DESCRIPTION_PLACEHOLDER, MCP_DISPLAY_NAME_HINT, MCP_DISPLAY_NAME_PLACEHOLDER, MCP_NAME_HINT, MCP_URL_HINT } from '../../constants/mcp'
 import { parseHeaders, validateMcpBasics } from '../../utils/mcp-config'
 import FileArgsMappingTable from './FileArgsMappingTable.vue'
 import HitlConfirmationField from './HitlConfirmationField.vue'
@@ -30,6 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const name = ref('')
+const displayName = ref('')
 const description = ref('')
 const transport = ref<'http' | 'stdio'>('http')
 const url = ref('')
@@ -63,6 +64,7 @@ const orphanTools = computed(() =>
 
 function loadFrom(service: McpServiceDetail): void {
   name.value = service.name
+  displayName.value = service.display_name ?? ''
   description.value = service.description
   transport.value = service.transport
   url.value = service.url ?? ''
@@ -215,6 +217,7 @@ function submit(): boolean {
   )
 
   const config: McpServiceConfigInput = {
+    display_name: displayName.value,
     description: description.value,
     transport: transport.value,
     ...(transport.value === 'http' ? { url: trimmedUrl } : {}),
@@ -284,6 +287,12 @@ defineExpose({ submit, probeTarget, runTest })
       <span class="field__label">服务名称</span>
       <input id="mcp-name" v-model="name" type="text" readonly :placeholder="MCP_NAME_HINT" />
       <span class="field__hint">名称即运行环境的工具前缀，不可修改。</span>
+    </label>
+
+    <label class="field" for="mcp-display-name">
+      <span class="field__label">中文名</span>
+      <input id="mcp-display-name" v-model="displayName" type="text" data-test="display-name" :placeholder="MCP_DISPLAY_NAME_PLACEHOLDER" />
+      <span class="field__hint">{{ MCP_DISPLAY_NAME_HINT }}</span>
     </label>
 
     <label class="field" for="mcp-description">

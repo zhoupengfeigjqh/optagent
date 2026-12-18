@@ -4,6 +4,7 @@ import type { SkillMeta } from '../types.js';
 import { builtinToolNames } from './builtin-tool-catalog.js';
 import { AgentConfigError, loadAgentConfig } from './agent-instance.js';
 import { userAgentsDir } from './dirs.js';
+import { toMcpCapabilityView, type McpServerCapabilityView } from './mcp-capability.js';
 import { buildStarterGuidance, parseSoulMeta, toolExposedName, type SoulStarter } from './soul.js';
 
 export interface CatalogLogger {
@@ -37,7 +38,8 @@ export interface AgentDetail {
   soul: string;
   skills: SkillMeta[];
   enabled_tools: string[];
-  mcp_servers: Array<{ name: string; transport: 'stdio' | 'http' }>;
+  /** 037：安全能力视图（配置态；当前数字人的 `status`/已发现工具由路由层合并） */
+  mcp_servers: McpServerCapabilityView[];
 }
 
 export function listAgents(
@@ -86,7 +88,7 @@ export function getAgentDetail(
       skills: bundle.skills,
       // 内置工具默认全量可用（2026-12-16），详情接口保留该字段并返回全量目录
       enabled_tools: builtinToolNames(),
-      mcp_servers: bundle.mcpServers.map((s) => ({ name: s.name, transport: s.transport })),
+      mcp_servers: bundle.mcpServers.map((s) => toMcpCapabilityView(s)),
     };
   } catch (err) {
     if (err instanceof AgentConfigError) {

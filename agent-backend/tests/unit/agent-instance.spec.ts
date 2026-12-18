@@ -83,6 +83,50 @@ describe('MCP.json 的 transport 兼容性', () => {
   });
 });
 
+describe('MCP.json 的展示元数据（display_name / description，037）', () => {
+  it('可选字段缺省时不赋值（旧 MCP.json 兼容）', () => {
+    const bundle = loadAgentConfig(writeAgent('demo', [httpServer('http')]));
+    expect(bundle.mcpServers[0]?.displayName).toBeUndefined();
+    expect(bundle.mcpServers[0]?.description).toBeUndefined();
+  });
+
+  it('字符串 trim 后非空才赋值', () => {
+    const bundle = loadAgentConfig(
+      writeAgent('demo', [
+        {
+          ...httpServer('http'),
+          display_name: ' 排产决策助手 ',
+          description: ' 提供排产推演 ',
+        },
+      ]),
+    );
+    expect(bundle.mcpServers[0]?.displayName).toBe('排产决策助手');
+    expect(bundle.mcpServers[0]?.description).toBe('提供排产推演');
+  });
+
+  it('空串 / 非字符串一律忽略且不抛错（展示字段不影响配置可用性）', () => {
+    for (const bad of [
+      { display_name: '', description: '   ' },
+      { display_name: 123, description: { x: 1 } },
+      { display_name: null, description: ['x'] },
+    ]) {
+      const bundle = loadAgentConfig(writeAgent('demo', [{ ...httpServer('http'), ...bad }]));
+      expect(bundle.mcpServers[0]?.displayName).toBeUndefined();
+      expect(bundle.mcpServers[0]?.description).toBeUndefined();
+    }
+  });
+
+  it('未知新键（旧运行环境读新 MCP.json 的场景）被忽略、不报错', () => {
+    const bundle = loadAgentConfig(
+      writeAgent('demo', [
+        { ...httpServer('http'), display_name: '新字段', future_key: { a: 1 } },
+      ]),
+    );
+    expect(bundle.mcpServers[0]?.name).toBe('ocr');
+    expect(bundle.mcpServers[0]?.displayName).toBe('新字段');
+  });
+});
+
 describe('MCP.json 的 file_args 取值路径', () => {
   const withFileArgs = (fileArgs: unknown) => ({
     name: 'parse',

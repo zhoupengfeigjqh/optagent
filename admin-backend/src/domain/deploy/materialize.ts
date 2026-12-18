@@ -21,6 +21,11 @@ export function buildMcpServerEntry(name: string, ctx: MaterializeContext): Reco
   if (!config) return null;
 
   const entry: Record<string, unknown> = { name, transport: config.transport };
+  // 展示元数据：仅非空时写入，存量空配置的物化产物字节不变
+  const displayName = config.display_name.trim();
+  if (displayName !== '') entry.display_name = displayName;
+  const description = config.description.trim();
+  if (description !== '') entry.description = description;
   if (config.transport === 'stdio') {
     entry.command = config.command ?? '';
     if (config.args && config.args.length > 0) entry.args = config.args;

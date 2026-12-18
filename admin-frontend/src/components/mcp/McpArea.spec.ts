@@ -35,6 +35,7 @@ vi.mock('../../api/references', () => ({
 
 const DETAIL: McpServiceDetail = {
   name: 'new-mcp',
+  display_name: '',
   transport: 'http',
   description: '排产服务',
   url: 'http://192.168.1.2:9000/mcp',
