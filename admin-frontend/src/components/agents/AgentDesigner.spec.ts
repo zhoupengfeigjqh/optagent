@@ -51,7 +51,6 @@ const ONTOLOGY_CANDIDATE: OntologyCandidate = {
 const DESIGN: AgentDesign = {
   name: 'demo',
   soul: SOUL,
-  enabled_tools: [],
   mcp_services: [],
   skills: [],
   ontologies: [],
@@ -105,7 +104,7 @@ describe('AgentDesigner', () => {
   it('配置以分区（页签）承载，导航深度不超过两级（FR-016、FR-053）', () => {
     const wrapper = mountDesigner()
     const tabs = wrapper.findAll('[role="tab"]').map((t) => t.text())
-    expect(tabs).toEqual(['SOUL', '内置工具', 'MCP 服务', 'SKILL', '本体', '文件空间场景'])
+    expect(tabs).toEqual(['SOUL', 'MCP 服务', 'SKILL', '本体', '文件空间场景'])
   })
 
   it('新建时标题为「新建数字人」，编辑时为设计态标题', async () => {
@@ -232,7 +231,7 @@ describe('AgentDesigner', () => {
     expect(wrapper.emitted('back')).toHaveLength(1)
   })
 
-  it('内置工具目录不可读时给出前置提示（避免把有效引用误判为失效）', () => {
+  it('内置工具目录不可读时在快速上手弹窗给出提示（不再有独立工具配置分区）', async () => {
     const wrapper = mount(AgentDesigner, {
       props: {
         name: NEW_AGENT_SENTINEL,
@@ -243,9 +242,15 @@ describe('AgentDesigner', () => {
         mcpServices: [],
         skills: [],
         ontologies: [],
-        initialTab: 'tools',
+        initialTab: 'soul',
       },
     })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('内置工具目录不可读')
+
+    await wrapper.find('[data-test="open-quick-start"]').trigger('click')
+    await wrapper.find('[data-test="quick-start-add"]').trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('内置工具目录不可读')
   })
 })

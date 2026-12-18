@@ -151,7 +151,6 @@ describe('POST /api/admin/skills/install', () => {
       payload: {
         name: 'demo',
         soul: soulDesign('x'),
-        enabled_tools: [],
         mcp_services: [],
         skills: [],
         scenario: { scenario: 's', data_prep_dirs: ['算法规则'] },
@@ -315,7 +314,6 @@ describe('PUT /api/admin/skills/{name}/file（在线编辑，2026-09-16）', () 
       payload: {
         name: 'demo',
         soul: soulDesign('x'),
-        enabled_tools: [],
         mcp_services: [],
         skills: ['pdf-parse'],
         scenario: { scenario: 's', data_prep_dirs: ['算法规则'] },
@@ -353,7 +351,6 @@ describe('DELETE /api/admin/skills/{name}', () => {
       payload: {
         name: 'demo',
         soul: soulDesign('x'),
-        enabled_tools: [],
         mcp_services: [],
         skills: ['pdf-parse'],
         scenario: { scenario: 's', data_prep_dirs: ['算法规则'] },

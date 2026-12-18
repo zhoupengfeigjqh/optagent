@@ -47,7 +47,7 @@ describe('grepSkillFiles —— 检索', () => {
     expect(text).not.toContain('找到 3 处');
   });
 
-  it('大小写不敏感（与 grep_files 同一口径）', () => {
+  it('大小写不敏感（与 grep_file 同一口径）', () => {
     writeFileSync(path.join(skillsRoot, '调度算法', 'notes.md'), 'Delivery 说明\n', 'utf8');
 
     expect(grepSkillFiles(skillsRoot, 'delivery')).toContain('调度算法/notes.md:1');

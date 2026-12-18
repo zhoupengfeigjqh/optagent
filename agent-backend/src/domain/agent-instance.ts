@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { builtinToolNames } from './builtin-tool-catalog.js';
 import { composeSystemPrompt } from './skill-prompt.js';
 import { stripFrontmatter } from './soul.js';
 import {
@@ -16,11 +15,6 @@ import { RULES_FIELD_PATH_HINT, parseRulesFieldPath } from './rules-field-path.j
 import type { AgentConfigBundle, McpServerConfig, SkillMeta } from '../types.js';
 
 const HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-
-const BUILTIN_TOOL_NAMES: readonly string[] = builtinToolNames();
-
-/** TOOL.json 白名单判定用的已知集合（模块级一次构造，不随每次数字人配置加载重复建 Set） */
-const KNOWN_BUILTIN_TOOLS: ReadonlySet<string> = new Set(BUILTIN_TOOL_NAMES);
 
 export class AgentConfigError extends Error {
   readonly code = 'AGENT_CONFIG_INVALID';
@@ -50,14 +44,13 @@ export function loadAgentConfig(
     throw new AgentConfigError(`数字人 ${agentName} 的 SOUL.md 正文为空（仅有 frontmatter）`);
   }
 
-  const enabledTools = loadEnabledTools(agentDir, agentName, logger);
   const mcpServers = loadMcpServers(agentDir, agentName);
   const skills = loadSkills(agentDir, agentName, logger);
 
   // 请求级"只插入选中技能"复用同一函数，避免两条路径各写一份拼法而漂移。
   const systemPrompt = composeSystemPrompt({ soulBody, skills });
 
-  return { agentName, soulBody, systemPrompt, enabledTools, mcpServers, skills };
+  return { agentName, soulBody, systemPrompt, mcpServers, skills };
 }
 
 function readRequired(dir: string, name: string): string {
@@ -76,19 +69,6 @@ function readJson(dir: string, name: string): unknown {
   } catch {
     throw new AgentConfigError(`数字人配置损坏：${name} 不是合法 JSON`);
   }
-}
-
-function loadEnabledTools(dir: string, agentName: string, logger?: LoadLogger): string[] {
-  const data = readJson(dir, 'TOOL.json') as { enabled?: unknown };
-  if (!Array.isArray(data.enabled) || data.enabled.some((t) => typeof t !== 'string')) {
-    throw new AgentConfigError(`数字人 ${agentName} 的 TOOL.json 须为 {"enabled": string[]}`);
-  }
-  const enabled: string[] = [];
-  for (const tool of data.enabled as string[]) {
-    if (KNOWN_BUILTIN_TOOLS.has(tool)) enabled.push(tool);
-    else logger?.warn(`数字人 ${agentName} 声明了未知内置工具 ${tool}，已忽略`);
-  }
-  return enabled;
 }
 
 function loadMcpServers(dir: string, agentName: string): McpServerConfig[] {

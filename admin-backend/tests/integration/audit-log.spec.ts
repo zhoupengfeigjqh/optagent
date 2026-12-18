@@ -57,7 +57,6 @@ function agentBody(overrides: Partial<AgentBody> = {}): AgentBody {
   return {
     name: 'demo',
     soul: soulDesign('你是助手'),
-    enabled_tools: [],
     mcp_services: [],
     skills: [],
     scenario: { scenario: '全量', data_prep_dirs: ['算法规则'] },
@@ -110,7 +109,7 @@ describe('写操作留痕（admin.write / admin.write.rejected）', () => {
       user_id: 'zyw_admin',
     });
     expect(row?.fields).toEqual(
-      expect.arrayContaining(['name', 'soul', 'enabled_tools', 'mcp_services', 'skills', 'scenario']),
+      expect.arrayContaining(['name', 'soul', 'mcp_services', 'skills', 'scenario']),
     );
     expect(typeof row?.duration_ms).toBe('number');
     expect(typeof row?.revision).toBe('number');

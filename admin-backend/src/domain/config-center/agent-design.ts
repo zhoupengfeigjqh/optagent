@@ -27,7 +27,6 @@ export interface AgentDesignDocument {
    */
   code?: string;
   soul: SoulDesign;
-  enabled_tools: string[];
   mcp_services: string[];
   skills: string[];
   ontologies: string[];
@@ -63,7 +62,6 @@ export function deriveDescription(soul: SoulDesign): string {
 export interface AgentInputRaw {
   name?: unknown;
   soul?: unknown;
-  enabled_tools?: unknown;
   mcp_services?: unknown;
   skills?: unknown;
   ontologies?: unknown;
@@ -91,26 +89,22 @@ export function validateAgentInput(
     throw new ApiError(ERROR_CODES.ADM_AGENT_NAME_TAKEN, `数字人名称已存在：${name}`);
   }
 
-  const enabledTools = normalizeNameList(raw.enabled_tools, 'enabled_tools');
   const mcpServices = normalizeNameList(raw.mcp_services, 'mcp_services');
   const skills = normalizeNameList(raw.skills, 'skills');
   const ontologies = normalizeOntologyList(raw.ontologies);
 
-  rejectUnknown(enabledTools, options.index.builtinTools, '内置工具', '工具目录（FR-011）');
   rejectUnknown(mcpServices, options.index.mcpServices, 'MCP 服务', '平台 MCP 服务列表（FR-043）');
   rejectUnknown(skills, options.index.skills, 'SKILL', '共享技能库（FR-036）');
   rejectUnknown(ontologies, options.index.ontologies, '本体', '本体库（FR-058）');
 
   // 已挂载 MCP 服务的可见工具，因此必须放在三类引用校验**之后**
   const soul = normalizeSoulDesign(raw.soul, {
-    enabledTools,
     mcpTools: visibleMcpTools(mcpServices, options.index),
   });
 
   return {
     name,
     soul,
-    enabled_tools: enabledTools,
     mcp_services: mcpServices,
     skills,
     ontologies,
@@ -208,7 +202,6 @@ export class AgentDesignService {
   refSources(): AgentRefSource[] {
     return this.listAll().map((doc) => ({
       name: doc.name,
-      enabled_tools: doc.enabled_tools,
       mcp_services: doc.mcp_services,
       skills: doc.skills,
       ontologies: doc.ontologies ?? [],
@@ -226,8 +219,19 @@ export class AgentDesignService {
 
   private static withDefaults(doc: AgentDesignDocument): AgentDesignDocument {
     return AgentDesignService.withSoulDefaults(
-      AgentDesignService.withOntologyDefaults(AgentDesignService.withScenarioDefaults(doc)),
+      AgentDesignService.withOntologyDefaults(
+        AgentDesignService.withScenarioDefaults(AgentDesignService.withoutLegacyFields(doc)),
+      ),
     );
+  }
+
+  /** 内置工具默认全量具备（2026-12-16）：读取时剥离存量文档的 `enabled_tools` 键 */
+  private static withoutLegacyFields(doc: AgentDesignDocument): AgentDesignDocument {
+    if (!('enabled_tools' in doc)) return doc;
+    const { enabled_tools: _legacy, ...rest } = doc as AgentDesignDocument & {
+      enabled_tools?: unknown;
+    };
+    return rest;
   }
 
   /**

@@ -17,7 +17,6 @@ import { PlatformStore } from '../../src/infra/platform-store.js';
 import { soulDesign } from '../helpers/soul.js';
 
 const index = createReferenceIndex({
-  builtinTools: ['read_file', 'write_file', 'calculator'],
   mcpServices: ['ocr'],
   skills: ['pdf-parse'],
   mcpTools: [['ocr', ['ocr_extract']]],
@@ -26,7 +25,6 @@ const index = createReferenceIndex({
 const validRaw = {
   name: 'demo',
   soul: soulDesign('# 生产计划助手\n\n你是生产计划助手。', { intro: '生产计划助手' }),
-  enabled_tools: ['read_file', 'calculator'],
   mcp_services: ['ocr'],
   skills: ['pdf-parse'],
   scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '产线电价', '算法规则'] },
@@ -129,7 +127,6 @@ describe('AgentDesignService', () => {
   it('异常态：引用被移除后列表与详情均标记异常并指明失效对象（FR-013）', () => {
     service.create({ ...validRaw, skills: ['pdf-parse'] }, index, store.revision());
     const shrunk = createReferenceIndex({
-      builtinTools: ['read_file', 'calculator'],
       mcpServices: ['ocr'],
       skills: [],
     });
@@ -155,7 +152,6 @@ describe('AgentDesignService', () => {
     store.writeJson('agents/legacy.json', {
       name: 'legacy',
       soul: '你是助手',
-      enabled_tools: [],
       mcp_services: [],
       skills: [],
       scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -170,7 +166,6 @@ describe('AgentDesignService', () => {
     store.writeJson('agents/legacy-up.json', {
       name: 'legacy-up',
       soul: '你是助手',
-      enabled_tools: [],
       mcp_services: [],
       skills: [],
       scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -187,7 +182,6 @@ describe('AgentDesignService', () => {
     store.writeJson('agents/up.json', {
       name: 'up',
       soul: '你是助手',
-      enabled_tools: [],
       mcp_services: [],
       skills: [],
       scenario: {
@@ -202,7 +196,6 @@ describe('AgentDesignService', () => {
     store.writeJson('agents/up2.json', {
       name: 'up2',
       soul: '你是助手',
-      enabled_tools: [],
       mcp_services: [],
       skills: [],
       scenario: {
@@ -222,7 +215,6 @@ describe('AgentDesignService', () => {
     store.writeJson('agents/stale.json', {
       name: 'stale',
       soul: stale,
-      enabled_tools: [],
       mcp_services: [],
       skills: [],
       scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -243,8 +235,7 @@ describe('AgentDesignService', () => {
           next_action_hints: true,
           next_action_hints_count: value,
         },
-        enabled_tools: [],
-        mcp_services: [],
+          mcp_services: [],
         skills: [],
         scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
         updated_at: '2026-10-12T00:00:00.000Z',
@@ -268,8 +259,7 @@ describe('AgentDesignService', () => {
       store.writeJson('agents/stale.json', {
         name: 'stale',
         soul,
-        enabled_tools: [],
-        mcp_services: [],
+          mcp_services: [],
         skills: [],
         scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
         updated_at: '2026-10-25T00:00:00.000Z',
@@ -293,8 +283,7 @@ describe('AgentDesignService', () => {
       store.writeJson('agents/stale.json', {
         name: 'stale',
         soul,
-        enabled_tools: [],
-        mcp_services: [],
+          mcp_services: [],
         skills: [],
         scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
         updated_at: '2026-10-25T00:00:00.000Z',
@@ -316,8 +305,7 @@ describe('AgentDesignService', () => {
       store.writeJson('agents/stale.json', {
         name: 'stale',
         soul,
-        enabled_tools: [],
-        mcp_services: [],
+          mcp_services: [],
         skills: [],
         scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
         updated_at: '2026-11-19T00:00:00.000Z',
@@ -345,8 +333,7 @@ describe('AgentDesignService', () => {
       store.writeJson('agents/stale.json', {
         name: 'stale',
         soul,
-        enabled_tools: [],
-        mcp_services: [],
+          mcp_services: [],
         skills: [],
         scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
         updated_at: '2026-11-19T00:00:00.000Z',

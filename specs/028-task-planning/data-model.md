@@ -81,7 +81,7 @@
 - read_file｜读取文件｜内置
 - write_file｜写入临时文件｜内置
 - list_dir｜列目录｜内置
-- grep_files｜检索文件内容｜内置
+- grep_file｜检索文件内容｜内置
 - calculator｜计算器｜内置
 - read_skill｜读取技能文件｜内置
 - grep_skill｜检索技能内容｜内置
@@ -386,7 +386,7 @@ interface PlanState {
 | `SNAPSHOT_MAX_CHARS` | 1200 | FR-016 |
 | `PLAN_TIMEOUT_MS` | 20000 | NFR-001（2026-11-26 由 5000 提高；**超时不重试**，`callPlanWithTimeout` 以 `Promise.race` 硬超时兜底）；2026-11-26 起可由 `plan.timeout_ms` 覆盖 |
 | `HISTORY_TURNS` | 3 | FR-003 |
-| `BUILTIN_TOOL_NAMES` | **取自 `builtinToolNames()`**（不硬编码）；当前 = `read_file` / `write_file` / `list_dir` / `grep_files` / `calculator` / `read_skill` / `grep_skill` | FR-014 |
+| `BUILTIN_TOOL_NAMES` | **取自 `builtinToolNames()`**（不硬编码）；当前 = `read_file` / `write_file` / `list_dir` / `grep_file` / `calculator` / `read_skill` / `grep_skill` | FR-014 |
 
 ## 6. 状态机
 

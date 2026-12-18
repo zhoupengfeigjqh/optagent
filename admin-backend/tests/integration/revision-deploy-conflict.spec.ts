@@ -19,7 +19,6 @@ const TEST_DB = 'optagent_test_revconflict';
 const AGENT = {
   name: 'demo',
   soul: soulDesign('# 生产计划助手\n你是助手'),
-  enabled_tools: [],
   mcp_services: [],
   skills: [],
   scenario: { scenario: '生产', data_prep_dirs: [] },

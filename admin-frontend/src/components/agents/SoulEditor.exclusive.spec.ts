@@ -17,8 +17,8 @@ function mountEditor(modelValue: SoulDesign = emptySoulDesign()) {
   return mount(SoulEditor, {
     props: {
       modelValue,
-      enabledTools: [],
       builtinTools: [],
+      builtinToolsError: null,
       mountedServices: [],
       mcpServices: [],
     },

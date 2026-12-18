@@ -10,7 +10,6 @@ let fx: TestFixture;
 const AGENT = {
   name: 'demo',
   soul: soulDesign('# 生产计划助手\n你是助手'),
-  enabled_tools: ['read_file'],
   mcp_services: ['ocr'],
   skills: [],
   scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -63,10 +62,10 @@ describe('GET /api/admin/users', () => {
 
   it('关联了失效引用的数字人在卡片上标记异常并给出原因', async () => {
     await fx.ctx.users.create('admin', ['demo'], fx.ctx.store.revision());
-    fx.runtime.tools = []; // 工具下线 → demo 变异常
+    await fx.app.inject({ method: 'DELETE', url: '/api/admin/mcp/services/ocr' }); // 服务下线 → demo 变异常
     const res = await fx.app.inject({ method: 'GET', url: '/api/admin/users?page=1' });
     expect(res.json().items[0].agents[0].abnormal).toBe(true);
-    expect(res.json().items[0].agents[0].abnormal_reason).toContain('read_file');
+    expect(res.json().items[0].agents[0].abnormal_reason).toContain('ocr');
   });
 });
 

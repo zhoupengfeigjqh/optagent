@@ -75,7 +75,7 @@ describe('computeConfigFingerprint', () => {
     const fingerprint = computeConfigFingerprint(odd);
     expect(fingerprint).toMatch(/^[0-9a-f]{40}$/);
 
-    writeFileSync(path.join(odd, 'TOOL.json'), JSON.stringify({ enabled: [] }), 'utf8');
+    writeFileSync(path.join(odd, 'MCP.json'), JSON.stringify({ servers: [] }), 'utf8');
     expect(computeConfigFingerprint(odd)).not.toBe(fingerprint);
   });
 

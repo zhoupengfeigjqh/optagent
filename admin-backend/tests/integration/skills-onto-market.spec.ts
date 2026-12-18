@@ -237,7 +237,6 @@ describe('POST /api/admin/skills/onto-market/update（§4.8）', () => {
       payload: {
         name: '计划员',
         soul: soulDesign('你是生产计划助手。'),
-        enabled_tools: [],
         mcp_services: [],
         skills: ['raw-material-inventory'],
         scenario: { scenario: 's', data_prep_dirs: ['算法规则'] },

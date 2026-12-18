@@ -56,7 +56,6 @@ function baseAgent(overrides: Record<string, unknown> = {}): Record<string, unkn
   return {
     name: 'demo',
     soul: soulDesign('你是一名生产计划助手。\n第二行。'),
-    enabled_tools: ['read_file'],
     mcp_services: ['ocr'],
     skills: [],
     scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -132,7 +131,7 @@ describe('POST /api/admin/deploy —— 正常路径', () => {
     expect(body.users[0]).toMatchObject({ user_id: 'admin', ok: true });
 
     const dir = path.join(fx.optAgentRoot, 'users', 'admin', 'agents', 'demo');
-    expect(fs.readdirSync(dir).sort()).toEqual(['MCP.json', 'SOUL.md', 'TOOL.json', 'scenario.json']);
+    expect(fs.readdirSync(dir).sort()).toEqual(['MCP.json', 'SOUL.md', 'scenario.json']);
     const mcp = JSON.parse(fs.readFileSync(path.join(dir, 'MCP.json'), 'utf8'));
     expect(mcp.servers[0]).toMatchObject({
       name: 'ocr',
@@ -189,7 +188,6 @@ describe('POST /api/admin/deploy —— 失效引用在写入阶段暴露（2026
     fx.ctx.store.writeJson('agents/broken.json', {
       name: 'broken',
       soul: soulDesign('x'),
-      enabled_tools: [],
       mcp_services: [],
       skills: ['ghost-skill'],
       ontologies: [],
@@ -350,7 +348,6 @@ describe('GET /api/admin/references（§7.1）', () => {
     await link('ops', ['demo']);
 
     const cases: Array<[string, string, number]> = [
-      ['builtin_tool', 'read_file', 2],
       ['mcp_service', 'ocr', 2],
       ['skill', 'nonexistent', 0],
       ['agent', 'demo', 2],

@@ -4,7 +4,6 @@
  * 部署前校验共用**同一份判据**，避免三处各自取数导致结论漂移。
  */
 export interface ReferenceIndex {
-  builtinTools: ReadonlySet<string>;
   mcpServices: ReadonlySet<string>;
   skills: ReadonlySet<string>;
   /**
@@ -18,7 +17,6 @@ export interface ReferenceIndex {
 }
 
 export interface ReferenceIndexInput {
-  builtinTools: Iterable<string>;
   mcpServices: Iterable<string>;
   skills: Iterable<string>;
   ontologies?: Iterable<string>;
@@ -27,7 +25,6 @@ export interface ReferenceIndexInput {
 
 export function createReferenceIndex(input: ReferenceIndexInput): ReferenceIndex {
   return {
-    builtinTools: new Set(input.builtinTools),
     mcpServices: new Set(input.mcpServices),
     skills: new Set(input.skills),
     ontologies: new Set(input.ontologies ?? []),

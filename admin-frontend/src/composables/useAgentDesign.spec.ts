@@ -39,7 +39,6 @@ const SOUL = {
 const DESIGN = {
   name: 'demo',
   soul: SOUL,
-  enabled_tools: ['read_file'],
   mcp_services: ['ocr'],
   skills: [],
   ontologies: [],
@@ -80,7 +79,6 @@ describe('emptyDraft', () => {
         term_normalize: false,
         task_planning: false,
       },
-      enabled_tools: [],
       mcp_services: [],
       skills: [],
       ontologies: [],
@@ -120,10 +118,10 @@ describe('useAgentDesign', () => {
   it('load 用**副本**填充草稿：改动草稿不污染已保存态（dirty 判定可靠）', async () => {
     const editor = useAgentDesign()
     await editor.load('demo')
-    editor.draft.value.enabled_tools.push('write_file')
+    editor.draft.value.mcp_services.push('erp')
 
     expect(editor.dirty.value).toBe(true)
-    expect(editor.saved.value?.enabled_tools).toEqual(['read_file'])
+    expect(editor.saved.value?.mcp_services).toEqual(['ocr'])
   })
 
   it('字段约束是**深副本**：改草稿里的字段不污染已保存态', async () => {
@@ -311,7 +309,6 @@ describe('resetToCopy —— 「新建数字人」弹窗的预填（FR-015，202
     expect(getAgent).toHaveBeenCalledWith('demo')
     expect(editor.draft.value.name).toBe('副本')
     expect(editor.draft.value.soul.mission).toBe('你是助手')
-    expect(editor.draft.value.enabled_tools).toEqual(['read_file'])
     expect(editor.draft.value.mcp_services).toEqual(['ocr'])
     expect(editor.draft.value.scenario.scenario).toBe('生产')
 
@@ -327,7 +324,7 @@ describe('resetToCopy —— 「新建数字人」弹窗的预填（FR-015，202
     const editor = useAgentDesign()
     await editor.resetToCopy('副本', 'demo')
 
-    editor.draft.value.enabled_tools.push('write_file')
+    editor.draft.value.mcp_services.push('erp')
     editor.draft.value.scenario.data_prep_fields.生产计划.push({
       name: '计划量',
       type: 'integer',

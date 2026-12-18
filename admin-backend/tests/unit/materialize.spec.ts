@@ -51,7 +51,6 @@ function design(overrides: Partial<AgentDesignDocument> = {}): AgentDesignDocume
   return {
     name: 'demo',
     soul: soulDesign('你是助手\n第二行'),
-    enabled_tools: ['read_file'],
     mcp_services: [],
     skills: [],
     ontologies: [],
@@ -75,7 +74,7 @@ afterEach(() => {
 });
 
 describe('buildAgentArtifact —— 落盘格式与运行环境读取口径一致', () => {
-  it('产出四件套（SOUL.md / TOOL.json / MCP.json / scenario.json）', () => {
+  it('产出三件套（SOUL.md / MCP.json / scenario.json），不再写 TOOL.json', () => {
     configure('ocr');
     const artifact = buildAgentArtifact(design({ mcp_services: ['ocr'] }), {
       mcpConfigs,
@@ -86,16 +85,12 @@ describe('buildAgentArtifact —— 落盘格式与运行环境读取口径一�
     expect(artifact.files.map((f) => f.relPath).sort()).toEqual([
       'MCP.json',
       'SOUL.md',
-      'TOOL.json',
       'scenario.json',
     ]);
     const soulMd = String(artifact.files.find((f) => f.relPath === 'SOUL.md')?.content);
     expect(soulMd.startsWith('---\nsoul_version: 1')).toBe(true);
     expect(soulMd).toContain('intro: 测试用简介');
     expect(soulMd).toContain('## 主要使命\n\n你是助手\n第二行');
-    expect(JSON.parse(String(artifact.files.find((f) => f.relPath === 'TOOL.json')?.content))).toEqual({
-      enabled: ['read_file'],
-    });
     expect(JSON.parse(String(artifact.files.find((f) => f.relPath === 'scenario.json')?.content))).toEqual({
       scenario: '生产',
       data_prep_dirs: ['生产计划', '算法规则'],
@@ -202,8 +197,8 @@ describe('buildAgentArtifact —— 落盘格式与运行环境读取口径一�
     expect(onMd.split('\n').length - offMd.split('\n').length).toBe(2);
     expect(onMd.slice(onMd.indexOf('## 主要使命'))).toBe(offMd.slice(offMd.indexOf('## 主要使命')));
 
-    // 其余三件套与开关无关（配置面变更不得扩散到别的产物）
-    for (const relPath of ['TOOL.json', 'MCP.json', 'scenario.json']) {
+    // 配置面变更不得扩散到别的产物
+    for (const relPath of ['MCP.json', 'scenario.json']) {
       expect(on.files.find((f) => f.relPath === relPath)?.content).toBe(
         off.files.find((f) => f.relPath === relPath)?.content,
       );
@@ -241,7 +236,7 @@ describe('buildAgentArtifact —— 落盘格式与运行环境读取口径一�
     expect(onMd.slice(onMd.indexOf('## 主要使命'))).toBe(offMd.slice(offMd.indexOf('## 主要使命')));
 
     // 配置面变更不得扩散到别的产物
-    for (const relPath of ['TOOL.json', 'MCP.json', 'scenario.json']) {
+    for (const relPath of ['MCP.json', 'scenario.json']) {
       expect(on.files.find((f) => f.relPath === relPath)?.content).toBe(
         off.files.find((f) => f.relPath === relPath)?.content,
       );
@@ -319,22 +314,20 @@ describe('buildAgentArtifact —— 落盘格式与运行环境读取口径一�
     });
     expect(artifact.files.map((f) => f.relPath)).toEqual([
       'SOUL.md',
-      'TOOL.json',
       'MCP.json',
       'scenario.json',
     ]);
   });
 
-  it('产物条目顺序稳定（SOUL → TOOL → MCP → scenario → skills）', () => {
+  it('产物条目顺序稳定（SOUL → MCP → scenario → skills）', () => {
     configure('ocr');
     const artifact = buildAgentArtifact(design({ mcp_services: ['ocr'] }), {
       mcpConfigs,
       skills,
       ontologies,
     });
-    expect(artifact.files.slice(0, 4).map((f) => f.relPath)).toEqual([
+    expect(artifact.files.slice(0, 3).map((f) => f.relPath)).toEqual([
       'SOUL.md',
-      'TOOL.json',
       'MCP.json',
       'scenario.json',
     ]);

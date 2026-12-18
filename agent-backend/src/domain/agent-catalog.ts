@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { SkillMeta } from '../types.js';
+import { builtinToolNames } from './builtin-tool-catalog.js';
 import { AgentConfigError, loadAgentConfig } from './agent-instance.js';
 import { userAgentsDir } from './dirs.js';
 import { buildStarterGuidance, parseSoulMeta, toolExposedName, type SoulStarter } from './soul.js';
@@ -83,7 +84,8 @@ export function getAgentDetail(
       starters: meta.starters.map(toStarterView),
       soul: soulRaw.trim(),
       skills: bundle.skills,
-      enabled_tools: bundle.enabledTools,
+      // 内置工具默认全量可用（2026-12-16），详情接口保留该字段并返回全量目录
+      enabled_tools: builtinToolNames(),
       mcp_servers: bundle.mcpServers.map((s) => ({ name: s.name, transport: s.transport })),
     };
   } catch (err) {

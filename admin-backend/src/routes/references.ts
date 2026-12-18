@@ -5,12 +5,11 @@ import { ERROR_CODES } from '../domain/error-codes.js';
 import {
   agentsReferencingService,
   agentsReferencingSkill,
-  agentsReferencingTool,
   expandToPairs,
 } from '../domain/config-center/references.js';
 import type { AgentRefSource } from '../domain/config-center/references.js';
 
-const TARGET_TYPES = ['builtin_tool', 'mcp_service', 'skill', 'agent', 'user'] as const;
+const TARGET_TYPES = ['mcp_service', 'skill', 'agent', 'user'] as const;
 type TargetType = (typeof TARGET_TYPES)[number];
 
 export function registerReferenceRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -45,8 +44,6 @@ function resolveAffectedPairs(
   users: Array<{ user_id: string; agents: string[] }>,
 ): Array<{ user_id: string; agent_name: string }> {
   switch (targetType) {
-    case 'builtin_tool':
-      return expandToPairs(agentsReferencingTool(sources, targetName), users);
     case 'mcp_service':
       return expandToPairs(agentsReferencingService(sources, targetName), users);
     case 'skill':

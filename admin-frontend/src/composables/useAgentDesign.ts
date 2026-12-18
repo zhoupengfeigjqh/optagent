@@ -19,7 +19,6 @@ import { toErrorInfo } from '../utils/error-message'
 export interface AgentDesignDraft {
   name: string
   soul: SoulDesign
-  enabled_tools: string[]
   mcp_services: string[]
   skills: string[]
   ontologies: string[]
@@ -82,7 +81,6 @@ export function emptyDraft(): AgentDesignDraft {
   return {
     name: '',
     soul: emptySoulDesign(),
-    enabled_tools: [],
     mcp_services: [],
     skills: [],
     ontologies: [],
@@ -94,7 +92,6 @@ function toDraft(design: AgentDesign): AgentDesignDraft {
   return {
     name: design.name,
     soul: cloneSoul(design.soul),
-    enabled_tools: [...design.enabled_tools],
     mcp_services: [...design.mcp_services],
     skills: [...design.skills],
     ontologies: [...design.ontologies],

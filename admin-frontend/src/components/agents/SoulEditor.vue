@@ -7,8 +7,8 @@ import QuickStartDialog from './QuickStartDialog.vue'
 
 const props = defineProps<{
   modelValue: SoulDesign
-  enabledTools: string[]
   builtinTools: BuiltinTool[]
+  builtinToolsError: string | null
   mountedServices: string[]
   mcpServices: McpServiceListItem[]
 }>()
@@ -337,8 +337,8 @@ function onFocusDepthChange(event: Event): void {
       v-model:open="quickStartOpen"
       :welcome="soul.welcome"
       :starters="soul.starters"
-      :enabled-tools="enabledTools"
       :builtin-tools="builtinTools"
+      :builtin-tools-error="builtinToolsError"
       :mounted-services="mountedServices"
       :mcp-services="mcpServices"
       @save="onQuickStartSave"

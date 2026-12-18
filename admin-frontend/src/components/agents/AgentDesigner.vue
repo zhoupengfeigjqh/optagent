@@ -22,7 +22,6 @@ import OntologySelector from './OntologySelector.vue'
 import ScenarioEditor from './ScenarioEditor.vue'
 import SkillSelector from './SkillSelector.vue'
 import SoulEditor from './SoulEditor.vue'
-import ToolSelector from './ToolSelector.vue'
 
 const props = defineProps<{
   name: string
@@ -36,7 +35,7 @@ const props = defineProps<{
    */
   initial: { name: string; copyFrom: string | null } | null
   builtinTools: BuiltinTool[]
-  /** 工具目录不可读的原因（§5.6 的 `builtin_tools_error`）；`null` = 可读 */
+  /** 内置工具目录不可读的原因（仅用于快速上手的关联工具提示）；`null` = 可读 */
   builtinToolsError: string | null
   mcpServices: McpServiceListItem[]
   skills: SkillListItem[]
@@ -67,12 +66,6 @@ const deleteImpact = ref<AgentDeletionImpact | null>(null)
 const isNew = computed(() => props.name === NEW_AGENT_SENTINEL)
 const title = computed(() => (isNew.value ? '新建数字人' : `设计数字人：${props.name}`))
 
-const builtinToolsErrorMessage = computed<string | null>(() => {
-  const reason = props.builtinToolsError
-  if (!reason) return null
-  return `内置工具目录不可读（${reason}），无法确认工具引用是否有效；保存含工具的配置会被拒绝`
-})
-
 /* ---- 显式 setter：避免在模板里对 ref 属性做赋值 ---- */
 /*
  * 注：名称**没有 setter**——`FR-015` 规定名称在创建时经弹窗确定、创建后不可修改，
@@ -80,9 +73,6 @@ const builtinToolsErrorMessage = computed<string | null>(() => {
  */
 function setSoul(value: SoulDesign): void {
   draft.value.soul = value
-}
-function setTools(value: string[]): void {
-  draft.value.enabled_tools = value
 }
 function setMcpServices(value: string[]): void {
   draft.value.mcp_services = value
@@ -248,21 +238,12 @@ async function doDelete(): Promise<void> {
       <SoulEditor
         v-if="tab === 'soul'"
         :model-value="draft.soul"
-        :enabled-tools="draft.enabled_tools"
         :builtin-tools="builtinTools"
+        :builtin-tools-error="builtinToolsError"
         :mounted-services="draft.mcp_services"
         :mcp-services="mcpServices"
         @update:model-value="setSoul"
       />
-
-      <template v-else-if="tab === 'tools'">
-        <ToolSelector
-          :tools="builtinTools"
-          :model-value="draft.enabled_tools"
-          :error-message="builtinToolsErrorMessage"
-          @update:model-value="setTools"
-        />
-      </template>
 
       <McpSelector
         v-else-if="tab === 'mcp'"

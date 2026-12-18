@@ -14,7 +14,6 @@ export const AGENT_NAME_HINT = '不得含路径分隔符或 “..”，且不可
 
 export const AGENT_DESIGN_TABS = [
   { id: 'soul', label: 'SOUL' },
-  { id: 'tools', label: '内置工具' },
   { id: 'mcp', label: 'MCP 服务' },
   { id: 'skills', label: 'SKILL' },
   { id: 'ontologies', label: '本体' },

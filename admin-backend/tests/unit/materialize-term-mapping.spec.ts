@@ -50,7 +50,6 @@ function design(): AgentDesignDocument {
   return {
     name: 'demo',
     soul: soulDesign('你是助手'),
-    enabled_tools: ['read_file'],
     mcp_services: [],
     skills: [],
     ontologies: [REF],

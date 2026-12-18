@@ -260,7 +260,7 @@ type       string  command | query | function（仅作比对，后端重算）
 ### 执行与硬约束
 
 - **FR-014**：执行第 N 步时，`AgentContext.tools` MUST 恰好等于 `{coreAction} ∪ dependTools ∪ 全部内置工具`；切换 MUST 在 `prepareNextTurn` 完成。过滤对象 MUST 是已包装的工具数组（`guarded`），MUST NOT 过滤裸工具数组。
-  - **「全部内置工具」MUST 取自唯一来源 `builtinToolNames()`**（`domain/builtin-tool-catalog.ts`），MUST NOT 硬编码清单、MUST NOT 另维护第二份名单。当前目录共 7 个：`read_file`、`write_file`、`list_dir`、`grep_files`、`calculator`、`read_skill`、`grep_skill`；新增内置工具时自动生效。
+  - **「全部内置工具」MUST 取自唯一来源 `builtinToolNames()`**（`domain/builtin-tool-catalog.ts`），MUST NOT 硬编码清单、MUST NOT 另维护第二份名单。当前目录共 7 个：`read_file`、`write_file`、`list_dir`、`grep_file`、`calculator`、`read_skill`、`grep_skill`；新增内置工具时自动生效。
   - 内置工具在规则闸门里**原样执行、不判定、不记录**（`tool-rule-gate.ts`），因此 `write_file`（仅临时空间顶层）常驻不破坏「一步一个 command」：它写的是临时产物，不是业务数据，也不参与本体规则判定。
 - **FR-015**：传给规则闸门的 `availableNames` MUST 保持**全量**，MUST NOT 随步收窄。否则新挂载的依赖函数会被判为未注册而拒绝。
 - **FR-016**：计划快照 MUST 注入 messages（MUST NOT 注入 `systemPrompt`），且 MUST **原地替换**上一条快照消息，MUST NOT 追加。单条快照上限 **1200 字符**，超限按**整行**丢弃。

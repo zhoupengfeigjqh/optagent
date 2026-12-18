@@ -48,7 +48,6 @@ export interface AgentDeletionImpact {
 export interface AgentDesign {
   name: string
   soul: SoulDesign
-  enabled_tools: string[]
   mcp_services: string[]
   skills: string[]
   ontologies: string[]
@@ -62,7 +61,6 @@ export interface AgentDesign {
 export interface AgentDesignPayload {
   name: string
   soul: SoulDesign
-  enabled_tools: string[]
   mcp_services: string[]
   skills: string[]
   ontologies: string[]

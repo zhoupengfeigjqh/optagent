@@ -53,7 +53,7 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
 
   ADM_AGENT_NAME_TAKEN: '数字人名称已存在或非法，请换一个名称',
   ADM_AGENT_IN_USE: '该数字人已被用户关联，请先解除关联',
-  ADM_AGENT_INVALID_REF: '数字人引用了清单外的内置工具／MCP 服务／SKILL',
+  ADM_AGENT_INVALID_REF: '数字人引用了清单外的 MCP 服务／SKILL／本体',
   ADM_AGENT_NOT_FOUND: '数字人不存在或配置异常',
 
   ADM_SKILL_NAME_TAKEN: 'SKILL 名称与库中已有项冲突，请显式选择覆盖或取消',

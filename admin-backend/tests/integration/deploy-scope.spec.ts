@@ -39,7 +39,6 @@ function agentBody(overrides: Record<string, unknown> = {}): Record<string, unkn
   return {
     name: 'demo',
     soul: soulDesign('你是助手'),
-    enabled_tools: [],
     mcp_services: [],
     skills: [],
     scenario: { scenario: '全量', data_prep_dirs: ['生产计划', '产线电价', '算法规则'] },
@@ -93,7 +92,6 @@ describe('作用域：文件空间内容 100% 不变（FR-028 / SC-012）', () =
       payload: {
         name: 'demo',
         soul: current.soul,
-        enabled_tools: [],
         mcp_services: [],
         skills: [],
         scenario: { scenario: '精简', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -248,7 +246,6 @@ describe('SC-019：场景是数字人级的，互不影响', () => {
       payload: {
         name: 'a1',
         soul: current.soul,
-        enabled_tools: [],
         mcp_services: [],
         skills: [],
         scenario: { scenario: '仅生产计划', data_prep_dirs: ['生产计划', '算法规则'] },

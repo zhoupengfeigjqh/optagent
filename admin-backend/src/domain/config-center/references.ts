@@ -3,13 +3,12 @@ import type { ReferenceIndex } from './reference-index.js';
 /** 推导所需的最小数字人快照（避免依赖完整设计态文档） */
 export interface AgentRefSource {
   name: string;
-  enabled_tools: string[];
   mcp_services: string[];
   skills: string[];
   ontologies: string[];
 }
 
-export type AnomalyCategory = 'builtin_tool' | 'mcp_service' | 'skill' | 'ontology';
+export type AnomalyCategory = 'mcp_service' | 'skill' | 'ontology';
 
 export interface Anomaly {
   category: AnomalyCategory;
@@ -28,7 +27,6 @@ export interface UserAgentLink {
 }
 
 const CATEGORY_LABEL: Record<AnomalyCategory, string> = {
-  builtin_tool: '内置工具',
   mcp_service: 'MCP 服务',
   skill: 'SKILL',
   ontology: '本体',
@@ -36,15 +34,6 @@ const CATEGORY_LABEL: Record<AnomalyCategory, string> = {
 
 export function detectAnomalies(design: AgentRefSource, index: ReferenceIndex): Anomaly[] {
   const out: Anomaly[] = [];
-  for (const tool of design.enabled_tools) {
-    if (!index.builtinTools.has(tool)) {
-      out.push({
-        category: 'builtin_tool',
-        target_name: tool,
-        detail: `引用的内置工具 ${tool} 不在工具目录中（可能已下线）`,
-      });
-    }
-  }
   for (const service of design.mcp_services) {
     if (!index.mcpServices.has(service)) {
       out.push({
@@ -78,10 +67,6 @@ export function detectAnomalies(design: AgentRefSource, index: ReferenceIndex): 
 export function anomalyReason(anomalies: Anomaly[]): string | null {
   if (anomalies.length === 0) return null;
   return anomalies.map((a) => `${CATEGORY_LABEL[a.category]}「${a.target_name}」已失效`).join('；');
-}
-
-export function agentsReferencingTool(agents: AgentRefSource[], toolName: string): string[] {
-  return agents.filter((a) => a.enabled_tools.includes(toolName)).map((a) => a.name);
 }
 
 export function agentsReferencingService(agents: AgentRefSource[], serviceName: string): string[] {

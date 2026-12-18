@@ -144,7 +144,7 @@ describe('AgentArea —— 设计器候选目录（§5.6，2026-10-17）', () =>
     expect(wrapper.text()).toContain('生产调度-原材料采购和库存')
   })
 
-  it('工具目录不可读 → 原因透传到设计器提示，MCP/SKILL 候选不受影响', async () => {
+  it('工具目录不可读 → 不再有独立工具配置分区；原因在快速上手弹窗提示，MCP/SKILL 候选不受影响', async () => {
     getAgentCatalog.mockResolvedValue({
       builtin_tools: [],
       builtin_tools_error: '运行环境不可达（测试桩）',
@@ -162,9 +162,13 @@ describe('AgentArea —— 设计器候选目录（§5.6，2026-10-17）', () =>
       ontologies: [],
     })
 
-    const wrapper = mount(AgentArea, { props: { detail: '__new__', tab: 'tools' } })
+    const wrapper = mount(AgentArea, { props: { detail: '__new__', tab: 'soul' } })
     await flushPromises()
+    expect(wrapper.text()).not.toContain('内置工具目录不可读')
 
+    await wrapper.find('[data-test="open-quick-start"]').trigger('click')
+    await wrapper.find('[data-test="quick-start-add"]').trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('运行环境不可达（测试桩）')
   })
 })

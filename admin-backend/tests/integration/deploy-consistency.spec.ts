@@ -35,7 +35,6 @@ beforeEach(async () => {
     payload: {
       name: 'demo',
       soul: soulDesign('你是一名生产计划助手。'),
-      enabled_tools: ['read_file'],
       mcp_services: ['ocr'],
       skills: [],
       scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },

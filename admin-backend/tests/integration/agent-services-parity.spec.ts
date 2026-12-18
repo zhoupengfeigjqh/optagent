@@ -31,7 +31,6 @@ function design(name: string) {
   return {
     name,
     soul: soulDesign(`# ${name}\n你是助手`),
-    enabled_tools: [],
     mcp_services: [],
     skills: [],
     scenario: { scenario: '生产', data_prep_dirs: [] },

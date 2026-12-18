@@ -22,7 +22,6 @@ import { toolErrorResult } from '../domain/tool-error.js';
 export interface BuiltinToolsOptions {
   fileAccess: FileAccess;
   threadId: string;
-  enabled: string[];
   /** 可供 list_dir 的目录清单（建 run 时按 scenario 动态生成，如 ['数据准备/生产计划', …, '临时空间']） */
   availableDirs: string[];
   skillsDir: string;
@@ -41,10 +40,10 @@ function textResult(text: string): AgentToolResult<unknown> {
 }
 
 /**
- * 配置里的工具名在目录里找不到（TOOL.json 与服务端目录错配）。
+ * 目录项缺少对应实现（目录与执行分支错配）。
  *
  * 不静默、不降级成"正常返回"：模型会以为自己拿到了一个能用的工具，
- * 而用户看到的是一张绿色的卡片——真正的问题（配置错）被藏起来了。
+ * 而用户看到的是一张绿色的卡片——真正的问题（实现缺失）被藏起来了。
  */
 class UnknownBuiltinToolError extends Error {}
 
@@ -149,7 +148,7 @@ function domainExecute(
       };
     case 'list_dir':
       return (p) => listToolDir(fa, String(p.dir));
-    case 'grep_files':
+    case 'grep_file':
       return (p) =>
         grepToolFiles(fa, String(p.pattern), typeof p.dir === 'string' ? p.dir : undefined);
     case 'calculator':
@@ -164,7 +163,7 @@ function domainExecute(
     case 'grep_skill':
       return (p) => grepSkillFiles(opts.skillsDir, p.pattern, p.skill);
     default:
-      // 目录里查不到的启用项：抛给 wrap 统一转成标记失败（不能伪装成正常返回）
+      // 目录项缺少实现：抛给 wrap 统一转成标记失败（不能伪装成正常返回）
       return async () => {
         throw new UnknownBuiltinToolError(name);
       };
@@ -172,7 +171,7 @@ function domainExecute(
 }
 
 export function buildBuiltinTools(opts: BuiltinToolsOptions): AgentTool[] {
-  const { enabled, availableDirs } = opts;
+  const { availableDirs } = opts;
 
   // 运行期取值：与改造前逐一对应（dirsText / examplePath / firstDir / threadId / 临时空间）
   const values: Partial<TemplateValues> = {
@@ -183,7 +182,8 @@ export function buildBuiltinTools(opts: BuiltinToolsOptions): AgentTool[] {
     临时空间: '临时空间',
   };
 
-  return BUILTIN_TOOL_CATALOG.filter((entry) => enabled.includes(entry.name)).map((entry) => ({
+  // 内置工具是每个数字人默认具备的基础能力（2026-12-16），不再按 TOOL.json 勾选
+  return BUILTIN_TOOL_CATALOG.map((entry) => ({
     name: entry.name,
     label: entry.label,
     description: renderTemplate(entry.description_template, values),

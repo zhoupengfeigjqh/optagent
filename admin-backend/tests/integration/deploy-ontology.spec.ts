@@ -40,7 +40,6 @@ function baseAgent(overrides: Record<string, unknown> = {}): Record<string, unkn
   return {
     name: 'demo',
     soul: soulDesign('你是一名生产计划助手。\n第二行。'),
-    enabled_tools: ['read_file'],
     mcp_services: ['ocr'],
     skills: [],
     scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -131,7 +130,6 @@ describe('POST /api/admin/deploy —— 本体物化', () => {
     expect(fs.readdirSync(path.join(fx.optAgentRoot, 'users', 'admin', 'agents', 'onto')).sort()).toEqual([
       'MCP.json',
       'SOUL.md',
-      'TOOL.json',
       'ontology',
       'scenario.json',
     ]);

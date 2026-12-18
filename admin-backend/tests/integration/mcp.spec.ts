@@ -45,7 +45,6 @@ async function createAgent(name: string, mcpServices: string[]): Promise<void> {
     payload: {
       name,
       soul: soulDesign('x'),
-      enabled_tools: [],
       mcp_services: mcpServices,
       skills: [],
       scenario: { scenario: 's', data_prep_dirs: ['算法规则'] },

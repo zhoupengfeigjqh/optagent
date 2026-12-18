@@ -90,7 +90,7 @@ export const BUILTIN_TOOL_CATALOG: readonly BuiltinToolCatalogEntry[] = [
     writable: false,
   },
   {
-    name: 'grep_files',
+    name: 'grep_file',
     label: '检索文件内容',
     description_template:
       '在文本类文件（.csv/.txt/.json/.md/.log/.html）中按正则检索关键词；xlsx/xls/pdf 会被跳过（请改用 read_file）。' +

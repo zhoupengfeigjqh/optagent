@@ -87,8 +87,6 @@ export function isSoulDesign(raw: unknown): raw is SoulDesign {
 }
 
 export interface SoulNormalizeOptions {
-  /** 本次提交的内置工具（问题实例的工具引用必须在此范围内） */
-  enabledTools: readonly string[];
   mcpTools: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
@@ -266,7 +264,6 @@ function readStarterTools(raw: unknown, label: string, options: SoulNormalizeOpt
       `${label}的关联工具最多 ${SOUL_LIMITS.toolsPerStarter} 个（当前 ${raw.length} 个）`,
     );
   }
-  const enabledBuiltin = new Set(options.enabledTools);
   const out: SoulStarterTool[] = [];
   const seen = new Set<string>();
 
@@ -281,12 +278,7 @@ function readStarterTools(raw: unknown, label: string, options: SoulNormalizeOpt
     }
 
     if (record.kind === 'builtin') {
-      if (!enabledBuiltin.has(name)) {
-        throw new ApiError(
-          ERROR_CODES.ADM_AGENT_INVALID_REF,
-          `${label}关联的内置工具「${name}」未在该数字人启用的内置工具中`,
-        );
-      }
+      // 内置工具默认全量具备（2026-12-16），问题实例只校验形状与去重
       if (seen.has(`builtin:${name}`)) {
         throw new ApiError(ERROR_CODES.VALIDATION_FAILED, `${label}重复关联了内置工具「${name}」`);
       }

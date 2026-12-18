@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   agentsReferencingService,
   agentsReferencingSkill,
-  agentsReferencingTool,
   anomalyReason,
   expandToPairs,
   type AgentRefSource,
@@ -13,7 +12,6 @@ import {
 function agent(name: string, extra: Partial<AgentRefSource> = {}): AgentRefSource {
   return {
     name,
-    enabled_tools: [],
     mcp_services: [],
     skills: [],
     ontologies: [],
@@ -23,22 +21,15 @@ function agent(name: string, extra: Partial<AgentRefSource> = {}): AgentRefSourc
 
 const AGENTS: AgentRefSource[] = [
   agent('排程助手', {
-    enabled_tools: ['read_file', 'erp__query_order'],
     mcp_services: ['erp'],
     skills: ['risk-analysis'],
     ontologies: ['生产/排程本体'],
   }),
-  agent('文档助手', { enabled_tools: ['read_file'], skills: ['doc-parse'] }),
+  agent('文档助手', { skills: ['doc-parse'] }),
   agent('空助手'),
 ];
 
 describe('反向查询：谁引用了某个对象', () => {
-  it('内置工具：命中全部引用者，未引用者不出现', () => {
-    expect(agentsReferencingTool(AGENTS, 'read_file')).toEqual(['排程助手', '文档助手']);
-    expect(agentsReferencingTool(AGENTS, 'erp__query_order')).toEqual(['排程助手']);
-    expect(agentsReferencingTool(AGENTS, 'nothing')).toEqual([]);
-  });
-
   it('MCP 服务：按服务名匹配', () => {
     expect(agentsReferencingService(AGENTS, 'erp')).toEqual(['排程助手']);
     expect(agentsReferencingService(AGENTS, 'crm')).toEqual([]);
@@ -52,7 +43,6 @@ describe('反向查询：谁引用了某个对象', () => {
 
 describe('异常文案：一次说清是哪几类对象失效', () => {
   const anomalies: Anomaly[] = [
-    { category: 'builtin_tool', target_name: 'old_tool', detail: '内置工具 old_tool 不存在' },
     { category: 'mcp_service', target_name: 'erp', detail: 'MCP 服务 erp 未声明' },
     { category: 'skill', target_name: 'gone-skill', detail: 'SKILL gone-skill 已删除' },
     { category: 'ontology', target_name: '生产/旧本体', detail: '本体不存在' },
@@ -64,7 +54,7 @@ describe('异常文案：一次说清是哪几类对象失效', () => {
 
   it('多类异常 → 中文分类名 + 对象名，顿号分隔', () => {
     expect(anomalyReason(anomalies)).toBe(
-      '内置工具「old_tool」已失效；MCP 服务「erp」已失效；SKILL「gone-skill」已失效；本体「生产/旧本体」已失效',
+      'MCP 服务「erp」已失效；SKILL「gone-skill」已失效；本体「生产/旧本体」已失效',
     );
   });
 });

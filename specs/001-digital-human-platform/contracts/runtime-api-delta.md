@@ -113,7 +113,7 @@ export function renderTemplate(template: string, values: Partial<TemplateValues>
 | `read_file` | 读取文件 | `false` | 读取用户空间（数据准备/共享空间/临时空间）下的文件内容。支持 .csv/.xlsx/.xls/.txt/.json/.pdf/.md/.log/.html；xlsx/xls 自动转 CSV，pdf 提取文本层，html 按原文读取（不渲染、不执行脚本）。大文件返回截断内容，可用 offset 继续分段读取。参数 path 为相对空间的路径，如 "{示例路径}"。 |
 | `write_file` | 写入临时文件 | **`true`** | 把内容写入临时空间，文件名必须以 "{会话标识}_" 开头；**扩展名决定落盘格式**：.txt/.md/.html/.csv 按 UTF-8 文本原样写入（.csv 需引号配对）；.json 必须是完整合法的 JSON；.xlsx 用 CSV 行数据，可用 "# Sheet: 名称" 行分出多个工作表；.pdf 用受限 Markdown（# 标题、- 列表、\| a \| b \| 表格、空行分段）；其他扩展名一律按文本写入，但界面只能下载、不能内联查看。数据准备与共享空间为只读，写入会被拒绝。.html 在沙箱中预览，页面脚本不会执行。成功后返回 filePath（临时空间/{filename}），系统会在回答下方自动生成可点入口；不要在正文里重复路径或拼链接。**结果形状**：成功为 JSON `{message, filePath, filePathName, bytes, mode}`（`filePath` 是空间相对路径，运行时抽成 `view_links[].kind:'file'`；`bytes` 是**落盘字节数**、`mode` 是命中的输出模式，均于 2026-11-16 增补）；失败/越权仍为纯文本。**失败码**：`CONTENT_FORMAT_MISMATCH` / `FILE_TOO_LARGE` / `FILE_ACCESS_DENIED`（`FORMAT_NOT_IMPLEMENTED` 随着 `.xlsx`/`.pdf` 编码器落地已删除；见 `specs/022-write-file-format-routing/spec.md`）。 |
 | `list_dir` | 列目录 | `false` | 列出指定目录的文件（名称/大小/更新时间）。目录限：{可用目录}。 |
-| `grep_files` | 检索文件内容 | `false` | 在文本类文件（.csv/.txt/.json/.md/.log/.html）中按正则检索关键词；xlsx/xls/pdf 会被跳过（请改用 read_file）。可指定目录，缺省检索全部开放目录。 |
+| `grep_file` | 检索文件内容 | `false` | 在文本类文件（.csv/.txt/.json/.md/.log/.html）中按正则检索关键词；xlsx/xls/pdf 会被跳过（请改用 read_file）。可指定目录，缺省检索全部开放目录。 |
 | `calculator` | 计算器 | `false` | 计算数学表达式。支持 + - * / % ^、括号、sqrt/abs/round/floor/ceil/min/max/pow 函数与常量 pi/e。 |
 | `read_skill` | 读取技能文件 | `false` | 读取本数字人所配置技能内的文件：path 省略时读该技能的 SKILL.md（技能入口说明），也可读 references/ 等其他文档（如 "references/算法详解.md"）；path 为目录时返回该目录下的文件清单。技能名取自系统提示中的「技能」小节。仅文本文件；内容过大时返回截断片段，可用 offset 继续读。 |
 | `grep_skill` | 检索技能内容 | `false` | 在本数字人所配置技能的文件（SKILL.md 与 references/ 等）中按正则检索关键词，返回「技能名/文件路径:行号: 内容」，路径可直接回填给 read_skill；省略 skill 则检索全部技能。技能名取自系统提示中的「技能」小节。xlsx/pdf 等二进制会被跳过（请改用 read_skill）。 |
@@ -149,7 +149,7 @@ export function renderTemplate(template: string, values: Partial<TemplateValues>
 
 #### 1.4.2 `grep_skill`（2026-10-17 新增）
 
-**为什么加**：`read_skill` 只解决"读得到"。技能正文与 `references/` 一旦多起来，"在技能里找一句话"仍只能逐个文件读——而用户数据的同类需求早有 `grep_files`，技能侧却没有对应通道（`grep_files` 的白名单是用户三空间，技能在另一个子树）。缺口的后果是**技能写了等于没写**：模型读不完，就退回凭 frontmatter 摘要猜测。
+**为什么加**：`read_skill` 只解决"读得到"。技能正文与 `references/` 一旦多起来，"在技能里找一句话"仍只能逐个文件读——而用户数据的同类需求早有 `grep_file`，技能侧却没有对应通道（`grep_file` 的白名单是用户三空间，技能在另一个子树）。缺口的后果是**技能写了等于没写**：模型读不完，就退回凭 frontmatter 摘要猜测。
 
 **落点与安全口径**：领域实现 `agent-backend/src/domain/tools/grep-skill.ts`（**只读**，不经 `FileAccess`），与 `read_skill` **共用** `agent-backend/src/domain/tools/skill-access.ts` 的校验——安全判据只有一份，避免两条通道的漂移：
 
@@ -947,7 +947,7 @@ data: {
 | 权限 | **MUST NOT** 新增：产出目录本就在 `FileAccess` 白名单内（顶层是 `临时空间`，`resolveSafe` 对临时空间**不限二级目录**），此前即可读——本次**只是告知**，不改变任何校验 |
 | 追加位置 | **MUST** 追加在**末尾**：`{示例路径}` / `{首个目录}` 两个占位符取 `availableDirs[0]`，末尾追加可保证这两处取值**逐字不变**（§1.4 的等价不变式因此不受影响） |
 
-**与文件浏览 API 的口径差异（刻意，MUST NOT "修一致"）**：管理端/前端的文件浏览走 `parseSpaceDir`，口径是"**非数据准备空间不支持二级目录**"——`临时空间/后台产出` 在那条链路上会被判 `400`。两者差异是**有意**的：产出是运行环境的内部产物，只对模型的**内置工具**（`read_file` / `list_dir` / `grep_files`，均经 `FileAccess`）开放，不进管理端文件浏览。
+**与文件浏览 API 的口径差异（刻意，MUST NOT "修一致"）**：管理端/前端的文件浏览走 `parseSpaceDir`，口径是"**非数据准备空间不支持二级目录**"——`临时空间/后台产出` 在那条链路上会被判 `400`。两者差异是**有意**的：产出是运行环境的内部产物，只对模型的**内置工具**（`read_file` / `list_dir` / `grep_file`，均经 `FileAccess`）开放，不进管理端文件浏览。
 
 **管理端工具目录不受影响**：`/api/admin/builtin-tools` 仍以 `{可用目录}` **模板形态**呈现（`FR-012`、`SC-014`），MUST NOT 替换为具体取值（`tests/integration/builtin-tools.spec.ts` 已守住该约束）。
 

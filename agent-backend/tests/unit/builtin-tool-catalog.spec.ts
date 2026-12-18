@@ -25,7 +25,7 @@ describe('BUILTIN_TOOL_CATALOG', () => {
       'read_file',
       'write_file',
       'list_dir',
-      'grep_files',
+      'grep_file',
       'calculator',
       'read_skill',
       'grep_skill',
@@ -146,12 +146,12 @@ describe('不变式：渲染结果与改造前逐字相等', () => {
     });
   });
 
-  it('grep_files 的说明与入参', () => {
-    expect(rendered.get('grep_files')?.description).toBe(
+  it('grep_file 的说明与入参', () => {
+    expect(rendered.get('grep_file')?.description).toBe(
       '在文本类文件（.csv/.txt/.json/.md/.log/.html）中按正则检索关键词；xlsx/xls/pdf 会被跳过（请改用 read_file）。' +
         '可指定目录，缺省检索全部开放目录。',
     );
-    expect(rendered.get('grep_files')?.parameters).toEqual({
+    expect(rendered.get('grep_file')?.parameters).toEqual({
       type: 'object',
       required: ['pattern'],
       properties: {

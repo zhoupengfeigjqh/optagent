@@ -12,7 +12,6 @@ import {
 import { ERROR_CODES } from '../../src/domain/error-codes.js';
 
 const OPTIONS = {
-  enabledTools: ['read_file', 'grep_files'],
   mcpTools: new Map<string, ReadonlySet<string>>([
     ['erp', new Set(['query_order'])],
     ['ocr', new Set(['ocr_extract'])],
@@ -132,18 +131,19 @@ describe('normalizeSoulDesign', () => {
     );
   });
 
-  it('异常：工具引用越界 → ADM_AGENT_INVALID_REF（拒绝式，不静默剔除）', () => {
-    expectCode(
-      () =>
-        normalizeSoulDesign(
-          {
-            ...validRaw(),
-            starters: [{ prompt: '问题', tools: [{ kind: 'builtin', name: 'write_file' }] }],
-          },
-          OPTIONS,
-        ),
-      ERROR_CODES.ADM_AGENT_INVALID_REF,
-    );
+  it('内置工具默认全量可用：问题实例可关联任意内置工具名（不再按启用清单拒绝）', () => {
+    expect(() =>
+      normalizeSoulDesign(
+        {
+          ...validRaw(),
+          starters: [{ prompt: '问题', tools: [{ kind: 'builtin', name: 'write_file' }] }],
+        },
+        OPTIONS,
+      ),
+    ).not.toThrow();
+  });
+
+  it('异常：MCP 工具引用越界 → ADM_AGENT_INVALID_REF（拒绝式，不静默剔除）', () => {
     expectCode(
       () =>
         normalizeSoulDesign(

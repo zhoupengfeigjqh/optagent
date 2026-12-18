@@ -137,7 +137,7 @@ describe('FileAccess —— 判据收敛后与浏览接口同口径（2026-11-02
     await expect(access.list('临时空间/后台产出')).resolves.toHaveLength(1);
   });
 
-  it('`grep_files` 不把清单外目录纳入检索（否则收紧会被一键绕过）', async () => {
+  it('`grep_file` 不把清单外目录纳入检索（否则收紧会被一键绕过）', async () => {
     const legacy = path.join(dataRoot, '数据准备', '已下线');
     fs.mkdirSync(legacy, { recursive: true });
     fs.writeFileSync(path.join(legacy, '旧.csv'), '排产冲突', 'utf8');

@@ -216,34 +216,30 @@ export class AgentInstanceFactory {
       },
     );
 
-    if (inst.config.enabledTools.length > 0) {
-      const fa = new FileAccess({
-        optAgentRoot: this.deps.root,
-        userId: inst.key.userId,
-        agentName: inst.key.agentName,
-        logger,
-        truncateKb: this.deps.truncateKb,
-      });
-      const availableDirs = listAvailableDirs(this.deps.root, inst.key.userId, inst.key.agentName);
-      const builtinTools = buildBuiltinTools({
-        fileAccess: fa,
-        threadId: req.threadId,
-        enabled: inst.config.enabledTools,
-        availableDirs,
-        skillsDir: path.join(
-          userAgentsDir(this.deps.root, inst.key.userId),
-          inst.key.agentName,
-          'skills',
-        ),
-        // 2026-11-16：写入上限与预览上限同源（encode 后按字节判定）
-        ...(this.deps.writeMaxBytes === undefined
-          ? {}
-          : { maxWriteBytes: this.deps.writeMaxBytes }),
-        logger,
-      });
-      for (const builtinTool of builtinTools) builtinNames.add(builtinTool.name);
-      tools.push(...builtinTools);
-    }
+    // 内置工具默认全量具备（2026-12-16），不再依赖数字人配置勾选
+    const fa = new FileAccess({
+      optAgentRoot: this.deps.root,
+      userId: inst.key.userId,
+      agentName: inst.key.agentName,
+      logger,
+      truncateKb: this.deps.truncateKb,
+    });
+    const availableDirs = listAvailableDirs(this.deps.root, inst.key.userId, inst.key.agentName);
+    const builtinTools = buildBuiltinTools({
+      fileAccess: fa,
+      threadId: req.threadId,
+      availableDirs,
+      skillsDir: path.join(
+        userAgentsDir(this.deps.root, inst.key.userId),
+        inst.key.agentName,
+        'skills',
+      ),
+      // 2026-11-16：写入上限与预览上限同源（encode 后按字节判定）
+      ...(this.deps.writeMaxBytes === undefined ? {} : { maxWriteBytes: this.deps.writeMaxBytes }),
+      logger,
+    });
+    for (const builtinTool of builtinTools) builtinNames.add(builtinTool.name);
+    tools.push(...builtinTools);
     // 032：能力清单**并行**获取。`allSettled` 按输入顺序返回，因此工具顺序仍严格等于
     // `mcpServers` 配置顺序（提示词字节序不变 → 上游缓存与评测基线不受影响）；
     // 单台失败只跳过自己，与原 `try/catch` 语义一致。

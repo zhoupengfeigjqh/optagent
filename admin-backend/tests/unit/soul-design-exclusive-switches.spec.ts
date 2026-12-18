@@ -19,12 +19,10 @@ import { PlatformStore } from '../../src/infra/platform-store.js';
 import { soulDesign } from '../helpers/soul.js';
 
 const OPTIONS = {
-  enabledTools: ['read_file'],
   mcpTools: new Map<string, ReadonlySet<string>>(),
 };
 
 const index = createReferenceIndex({
-  builtinTools: ['read_file'],
   mcpServices: [],
   skills: [],
   mcpTools: [],
@@ -161,8 +159,7 @@ describe('互斥 —— 读路径（存量同真文档的收敛）', () => {
     store.writeJson(`agents/${name}.json`, {
       name,
       soul,
-      enabled_tools: [],
-      mcp_services: [],
+        mcp_services: [],
       skills: [],
       ontologies: [],
       scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -201,8 +198,7 @@ describe('互斥 —— 读路径（存量同真文档的收敛）', () => {
       {
         name: 'both',
         soul: current.soul,
-        enabled_tools: [],
-        mcp_services: [],
+            mcp_services: [],
         skills: [],
         scenario: current.scenario,
       },

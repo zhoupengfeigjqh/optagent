@@ -8,7 +8,7 @@ import type { ReferencesResponse } from './types'
  * 供管理员在破坏性操作前确认影响面。
  */
 export function fetchReferences(
-  targetType: 'builtin_tool' | 'mcp_service' | 'skill' | 'agent' | 'user',
+  targetType: 'mcp_service' | 'skill' | 'agent' | 'user',
   targetName: string,
 ): Promise<ReferencesResponse> {
   return http.get<ReferencesResponse>('/api/admin/references', {

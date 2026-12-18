@@ -1,19 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../context.js';
 import { ApiError } from '../domain/api-error.js';
-import { UnifiedCatalog, type CatalogSnapshot } from '../domain/config-center/unified-catalog.js';
 import { ERROR_CODES } from '../domain/error-codes.js';
 import { normalizePage } from '../domain/paging.js';
 import type { BuiltinToolProjection } from '../infra/runtime-client.js';
 
 export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void {
-  /** 取统一清单快照，并按"是否引用内置工具"决定工具目录是否必须可得 */
-  async function snapshotFor(enabledTools: readonly string[]): Promise<CatalogSnapshot> {
-    const snapshot = await ctx.catalog.snapshot();
-    UnifiedCatalog.assertToolsAvailableFor(snapshot.toolsUnavailableReason, enabledTools);
-    return snapshot;
-  }
-
   app.get('/api/admin/agents/catalog', async () => {
     let builtinTools: BuiltinToolProjection[] = [];
     let builtinToolsError: string | null = null;
@@ -48,8 +40,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void
 
   app.post('/api/admin/agents', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const enabledTools = Array.isArray(body.enabled_tools) ? (body.enabled_tools as string[]) : [];
-    const { index } = await snapshotFor(enabledTools);
+    const { index } = await ctx.catalog.snapshot();
     const revision = typeof body.revision === 'number' ? body.revision : undefined;
     // 编码由平台（调用方）生成后先写进设计态：设计态 `code` 与 `agent_services.code`
     // 同源同值，且**不接受客户端提交**（`AgentInputRaw` 不含 code）。
@@ -80,8 +71,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void
     if (typeof body.revision !== 'number' || !Number.isInteger(body.revision)) {
       throw new ApiError(ERROR_CODES.VALIDATION_FAILED, 'revision 必填且须为整数（乐观锁）');
     }
-    const enabledTools = Array.isArray(body.enabled_tools) ? (body.enabled_tools as string[]) : [];
-    const { index } = await snapshotFor(enabledTools);
+    const { index } = await ctx.catalog.snapshot();
     return ctx.agents.update(name, body, index, body.revision);
   });
 

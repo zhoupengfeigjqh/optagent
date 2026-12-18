@@ -19,6 +19,9 @@ const TOOL_FIXTURE = [
   },
 ];
 
+// 注：内置工具已改为默认全量具备（2026-12-16），各集成测试中的 `enabled_tools`
+// 若仍作为请求字段出现会被忽略；断言与依赖该清单的场景已改为 MCP/SKILL/本体口径。
+
 let fx: TestFixture;
 
 const SOUL_MISSION = '第一行：你是一名助手。\n第二行：含标点，！？\n\n第四行结束。';
@@ -26,7 +29,6 @@ const SOUL_MISSION = '第一行：你是一名助手。\n第二行：含标点�
 const validBody = {
   name: 'demo',
   soul: soulDesign(SOUL_MISSION, { intro: '第一行：你是一名助手。' }),
-  enabled_tools: ['read_file'],
   mcp_services: ['ocr'],
   skills: [],
   scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
@@ -69,7 +71,7 @@ describe('POST /api/admin/agents', () => {
     expect(res.statusCode).toBe(201);
     const body = res.json();
     expect(body.name).toBe('demo');
-    expect(body.enabled_tools).toEqual(['read_file']);
+    expect(body).not.toHaveProperty('enabled_tools');
     expect(body.mcp_services).toEqual(['ocr']);
     expect(body.abnormal).toBe(false);
     expect(typeof body.revision).toBe('number');
@@ -170,9 +172,8 @@ describe('POST /api/admin/agents', () => {
     expect(res.json().error.message).toContain('互斥');
   });
 
-  it('引用清单外的内置工具 / MCP / SKILL → 400 ADM_AGENT_INVALID_REF', async () => {
+  it('引用清单外的 MCP / SKILL → 400 ADM_AGENT_INVALID_REF', async () => {
     const cases = [
-      { ...validBody, name: 'a', enabled_tools: ['ghost'] },
       { ...validBody, name: 'b', mcp_services: ['ghost'] },
       { ...validBody, name: 'c', skills: ['ghost'] },
     ];
@@ -184,23 +185,12 @@ describe('POST /api/admin/agents', () => {
     }
   });
 
-  it('运行环境不可达且本次引用了内置工具 → 503 ADM_RUNTIME_UNREACHABLE（不误判为失效引用）', async () => {
+  it('保存不再依赖运行环境：运行环境不可达时仍可保存（内置工具默认全量具备）', async () => {
     fx.runtime.unreachable = true;
     const res = await fx.app.inject({
       method: 'POST',
       url: '/api/admin/agents',
-      payload: { ...validBody, enabled_tools: ['read_file'] },
-    });
-    expect(res.statusCode).toBe(503);
-    expect(res.json().error.code).toBe('ADM_RUNTIME_UNREACHABLE');
-  });
-
-  it('运行环境不可达但不引用内置工具 → 仍可保存', async () => {
-    fx.runtime.unreachable = true;
-    const res = await fx.app.inject({
-      method: 'POST',
-      url: '/api/admin/agents',
-      payload: { ...validBody, enabled_tools: [] },
+      payload: { ...validBody, name: 'offline-ok' },
     });
     expect(res.statusCode).toBe(201);
   });
@@ -249,9 +239,10 @@ describe('GET /api/admin/agents', () => {
     await fx.app.inject({
       method: 'POST',
       url: '/api/admin/agents',
-      payload: { ...validBody, name: 'demo2', enabled_tools: [], mcp_services: [] },
+      payload: { ...validBody, name: 'demo2', mcp_services: [] },
     });
-    fx.runtime.tools = [];
+    // 删除被引用的 MCP 服务 → 仅引用它的数字人变异常
+    await fx.app.inject({ method: 'DELETE', url: '/api/admin/mcp/services/ocr' });
     const res = await fx.app.inject({ method: 'GET', url: '/api/admin/agents?page=1' });
     const items = res.json().items as Array<{
       name: string;
@@ -260,7 +251,7 @@ describe('GET /api/admin/agents', () => {
     }>;
     const demo = items.find((i) => i.name === 'demo')!;
     expect(demo.abnormal).toBe(true);
-    expect(demo.abnormal_reason).toContain('read_file');
+    expect(demo.abnormal_reason).toContain('ocr');
     expect(items.find((i) => i.name === 'demo2')!.abnormal).toBe(false);
   });
 });

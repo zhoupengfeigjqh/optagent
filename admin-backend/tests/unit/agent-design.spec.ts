@@ -15,7 +15,6 @@ import { soulDesign } from '../helpers/soul.js';
 
 
 const index = createReferenceIndex({
-  builtinTools: ['read_file', 'write_file', 'calculator'],
   mcpServices: ['ocr'],
   skills: ['pdf-parse'],
   mcpTools: [['ocr', ['ocr_extract']]],
@@ -24,7 +23,6 @@ const index = createReferenceIndex({
 const validRaw = {
   name: 'demo',
   soul: soulDesign('# 生产计划助手\n\n你是生产计划助手。', { intro: '生产计划助手' }),
-  enabled_tools: ['read_file', 'calculator'],
   mcp_services: ['ocr'],
   skills: ['pdf-parse'],
   scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '产线电价', '算法规则'] },
@@ -42,10 +40,10 @@ function expectCode(fn: () => unknown, code: string): void {
 }
 
 describe('validateAgentInput', () => {
-  it('正向：五类配置齐备时通过，且条目顺序原样保留', () => {
+  it('正向：配置齐备时通过，且条目顺序原样保留', () => {
     const out = validateAgentInput(validRaw, { index, takenNames: new Set() });
     expect(out.name).toBe('demo');
-    expect(out.enabled_tools).toEqual(['read_file', 'calculator']);
+    expect(out).not.toHaveProperty('enabled_tools');
     expect(out.scenario.data_prep_dirs).toEqual(['生产计划', '产线电价', '算法规则']);
   });
 
@@ -53,16 +51,15 @@ describe('validateAgentInput', () => {
     const out = validateAgentInput(
       {
         ...validRaw,
-        enabled_tools: [],
         mcp_services: [],
         skills: [],
         scenario: { scenario: '空', data_prep_dirs: ['算法规则'] },
       },
       { index, takenNames: new Set() },
     );
-    expect(out.enabled_tools).toEqual([]);
     expect(out.mcp_services).toEqual([]);
     expect(out.skills).toEqual([]);
+    expect(out.ontologies).toEqual([]);
     expect(out.scenario.data_prep_dirs).toEqual(['算法规则']);
   });
 
@@ -75,7 +72,8 @@ describe('validateAgentInput', () => {
       },
       { index, takenNames: new Set() },
     );
-    expect(out.enabled_tools).toEqual([]);
+    expect(out.mcp_services).toEqual([]);
+    expect(out.skills).toEqual([]);
   });
 
   it('异常：结构化 SOUL 缺失或必填为空 → VALIDATION_FAILED（FR-019 / 004）', () => {
@@ -122,15 +120,7 @@ describe('validateAgentInput', () => {
     ).not.toThrow();
   });
 
-  it('异常：引用清单外的内置工具 / MCP 服务 / SKILL → ADM_AGENT_INVALID_REF（FR-019）', () => {
-    expectCode(
-      () =>
-        validateAgentInput(
-          { ...validRaw, enabled_tools: ['read_file', 'nope_tool'] },
-          { index, takenNames: new Set() },
-        ),
-      ERROR_CODES.ADM_AGENT_INVALID_REF,
-    );
+  it('异常：引用清单外的 MCP 服务 / SKILL → ADM_AGENT_INVALID_REF（FR-019）', () => {
     expectCode(
       () => validateAgentInput({ ...validRaw, mcp_services: ['ocr2'] }, { index, takenNames: new Set() }),
       ERROR_CODES.ADM_AGENT_INVALID_REF,
@@ -141,13 +131,9 @@ describe('validateAgentInput', () => {
     );
   });
 
-  it('异常：三类引用含重复项或空值 → VALIDATION_FAILED', () => {
+  it('异常：引用含重复项或空值 → VALIDATION_FAILED', () => {
     expectCode(
-      () =>
-        validateAgentInput(
-          { ...validRaw, enabled_tools: ['read_file', 'read_file'] },
-          { index, takenNames: new Set() },
-        ),
+      () => validateAgentInput({ ...validRaw, skills: ['pdf-parse', 'pdf-parse'] }, { index, takenNames: new Set() }),
       ERROR_CODES.VALIDATION_FAILED,
     );
     expectCode(
@@ -203,11 +189,10 @@ describe('validateAgentInput', () => {
   it('原样保留：主要使命的换行与标点、条目顺序均不被规范化（FR-017）', () => {
     const mission = '第一行\n第二行，含标点！\r\n第三行\t制表符';
     const out = validateAgentInput(
-      { ...validRaw, soul: soulDesign(mission), enabled_tools: ['calculator', 'read_file'] },
+      { ...validRaw, soul: soulDesign(mission) },
       { index, takenNames: new Set() },
     );
     expect(out.soul.mission).toBe(mission);
-    expect(out.enabled_tools).toEqual(['calculator', 'read_file']);
   });
 });
 

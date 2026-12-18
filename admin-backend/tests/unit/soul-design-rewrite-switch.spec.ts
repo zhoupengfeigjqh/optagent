@@ -10,7 +10,6 @@ import {
 import { ERROR_CODES } from '../../src/domain/error-codes.js';
 
 const OPTIONS = {
-  enabledTools: ['read_file'],
   mcpTools: new Map<string, ReadonlySet<string>>(),
 };
 

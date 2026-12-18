@@ -59,10 +59,6 @@ export function buildAgentArtifact(design: AgentDesignDocument, ctx: Materialize
   const files: MaterializeFile[] = [
     { relPath: 'SOUL.md', content: renderSoulMd(design.soul) },
     {
-      relPath: 'TOOL.json',
-      content: `${JSON.stringify({ enabled: design.enabled_tools }, null, 2)}\n`,
-    },
-    {
       relPath: 'MCP.json',
       content: `${JSON.stringify(
         {

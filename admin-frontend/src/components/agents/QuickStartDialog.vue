@@ -7,8 +7,8 @@ const props = defineProps<{
   open: boolean
   welcome: string
   starters: SoulStarter[]
-  enabledTools: string[]
   builtinTools: BuiltinTool[]
+  builtinToolsError: string | null
   mountedServices: string[]
   mcpServices: McpServiceListItem[]
 }>()
@@ -29,10 +29,10 @@ const localStarters = ref<SoulStarter[]>([])
 let restoreFocusTo: HTMLElement | null = null
 
 const builtinOptions = computed<ToolOption[]>(() =>
-  props.enabledTools.map((name) => {
-    const meta = props.builtinTools.find((tool) => tool.name === name)
-    return { tool: { kind: 'builtin', name }, label: meta ? `${name}（${meta.label}）` : name }
-  }),
+  props.builtinTools.map((tool) => ({
+    tool: { kind: 'builtin', name: tool.name },
+    label: `${tool.name}（${tool.label}）`,
+  })),
 )
 
 const mcpGroups = computed(() =>
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
             <p class="field__hint">可不选，可多选，最多 {{ SOUL_LIMITS.toolsPerStarter }} 个。</p>
 
             <div v-if="builtinOptions.length > 0" class="quick-start__tool-group">
-              <p class="quick-start__group-title">内置工具</p>
+              <p class="quick-start__group-title">内置工具（默认全部可用）</p>
               <label
                 v-for="option in builtinOptions"
                 :key="`b-${option.tool.name}`"
@@ -250,8 +250,11 @@ onBeforeUnmount(() => {
               </label>
             </div>
 
-            <p v-if="builtinOptions.length === 0 && mcpGroups.length === 0" class="field__hint">
-              当前没有可关联的工具——先在「内置工具」「MCP 服务」两个分区里启用/挂载。
+            <p v-if="builtinToolsError" class="field__hint">
+              内置工具目录不可读（{{ builtinToolsError }}），暂无法选择关联内置工具。
+            </p>
+            <p v-if="builtinOptions.length === 0 && mcpGroups.length === 0 && !builtinToolsError" class="field__hint">
+              当前没有可关联的工具——先在「MCP 服务」分区里挂载服务。
             </p>
           </details>
         </div>

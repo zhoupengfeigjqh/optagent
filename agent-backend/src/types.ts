@@ -194,7 +194,6 @@ export interface AgentConfigBundle {
   agentName: string;
   soulBody: string;
   systemPrompt: string;
-  enabledTools: string[];
   mcpServers: McpServerConfig[];
   skills: SkillMeta[];
 }

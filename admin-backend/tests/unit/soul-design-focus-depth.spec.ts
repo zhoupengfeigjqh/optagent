@@ -11,7 +11,6 @@ import {
 import { ERROR_CODES } from '../../src/domain/error-codes.js';
 
 const OPTIONS = {
-  enabledTools: ['read_file', 'grep_files'],
   mcpTools: new Map<string, ReadonlySet<string>>([
     ['erp', new Set(['query_order'])],
     ['ocr', new Set(['ocr_extract'])],
