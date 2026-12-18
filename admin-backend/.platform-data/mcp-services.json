@@ -215,6 +215,24 @@
         "X-MCP-Token": "Tkm5LHP6J1SJ2c2RSiRuwcS6XFDNGIdj"
       },
       "updated_at": "2026-11-24T09:01:43.827Z"
+    },
+    "knowledge-base": {
+      "name": "knowledge-base",
+      "description": "用于知识库",
+      "transport": "http",
+      "url": "http://localhost:8105/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {},
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "knowledge_search",
+        "knowledge_list"
+      ],
+      "tool_labels": {},
+      "headers": {},
+      "updated_at": "2026-12-18T07:09:43.466Z"
     }
   }
 }

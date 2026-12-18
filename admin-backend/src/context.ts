@@ -7,6 +7,7 @@ import type { UserLinkService } from './domain/config-center/user-links.js';
 import type { Deployer } from './domain/deploy/deployer.js';
 import type { DeployHistoryService } from './domain/deploy/history.js';
 import type { DeployManifestService } from './domain/deploy/manifest.js';
+import type { KnowledgeService } from './domain/knowledge/service.js';
 import type { McpServiceConfigService } from './domain/mcp/service-config.js';
 import type { McpServiceListService } from './domain/mcp/service-list.js';
 import type { OntologyStore } from './domain/ontology/store.js';
@@ -39,4 +40,6 @@ export interface AppContext {
   deployer: Deployer;
   sessionStore: SessionStore;
   auth: AuthService;
+  /** 知识库（POC）：切片任务队列 + 命中测试检索 */
+  knowledge: KnowledgeService;
 }

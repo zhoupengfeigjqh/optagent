@@ -13,6 +13,7 @@ import DeployArea from './components/deploy/DeployArea.vue'
 import SkillArea from './components/skills/SkillArea.vue'
 import McpArea from './components/mcp/McpArea.vue'
 import OntologyArea from './components/ontology/OntologyArea.vue'
+import KnowledgeArea from './components/knowledge/KnowledgeArea.vue'
 import { NAV_ITEMS, buildPath, createRouter, type RouteName } from './router'
 
 const router = createRouter({ base: '/admin' })
@@ -77,6 +78,13 @@ onBeforeUnmount(() => router.destroy())
     />
     <SkillArea
       v-else-if="route.name === 'skills'"
+      :detail="route.detail"
+      :tab="route.tab"
+      @navigate="navigateTo"
+      @announce="announce"
+    />
+    <KnowledgeArea
+      v-else-if="route.name === 'knowledge'"
       :detail="route.detail"
       :tab="route.tab"
       @navigate="navigateTo"

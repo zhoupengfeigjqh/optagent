@@ -16,6 +16,8 @@ import { ERROR_CODES } from './domain/error-codes.js';
 import { Deployer } from './domain/deploy/deployer.js';
 import { DeployHistoryService } from './domain/deploy/history.js';
 import { DeployManifestService } from './domain/deploy/manifest.js';
+import { KnowledgeService } from './domain/knowledge/service.js';
+import { KnowledgeStore } from './domain/knowledge/store.js';
 import { McpServiceOperations } from './domain/mcp/operations.js';
 import { McpServiceConfigService } from './domain/mcp/service-config.js';
 import { McpServiceListService } from './domain/mcp/service-list.js';
@@ -30,6 +32,7 @@ import { registerAgentRoutes } from './routes/agents.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBuiltinToolRoutes } from './routes/builtin-tools.js';
 import { registerDeployRoutes } from './routes/deploy.js';
+import { registerKnowledgeRoutes } from './routes/knowledge.js';
 import { registerMcpRoutes } from './routes/mcp.js';
 import { registerOntologyRoutes } from './routes/ontologies.js';
 import { registerPlatformRoutes } from './routes/platform.js';
@@ -101,6 +104,32 @@ export async function buildServer(options: BuildServerOptions = {}) {
     runtime,
   });
 
+  // 知识库 POC：原始文件落盘 KB_UPLOAD_ROOT，元数据走同一份 PlatformStore
+  const knowledgeStore = new KnowledgeStore(store, {
+    uploadRoot: config.kbUploadRoot,
+    logger: loggers.logger,
+  });
+  const knowledge = new KnowledgeService({
+    store: knowledgeStore,
+    vectorServiceUrl: config.vectorServiceUrl,
+    vectorServiceTimeoutMs: config.vectorServiceTimeoutMs,
+    kbIngestTimeoutMs: config.kbIngestTimeoutMs,
+    parseServiceUrl: config.kbParseServiceUrl,
+    parseServiceTimeoutMs: config.kbParseServiceTimeoutMs,
+    llm: {
+      apiUrl: config.kbLlmApiUrl,
+      apiKey: config.kbLlmApiKey,
+      model: config.kbLlmModel,
+      timeoutMs: config.kbLlmTimeoutMs,
+    },
+    thresholds: {
+      summary: config.kbVectorSummaryThreshold,
+      text: config.kbVectorTextThreshold,
+    },
+    logger: loggers.logger,
+  });
+  knowledge.recover();
+
   const ctx: AppContext = {
     config,
     loggers,
@@ -119,6 +148,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
     catalog,
     sessionStore,
     auth,
+    knowledge,
     deployer: new Deployer({
       optAgentRoot: config.optAgentRoot,
       store,
@@ -219,6 +249,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerReferenceRoutes(routeApp, ctx);
   registerDeployRoutes(routeApp, ctx, ctx.deployer);
   registerAuthRoutes(routeApp, ctx);
+  registerKnowledgeRoutes(routeApp, ctx);
 
   app.addHook('onClose', async () => {
     await loggers.close();

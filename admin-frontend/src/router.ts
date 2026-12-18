@@ -1,6 +1,6 @@
 import { ref, type Ref } from 'vue'
 
-export const ROUTE_NAMES = ['mcp', 'ontology', 'skills', 'agents', 'deploy'] as const
+export const ROUTE_NAMES = ['mcp', 'ontology', 'skills', 'agents', 'deploy', 'knowledge'] as const
 export type RouteName = (typeof ROUTE_NAMES)[number]
 
 export const NAV_ITEMS: ReadonlyArray<{ name: RouteName; label: string }> = [
@@ -9,6 +9,7 @@ export const NAV_ITEMS: ReadonlyArray<{ name: RouteName; label: string }> = [
   { name: 'skills', label: 'SKILL 管理' },
   { name: 'agents', label: '数字人设计' },
   { name: 'deploy', label: '数字人部署' },
+  { name: 'knowledge', label: '知识库管理' },
 ]
 
 export const DEFAULT_ROUTE: RouteName = 'agents'

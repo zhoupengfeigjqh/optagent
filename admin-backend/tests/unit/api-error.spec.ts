@@ -8,8 +8,8 @@ import {
 } from '../../src/domain/error-codes.js';
 
 describe('错误码总表', () => {
-  it('共 28 个码，且与 HTTP 状态映射一一对应（27 → 28 是 024 登录鉴权新增 ADM_INVALID_CREDENTIALS）', () => {
-    expect(ALL_ERROR_CODES).toHaveLength(28);
+  it('共 35 个码，且与 HTTP 状态映射一一对应（28 → 35 是知识库 POC 新增 7 个 ADM_KB_*）', () => {
+    expect(ALL_ERROR_CODES).toHaveLength(35);
     for (const code of ALL_ERROR_CODES) {
       expect(ERROR_STATUS[code]).toBeTypeOf('number');
     }
