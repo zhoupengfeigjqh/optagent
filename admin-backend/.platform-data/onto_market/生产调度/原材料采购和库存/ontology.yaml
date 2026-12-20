@@ -1,580 +1,400 @@
 metadata:
-  source_file: 原材料采购需求分析.md
-  source_thread: 原材料采购与库存管理
-  created_at: '2026-07-15 16:05:02'
-  deployed_version: v1.0
-  shard_hash: d8d9a8bb2ad1b019
+  source_file: 原材料采购和库存_业务流程.md, 原材料采购和库存_关系.md, 原材料采购和库存_函数.md, 原材料采购和库存_概念和属性.md,
+    原材料采购和库存_行为.md, 原材料采购和库存_规则.md
+  source_thread: 原材料采购与库存管理v2
+  created_at: '2026-09-02 22:39:53'
+  deployed_version: v1.1
+  shard_hash: 681e410e56c9ed00
+  merge_skipped:
+    concepts: 6
+    concept_relations: 0
+    object_relations: 0
+    functions: 0
+    behaviors: 0
+    rules: 0
   scenario_name: 生产调度
   scenario_id: '1'
   ontology_name: 原材料采购和库存
   ontology_id: '1'
 concepts:
 - name: RawMaterial
-  description: 生产过程中消耗的外部输入物料，是采购和库存管理的核心对象。
+  description: 原材料概念，表示生产所需的原材料
   attributes:
   - name: rawMaterialId
     type: string
-    title: 原材料编号
+    title: 原材料ID
     description: ''
-    example: RM-001
-    constraint:
-      unique: true
-      required: true
-      enum: []
-      pattern: ''
+    example: RM001
   - name: rawMaterialName
     type: string
     title: 原材料名称
     description: ''
     example: 高强度钢板
-    constraint:
-      unique: false
-      required: true
-      enum: []
-      pattern: ''
-  - name: unit
-    type: string
-    title: 单位
-    description: ''
-    example: 吨
-    constraint:
-      unique: false
-      required: true
-      enum: []
-      pattern: ''
-  - name: safetyStock
-    type: number
-    title: 安全库存
-    description: ''
-    example: '100'
-  - name: status
-    type: string
-    title: 状态
-    description: ''
-    example: ''
-    constraint:
-      unique: false
-      required: true
-      enum:
-      - 有效
-      - 无效
-      pattern: ''
   title: 原材料
-  instance_label: rawMaterialName
-  terms:
-  - 原料
-  - 基础材料
-  - 辅料
+  instance_label: ''
+  terms: []
   attribute_restrictions: {}
-- name: Supplier
-  description: 原材料的供应方，可以供应一种或多种原材料。
+- name: RawMaterialInventory
+  description: 原材料库存快照概念，表示原材料的最新库存状态
   attributes:
-  - name: supplierId
+  - name: rawMaterialId
     type: string
-    title: 供应商编号
+    title: 原材料ID
     description: ''
-    example: SUP-001
+    example: RM001
+  - name: stockQuantity
+    type: number
+    title: 库存数量
+    description: ''
+    example: '500'
     constraint:
-      unique: true
-      required: true
+      unique: false
+      required: false
       enum: []
       pattern: ''
-  - name: supplierName
-    type: string
-    title: 供应商名称
-    description: ''
-    example: XX钢铁集团
-    constraint:
-      unique: true
-      required: true
-      enum: []
-      pattern: ''
-  - name: address
-    type: string
-    title: 地址
-    description: ''
-    example: XX省XX市XX路XX号
-  - name: contactPerson
-    type: string
-    title: 联系人
-    description: ''
-    example: 张三
-  - name: contactPhone
-    type: string
-    title: 联系电话
-    description: ''
-    example: '13800138000'
-  title: 供应商
-  instance_label: supplierName
-  terms:
-  - 供货商
-  - 商家
-  - 卖家
+      min: 0.0
+  title: 原材料库存快照
+  instance_label: ''
+  terms: []
   attribute_restrictions: {}
 - name: PurchaseRecord
-  description: 一次具体的原材料采购行为，关联了采购的原材料、供应商以及驱动采购的客户订单。
+  description: 采购记录概念，表示一次采购活动的记录
   attributes:
   - name: purchaseRecordId
     type: string
-    title: 采购单号
+    title: 采购记录ID
     description: ''
-    example: PO-20231027-001
-    constraint:
-      unique: true
-      required: true
-      enum: []
-      pattern: ''
+    example: PR001
   - name: rawMaterialId
     type: string
-    title: 原材料编号
+    title: 原材料ID
     description: ''
-    example: RM-001
-  - name: rawMaterialName
-    type: string
-    title: 原材料名称
-    description: ''
-    example: 高强度钢板
-  - name: purchaseTime
-    type: string
-    title: 采购时间
-    description: ''
-    example: '2023-10-27'
-  - name: arrivalTime
-    type: string
-    title: 到位时间
-    description: ''
-    example: '2023-11-10'
-  - name: arrivalQuantity
-    type: number
-    title: 到位数量
-    description: ''
-    example: '50'
-  - name: unit
-    type: string
-    title: 单位
-    description: ''
-    example: 吨
-  - name: leadTime
-    type: number
-    title: 等待周期
-    description: ''
-    example: '14'
-  - name: supplierName
-    type: string
-    title: 供应商名称
-    description: ''
-    example: XX钢铁集团
-  - name: relatedOrderId
-    type: string
-    title: 关联订单编号
-    description: ''
-    example: SO-20231025-001
-  - name: relatedOrderName
-    type: string
-    title: 关联订单名称
-    description: ''
-    example: 客户A-项目X订单
-  title: 原材料采购记录
-  instance_label: purchaseRecordId
-  terms:
-  - 原材料采购表
-  - 原材料采购单
-  - 原材料订单
-  attribute_restrictions: {}
-- name: RawMaterialInventory
-  description: 特定原材料在当前时刻的库存状态快照，包括待入库、可用和累计库存量。
-  attributes:
-  - name: inventoryId
-    type: string
-    title: 库存编号
-    description: ''
-    example: INV-RM-001
-    constraint:
-      unique: true
-      required: true
-      enum: []
-      pattern: ''
-  - name: rawMaterialId
-    type: string
-    title: 原材料编号
-    description: ''
-    example: RM-001
-  - name: rawMaterialName
-    type: string
-    title: 原材料名称
-    description: ''
-    example: 高强度钢板
-  - name: materialType
-    type: string
-    title: 材料类型
-    description: ''
-    example: 原材料
-  - name: pendingReceiptQuantity
-    type: number
-    title: 待入库量
-    description: ''
-    example: '50'
-  - name: cumulativeStockQuantity
-    type: number
-    title: 累计库存量
-    description: ''
-    example: '200'
-  - name: availableStock
-    type: number
-    title: 可用库存
-    description: ''
-    example: '150'
-  - name: unit
-    type: string
-    title: 单位
-    description: ''
-    example: 吨
-  title: 原材料库存
-  instance_label: availableStock
-  terms:
-  - 原材料存货
-  - 原材料存量
-  attribute_restrictions: {}
-- name: CustomerOrder
-  description: 客户下达的销售订单或询单，是驱动原材料采购的源头需求。
-  attributes:
-  - name: customerOrderId
-    type: string
-    title: 订单编号
-    description: ''
-    example: SO-20231025-001
-    constraint:
-      unique: true
-      required: true
-      enum: []
-      pattern: ''
-  - name: customerOrderName
-    type: string
-    title: 订单名称
-    description: ''
-    example: 客户A-项目X订单
-  - name: batchNumber
-    type: string
-    title: 订单批次号
-    description: ''
-    example: BATCH-001
-  - name: bufferPeriod
-    type: number
-    title: 订单缓冲周期
-    description: ''
-    example: '7'
-  - name: orderType
-    type: enum
-    title: 订单类型
-    description: ''
-    example: 销售
-  - name: status
-    type: enum
-    title: 订单状态
-    description: ''
-    example: 有效
-  title: 客户订单
-  instance_label: customerOrderName
-  terms:
-  - 产品订单
-  attribute_restrictions: {}
-- name: DeliveryCapability
-  description: 供应商的交货能力，包括交货周期、最低交货数量等
-  attributes:
-  - name: rawMaterialId
-    type: string
-    title: 原材料编号
-    description: ''
-    example: ''
-  - name: rawMaterialName
-    type: string
-    title: 原材料名称
-    description: ''
-    example: ''
-  - name: supplierName
-    type: string
-    title: 供应商名称
-    description: ''
-    example: ''
+    example: RM001
   - name: supplierId
     type: string
-    title: 供应商编号
+    title: 供应商ID
     description: ''
-    example: ''
-  - name: leadTime
-    type: number
-    title: 交货周期
+    example: SUP001
+  - name: orderId
+    type: string
+    title: 客户订单ID
     description: ''
-    example: ''
-  - name: minCount
-    type: number
-    title: 最小交货数
+    example: ORD001
+  title: 采购记录
+  instance_label: ''
+  terms: []
+  attribute_restrictions: {}
+- name: Supplier
+  description: 供应商概念，表示提供原材料的供应商
+  attributes:
+  - name: supplierId
+    type: string
+    title: 供应商ID
     description: ''
-    example: ''
-  title: 交货能力
-  instance_label: leadTime
+    example: SUP001
+  - name: supplierName
+    type: string
+    title: 供应商名称
+    description: ''
+    example: 某某钢铁有限公司
+  title: 供应商
+  instance_label: ''
+  terms: []
+  attribute_restrictions: {}
+- name: CustomerOrder
+  description: 客户订单概念，表示客户的订单
+  attributes:
+  - name: orderId
+    type: string
+    title: 客户订单ID
+    description: ''
+    example: ORD001
+  title: 客户订单
+  instance_label: ''
+  terms: []
+  attribute_restrictions: {}
+- name: SupplyCapacity
+  description: 供货能力概念，表示供应商对某种原材料的供货能力
+  attributes:
+  - name: supplyCapacityId
+    type: string
+    title: 供货能力ID
+    description: ''
+    example: SC001
+  - name: supplierId
+    type: string
+    title: 供应商ID
+    description: ''
+    example: SUP001
+  - name: rawMaterialId
+    type: string
+    title: 原材料ID
+    description: ''
+    example: RM001
+  title: 供货能力
+  instance_label: ''
   terms: []
   attribute_restrictions: {}
 concept_relations: []
-relations:
-- name: HasRawInventory
+object_relations:
+- name: hasRawInventory
   source: RawMaterial
   target: RawMaterialInventory
   cardinality: '1:1'
   source_attr: rawMaterialId
   target_attr: rawMaterialId
-  description: 每个原材料有且仅有一条对应的最新库存快照。
-  title: 拥有库存
-  relation_type:
-  - Functional
-  - InverseFunctional
-- name: RecordsRawMaterial
+  description: 每个原材料对应一条最新的库存快照，用于实时反映该原材料的库存状态
+  title: 拥有库存快照
+  relation_type: []
+- name: recordsRawMaterial
   source: PurchaseRecord
   target: RawMaterial
   cardinality: N:1
   source_attr: rawMaterialId
   target_attr: rawMaterialId
-  description: 多个采购记录可以指向同一种原材料，但一个采购记录只采购一种原材料。
-  title: 记录原材料
-  relation_type:
-  - Functional
-- name: OrderedFromSupplier
+  description: 1条采购记录只采购1种原材料，1种原材料可被多条采购记录采购
+  title: 采购记录对应原材料
+  relation_type: []
+- name: orderedFromSupplier
   source: PurchaseRecord
   target: Supplier
   cardinality: N:1
-  source_attr: supplierName
-  target_attr: supplierName
-  description: 多个采购记录可以从同一个供应商采购，但一个采购记录只对应一个供应商。
-  title: 从...采购
-  relation_type:
-  - Functional
-- name: ContainsPurchaseRecord
+  source_attr: supplierId
+  target_attr: supplierId
+  description: 1条采购记录只向1个供应商采购，1个供应商可被多条采购记录关联
+  title: 向供应商采购
+  relation_type: []
+- name: suppliesRawMaterial
+  source: Supplier
+  target: RawMaterial
+  cardinality: N:M
+  source_attr: supplierId
+  target_attr: rawMaterialId
+  description: 1个供应商可供应多种原材料，1种原材料可来源于多个供应商
+  title: 供应原材料
+  relation_type: []
+- name: containsPurchaseRecord
   source: CustomerOrder
   target: PurchaseRecord
   cardinality: 1:N
-  source_attr: customerOrderId
-  target_attr: relatedOrderId
-  description: 一个客户订单可以包含多个采购记录，但一个采购记录最多只能关联一个客户订单。
+  source_attr: orderId
+  target_attr: orderId
+  description: 1个客户订单可关联多条采购记录，1条采购记录最多只关联1个客户订单（orderId可为空表示补充库存）
   title: 包含采购记录
-  relation_type:
-  - InverseFunctional
-- name: HasCapability
-  source: Supplier
-  target: DeliveryCapability
-  cardinality: 1:N
+  relation_type: []
+- name: providedBySupplier
+  source: SupplyCapacity
+  target: Supplier
+  cardinality: N:1
   source_attr: supplierId
   target_attr: supplierId
-  description: 一个供应商可以包含多个原材料的供应能力，但一个交货能力只对应一个供应商
-  title: 拥有供应能力
-  relation_type:
-  - InverseFunctional
+  description: 1条供货能力记录只属于1个供应商，1个供应商可有多条供货能力记录
+  title: 由供应商提供
+  relation_type: []
+- name: suppliesMaterial
+  source: SupplyCapacity
+  target: RawMaterial
+  cardinality: N:1
+  source_attr: rawMaterialId
+  target_attr: rawMaterialId
+  description: 1条供货能力记录只对应1种原材料，1种原材料可有多条供货能力记录
+  title: 对应原材料
+  relation_type: []
 functions:
-- name: sumRawNotArrivalQty
-  title: 原材料未到位数
-  description: 根据传入的数据包指定的原材料，过滤掉到位时间小于当前时间的部分，对剩余部分的到位数arrivalQuantity求和。
+- name: checkSafetyStock
+  title: 检查安全库存
+  description: 比较指定原材料的库存可用库存量与安全库存，判断是否触发安全库存预警
   related_concepts:
-  - PurchaseRecord
-  params:
-    filterRawMaterialName:
-      type: string
-      title: 原材料名称
-      example: 高强度钢板
-      required: true
-    currentDate:
-      type: string
-      title: 日期
-      example: '2026-01-01'
-      required: true
-    purchaseRecordSet:
-      type: array
-      title: 采购记录集
-      items:
-        type: object
-        properties:
-          arrivalTime:
-            type: string
-            title: 到位时间
-            example: '2026-09-01'
-            required: true
-          rawMaterialName:
-            type: string
-            title: 原材料名称
-            example: 高强度钢板
-            required: true
-          arrivalQuantity:
-            type: number
-            title: 计划的到位数量
-            example: 100
-            required: true
-      required: true
-  response:
-    rawMaterialName:
-      type: string
-      title: 原材料名称
-      example: 高强度钢板
-    sumNotArrivalQty:
-      type: number
-      title: 未到位总量
-      example: 100
-  code_file: functions/sumRawNotArrivalQty.py
-  type: CALCULATION
-- name: checkRawMaterialUnit
-  title: 校验采购原材料单位一致性
-  description: 校验采购单的 rawMaterialId 存在于原材料主数据，且 unit 与原材料定义单位一致。
-  related_concepts:
-  - PurchaseRecord
+  - RawMaterialInventory
   - RawMaterial
   params:
-    rawMaterialId:
-      type: string
-      title: 原材料ID
-      example: RM-001
+    rawMaterialInventory:
+      type: object
+      title: 原材料库存
+      properties:
+        rawMaterialId:
+          type: string
+          title: 原材料编号
+          example: RM-001
+          required: true
+        availableStockQuantity:
+          type: integer
+          title: 可用库存
+          example: 150
+          required: true
       required: true
-    unit:
-      type: string
-      title: 计量单位
-      example: 吨
+    rawMaterial:
+      type: object
+      title: 原材料
+      properties:
+        rawMaterialId:
+          type: string
+          title: 原材料编号
+          example: RM-001
+          required: true
+        safetyStock:
+          type: integer
+          title: 安全库存
+          example: 100
+          required: true
       required: true
-    rawMaterialSet:
-      type: array
-      title: 原材料主数据集
-      required: true
-      items:
-        type: object
-        properties:
-          rawMaterialId:
-            type: string
-            title: 原材料ID
-            required: true
-          unit:
-            type: string
-            title: 单位
-            required: true
   response:
-    pass:
-      type: boolean
-      title: 裁决是否通过
-      description: 规则裁决结论；false 时系统拒绝主行为
-    reason:
-      type: string
-      title: 裁决说明
-  code_file: functions/checkRawMaterialUnit.py
-  type: VALIDATION
-- name: checkArrivalTimeValidity
-  title: 校验采购到位时间合理性
-  description: 校验采购单的到位时间（arrivalTime）晚于采购发生日（当前日期）
+    result:
+      type: object
+      properties:
+        rawMaterialId:
+          type: string
+          title: 原材料编号
+          example: RM-001
+        isWarning:
+          type: boolean
+          title: 是否触发安全库存预警
+          example: true
+        availableStockQuantity:
+          type: integer
+          title: 当前可用库存
+          example: 80
+        safetyStock:
+          type: integer
+          title: 安全库存阈值
+          example: 100
+  code_file: functions/checkSafetyStock.py
+  type: ''
+- name: checkArrivalOverdue
+  title: 检查采购到位超期
+  description: 判断指定采购记录的到位时间是否已超过当前日期，用于触发超期预警
   related_concepts:
   - PurchaseRecord
   params:
-    arrivalTime:
-      type: string
-      title: 到位时间
-      example: '2023-11-10'
+    purchaseRecord:
+      type: object
+      title: 采购记录
+      properties:
+        purchaseRecordId:
+          type: string
+          title: 采购单号
+          example: PO-20231027-001
+          required: true
+        arriveTime:
+          type: string
+          title: 到位时间
+          example: '2023-11-10'
+          required: true
       required: true
     currentDate:
       type: string
-      title: 采购发生日（当前日期）
-      example: '2023-10-27'
+      title: 当前日期
+      example: '2023-11-11'
       required: true
   response:
-    pass:
-      type: boolean
-      title: 判断是否通过
-      description: 判断结论；false 时系统拒绝主行为
-    reason:
-      type: string
-      title: 判断说明
-  code_file: functions/checkArrivalTimeValidity.py
-  type: VALIDATION
-- name: checkSupplierExistence
-  title: 校验采购供应商存在性
-  description: 校验采购单的供应商名称存在于供应商主数据
+    result:
+      type: object
+      properties:
+        purchaseRecordId:
+          type: string
+          title: 采购单号
+          example: PO-20231027-001
+        isOverdue:
+          type: boolean
+          title: 是否已超期
+          example: true
+        arriveTime:
+          type: string
+          title: 到位时间
+          example: '2023-11-10'
+  code_file: functions/checkArrivalOverdue.py
+  type: ''
+- name: checkOrderExists
+  title: 检查订单存在性
+  description: 校验采购记录关联的订单编号是否存在于客户订单表中，用于判断订单是否有效
   related_concepts:
   - PurchaseRecord
-  - Supplier
+  - CustomerOrder
   params:
-    supplierName:
-      type: string
-      title: 供应商名称
-      example: XX钢铁集团
+    purchaseRecord:
+      type: object
+      title: 采购记录
+      properties:
+        purchaseRecordId:
+          type: string
+          title: 采购单号
+          example: PO-20231027-001
+          required: true
+        orderId:
+          type: string
+          title: 关联订单编号（可为空）
+          example: SO-20231001-001
+          required: true
       required: true
-    supplierSet:
-      type: array
-      title: 供应商主数据集
-      required: true
-      items:
-        type: object
-        properties:
-          supplierName:
-            type: string
-            title: 供应商名称
-            required: true
-  response:
-    pass:
-      type: boolean
-      title: 判断是否通过
-      description: 判断结论；false 时系统拒绝主行为
-    reason:
-      type: string
-      title: 判断说明
-  code_file: functions/checkSupplierExistence.py
-  type: VALIDATION
-- name: checkRelatedOrderExistence
-  title: 校验采购关联订单存在性
-  description: 校验采购单的关联客户订单：未填写通过，填写时必须存在于客户订单集合（客户订单数据需跨本体提供）
-  related_concepts:
-  - PurchaseRecord
-  params:
-    relatedOrderId:
-      type: string
-      title: 关联客户订单编号
-      example: SO-20231025-001
-      required: false
     customerOrderSet:
       type: array
       title: 客户订单集
-      required: false
       items:
         type: object
         properties:
-          customerOrderId:
+          orderId:
             type: string
-            title: 客户订单编号
+            title: 订单编号
+            example: SO-20231001-001
             required: true
+      required: true
   response:
-    pass:
-      type: boolean
-      title: 判断是否通过
-      description: 判断结论；false 时系统拒绝主行为
-    reason:
-      type: string
-      title: 判断说明
-  code_file: functions/checkRelatedOrderExistence.py
-  type: VALIDATION
+    result:
+      type: object
+      properties:
+        purchaseRecordId:
+          type: string
+          title: 采购单号
+          example: PO-20231027-001
+        orderId:
+          type: string
+          title: 关联订单编号
+          example: SO-20231001-001
+        orderExists:
+          type: boolean
+          title: 订单是否存在
+          example: true
+  code_file: functions/checkOrderExists.py
+  type: ''
 - name: inferPurchasePurpose
-  title: 推导采购目的
-  description: 根据关联客户订单推导采购目的（未关联→补充库存；否则→生产订单备料）
+  title: 推断采购目的
+  description: 根据采购记录关联订单编号是否为空，推断该采购是补充库存还是订单驱动
   related_concepts:
   - PurchaseRecord
+  - CustomerOrder
   params:
-    relatedOrderId:
-      type: string
-      title: 关联客户订单编号
-      example: SO-20231025-001
-      required: false
+    purchaseRecord:
+      type: object
+      title: 采购记录
+      properties:
+        purchaseRecordId:
+          type: string
+          title: 采购单号
+          example: PO-20231027-001
+          required: true
+        orderId:
+          type: string
+          title: 关联订单编号（可为空）
+          example: SO-20231001-001
+          required: true
+      required: true
   response:
-    purchasePurpose:
-      type: string
-      title: 采购目的
-      example: 补充库存
-    reason:
-      type: string
-      title: 推导说明
+    result:
+      type: object
+      properties:
+        purchaseRecordId:
+          type: string
+          title: 采购单号
+          example: PO-20231027-001
+        purchasePurpose:
+          type: string
+          title: 采购目的
+          example: 订单驱动
   code_file: functions/inferPurchasePurpose.py
-  type: CALCULATION
+  type: ''
 behaviors:
-- name: CreatePurchaseRecord
-  description: 创建一笔新的原材料采购记录
+- name: createPurchaseRecord
+  description: 智能体或用户创建原材料采购订单
   op_type: command
   params:
     rawMaterialId:
@@ -588,46 +408,102 @@ behaviors:
       required: true
       example: 高强度钢板
     arrivalQuantity:
-      type: number
-      title: 到位数量
+      type: integer
+      title: 采购数量
       required: true
-      example: 50
-    supplierName:
+      example: 100
+    supplierId:
       type: string
-      title: 供应商名称
+      title: 供应商编号
       required: true
-      example: XX钢铁集团
-    arrivalTime:
+      example: SUP-001
+    arriveTime:
       type: string
-      title: 到位时间
+      title: 到位日期
       required: true
       example: '2023-11-10'
-    relatedOrderId:
+    orderId:
       type: string
-      title: 关联订单编号
+      title: 客户订单编号
       required: false
-      example: SO-20231025-001
-    relatedOrderName:
-      type: string
-      title: 关联订单名称
-      required: false
-      example: 客户A-项目X订单
-    unit:
-      type: string
-      title: 单位
-      required: true
-      example: 吨
+      example: SO-20231001-001
   response:
     code:
-      type: integer
-      example: 0
+      type: number
+      title: 状态码
+      example: 200
     data:
       type: object
+      title: 返回数据
       properties:
         purchaseRecordId:
           type: string
           title: 采购单号
           example: PO-20231027-001
+        rawMaterialName:
+          type: string
+          title: 原材料名称
+          example: 高强度钢板
+        arrivalQuantity:
+          type: integer
+          title: 到位数量
+          example: 100
+        arriveTime:
+          type: string
+          title: 到位时间
+          example: '2023-11-10'
+  related_concept: PurchaseRecord
+  title: 创建原材料采购单
+  from_status: ''
+  to_status: ''
+- name: cancelPurchaseRecord
+  description: 智能体或用户取消原材料采购订单
+  op_type: command
+  params:
+    purchaseRecordId:
+      type: string
+      title: 采购单号
+      required: true
+      example: PO-20231027-001
+  response:
+    code:
+      type: number
+      title: 状态码
+      example: 200
+    data:
+      type: object
+      title: 返回数据
+      properties:
+        purchaseRecordId:
+          type: string
+          title: 采购单号
+          example: PO-20231027-001
+        rawMaterialName:
+          type: string
+          title: 原材料名称
+          example: 高强度钢板
+  related_concept: PurchaseRecord
+  title: 取消原材料采购单
+  from_status: ''
+  to_status: ''
+- name: confirmInbound
+  description: 智能体或用户确认原材料到货入库
+  op_type: command
+  params:
+    purchaseRecordId:
+      type: string
+      title: 采购单号
+      required: true
+      example: PO-20231027-001
+  response:
+    code:
+      type: number
+      title: 状态码
+      example: 200
+    data:
+      type: object
+      title: 返回数据
+      properties:
         rawMaterialId:
           type: string
           title: 原材料编号
@@ -636,171 +512,24 @@ behaviors:
           type: string
           title: 原材料名称
           example: 高强度钢板
-        purchaseTime:
-          type: string
-          title: 采购时间
-          example: '2023-10-27'
-        arrivalTime:
-          type: string
-          title: 到位时间
-          example: '2023-11-10'
-        arrivalQuantity:
-          type: number
-          title: 到位数量
+        pendingInboundQuantity:
+          type: integer
+          title: 待入库量
           example: 50
-        unit:
-          type: string
-          title: 单位
-          example: 吨
-        supplierName:
-          type: string
-          title: 供应商名称
-          example: XX钢铁集团
-        relatedOrderId:
-          type: string
-          title: 关联订单编号
-          example: SO-20231025-001
-        relatedOrderName:
-          type: string
-          title: 关联订单名称
-          example: 客户A-项目X订单
-        leadTime:
-          type: number
-          title: 等待周期
-          example: 14
-        status:
-          type: string
-          title: 状态
-          example: 待入库
-  concept: PurchaseRecord
-  title: 创建原材料采购单
-  from_status: ''
-  to_status: ''
-- name: CancelPurchaseRecord
-  description: 取消一笔已创建但尚未入库的采购记录
-  op_type: command
-  params:
-    purchaseRecordId:
-      type: string
-      title: 采购单号
-      required: true
-      example: PO-20231027-001
-  response:
-    code:
-      type: integer
-      example: 0
-    data:
-      type: object
-      properties:
-        purchaseRecordId:
-          type: string
-          title: 采购单号
-          example: PO-20231027-001
-        rawMaterialId:
-          type: string
-          title: 原材料ID
-          example: CRX001
-        rawMaterialName:
-          type: string
-          title: 原材料名称
-          example: 高强度钢板
-  concept: PurchaseRecord
-  title: 取消原材料采购单
-  from_status: ''
-  to_status: ''
-- name: ReceiveRawMaterial
-  description: 将采购的原材料入库
-  op_type: command
-  params:
-    purchaseRecordId:
-      type: string
-      title: 采购单号
-      required: true
-      example: PO-20231027-001
-  response:
-    code:
-      type: integer
-      example: 0
-    data:
-      type: object
-      properties:
-        purchaseRecordId:
-          type: string
-          title: 采购单号
-          example: PO-20231027-001
-        rawMaterialId:
-          type: string
-          title: 原材料ID
-          example: CRX001
-        rawMaterialName:
-          type: string
-          title: 原材料名称
-          example: 高强度钢板
-  concept: PurchaseRecord
+        cumulativeStockQuantity:
+          type: integer
+          title: 累计库存量
+          example: 200
+        availableStockQuantity:
+          type: integer
+          title: 可用库存
+          example: 150
+  related_concept: PurchaseRecord
   title: 入库原材料
   from_status: ''
   to_status: ''
-- name: QueryInventory
-  description: 获取原材料的可用库存、累计库存和待入库等信息
-  op_type: query
-  params:
-    rawMaterialId:
-      type: string
-      title: 原材料编号
-      required: false
-      example: RM-001
-    rawMaterialName:
-      type: string
-      title: 原材料名称
-      required: false
-      example: 高强度钢板
-  response:
-    code:
-      type: integer
-      example: 0
-    data:
-      type: array
-      items:
-        type: object
-        properties:
-          inventoryId:
-            type: string
-            title: 库存编号
-            example: INV-RM-001
-          rawMaterialId:
-            type: string
-            title: 原材料编号
-            example: RM-001
-          rawMaterialName:
-            type: string
-            title: 原材料名称
-            example: 高强度钢板
-          materialType:
-            type: string
-            title: 材料类型
-            example: 原材料
-          pendingReceiptQuantity:
-            type: number
-            title: 待入库量
-            example: 50
-          cumulativeStockQuantity:
-            type: number
-            title: 累计库存量
-            example: 200
-          availableStock:
-            type: number
-            title: 可用库存
-            example: 150
-          unit:
-            type: string
-            title: 单位
-            example: 吨
-  concept: RawMaterialInventory
-  title: 查询原材料库存信息
-  from_status: ''
-  to_status: ''
-- name: QueryPurchaseRecords
-  description: 获取原材料采购明细，如关联客户订单、到位信息等
+- name: queryPurchaseRecord
+  description: 智能体或用户查询原材料采购单
   op_type: query
   params:
     purchaseRecordId:
@@ -818,12 +547,19 @@ behaviors:
       title: 原材料名称
       required: false
       example: 高强度钢板
+    orderId:
+      type: string
+      title: 关联订单编号
+      required: false
+      example: SO-20231001-001
   response:
     code:
-      type: integer
-      example: 0
+      type: number
+      title: 状态码
+      example: 200
     data:
       type: array
+      title: 返回数据
       items:
         type: object
         properties:
@@ -831,52 +567,28 @@ behaviors:
             type: string
             title: 采购单号
             example: PO-20231027-001
-          rawMaterialId:
-            type: string
-            title: 原材料编号
-            example: RM-001
           rawMaterialName:
             type: string
             title: 原材料名称
             example: 高强度钢板
-          purchaseTime:
+          supplierId:
             type: string
-            title: 采购时间
-            example: '2023-10-27'
-          arrivalTime:
+            title: 供应商编号
+            example: SUP-001
+          arriveTime:
             type: string
             title: 到位时间
             example: '2023-11-10'
           arrivalQuantity:
-            type: number
+            type: integer
             title: 到位数量
-            example: 50
-          unit:
-            type: string
-            title: 单位
-            example: 吨
-          supplierName:
-            type: string
-            title: 供应商名称
-            example: XX钢铁集团
-          relatedOrderId:
-            type: string
-            title: 关联订单编号
-            example: SO-20231025-001
-          relatedOrderName:
-            type: string
-            title: 关联订单名称
-            example: 客户A-项目X订单
-          leadTime:
-            type: number
-            title: 等待周期
-            example: 14
-  concept: PurchaseRecord
+            example: 100
+  related_concept: PurchaseRecord
   title: 查询原材料采购单信息
   from_status: ''
   to_status: ''
-- name: QueryRawMaterials
-  description: 获取原材料名称、编号、单位和安全库存等基本信息
+- name: queryRawMaterial
+  description: 智能体或用户查询原材料基本信息
   op_type: query
   params:
     rawMaterialId:
@@ -891,10 +603,12 @@ behaviors:
       example: 高强度钢板
   response:
     code:
-      type: integer
-      example: 0
+      type: number
+      title: 状态码
+      example: 200
     data:
       type: array
+      title: 返回数据
       items:
         type: object
         properties:
@@ -911,33 +625,97 @@ behaviors:
             title: 单位
             example: 吨
           safetyStock:
-            type: number
+            type: integer
             title: 安全库存
             example: 100
-  concept: RawMaterial
+  related_concept: RawMaterial
   title: 查询原材料基本信息
   from_status: ''
   to_status: ''
-- name: QuerySuppliers
-  description: 获取供应商编号、名称、地址和联系方式等基本信息
+- name: queryRawMaterialInventory
+  description: 智能体或用户查询原材料库存，计算待入库量、可用库存量和累计库存量
   op_type: query
   params:
-    supplierName:
+    rawMaterialId:
       type: string
-      title: 供应商名称
+      title: 原材料编号
       required: false
-      example: 宝钢钢铁集团
+      example: RM-001
     rawMaterialName:
       type: string
       title: 原材料名称
       required: false
-      example: 钢板008
+      example: 高强度钢板
   response:
     code:
-      type: integer
-      example: 0
+      type: number
+      title: 状态码
+      example: 200
     data:
       type: array
+      title: 返回数据
+      items:
+        type: object
+        properties:
+          rawMaterialId:
+            type: string
+            title: 原材料编号
+            example: RM-001
+          rawMaterialName:
+            type: string
+            title: 原材料名称
+            example: 高强度钢板
+          materialType:
+            type: string
+            title: 材料类型
+            example: 原材料
+          pendingInboundQuantity:
+            type: integer
+            title: 待入库量
+            example: 50
+          cumulativeStockQuantity:
+            type: integer
+            title: 累计库存量
+            example: 200
+          availableStockQuantity:
+            type: integer
+            title: 可用库存
+            example: 150
+          unit:
+            type: string
+            title: 单位
+            example: 吨
+  related_concept: RawMaterialInventory
+  title: 查询原材料库存信息
+  from_status: ''
+  to_status: ''
+- name: querySupplier
+  description: 智能体或用户查询供应商信息
+  op_type: query
+  params:
+    supplierId:
+      type: string
+      title: 供应商编号
+      required: false
+      example: SUP-001
+    supplierName:
+      type: string
+      title: 供应商名称
+      required: false
+      example: 华东钢铁集团
+    rawMaterialId:
+      type: string
+      title: 原材料编号
+      required: false
+      example: RM-001
+  response:
+    code:
+      type: number
+      title: 状态码
+      example: 200
+    data:
+      type: array
+      title: 返回数据
       items:
         type: object
         properties:
@@ -948,172 +726,221 @@ behaviors:
           supplierName:
             type: string
             title: 供应商名称
-            example: 宝钢钢铁集团
+            example: 华东钢铁集团
           address:
             type: string
             title: 地址
-            example: 上海市宝山区富锦路888号
+            example: 上海市宝山区xx路xx号
           contactPerson:
             type: string
             title: 联系人
-            example: 张经理
+            example: 张伟
           contactPhone:
             type: string
             title: 联系电话
-            example: '13800131001'
-  concept: Supplier
+            example: 138****1234
+  related_concept: Supplier
   title: 查询供应商信息
   from_status: ''
   to_status: ''
-- name: QuerySupplierCapability
-  description: 获取供应商的供货能力，如可供原材料、交货周期等
+- name: queryCustomerOrder
+  description: 智能体或用户查询客户订单信息
   op_type: query
   params:
+    orderId:
+      type: string
+      title: 订单编号
+      required: false
+      example: SO-20231001-001
+    orderName:
+      type: string
+      title: 订单名称
+      required: false
+      example: 华东区域10月订单
+  response:
+    code:
+      type: number
+      title: 状态码
+      example: 200
+    data:
+      type: array
+      title: 返回数据
+      items:
+        type: object
+        properties:
+          orderId:
+            type: string
+            title: 订单编号
+            example: SO-20231001-001
+          orderName:
+            type: string
+            title: 订单名称
+            example: 华东区域10月订单
+          orderBatchNumber:
+            type: string
+            title: 订单批次号
+            example: BATCH-202310
+          bufferPeriod:
+            type: integer
+            title: 订单缓冲周期
+            example: 3
+          orderType:
+            type: string
+            title: 订单类型
+            example: 销售
+  related_concept: CustomerOrder
+  title: 查询客户订单信息
+  from_status: ''
+  to_status: ''
+- name: querySupplyCapacity
+  description: 智能体或用户查询供应商的供货能力信息
+  op_type: query
+  params:
+    supplierId:
+      type: string
+      title: 供应商编号
+      required: false
+      example: SUP-001
     supplierName:
       type: string
       title: 供应商名称
       required: false
-      example: 宝钢钢铁集团
+      example: 华东钢铁集团
+    rawMaterialId:
+      type: string
+      title: 原材料编号
+      required: false
+      example: RM-001
     rawMaterialName:
       type: string
       title: 原材料名称
       required: false
-      example: 钢板008
+      example: 高强度钢板
   response:
     code:
-      type: integer
-      example: 0
+      type: number
+      title: 状态码
+      example: 200
     data:
       type: array
+      title: 返回数据
       items:
         type: object
         properties:
+          supplyCapacityId:
+            type: string
+            title: 供货能力编号
+            example: SC-001
+          supplierId:
+            type: string
+            title: 供应商编号
+            example: SUP-001
           supplierName:
             type: string
             title: 供应商名称
-            example: 宝钢钢铁集团
+            example: 华东钢铁集团
           rawMaterialId:
             type: string
-            title: 原材料ID
+            title: 原材料编号
             example: RM-001
           rawMaterialName:
             type: string
             title: 原材料名称
             example: 高强度钢板
-          leadTime:
+          unitPrice:
             type: number
-            title: 交货周期
-            example: 100
-  concept: DeliveryCapability
-  title: 查询供应商供货能力
+            title: 单价
+            example: 4500.0
+          deliveryCycle:
+            type: integer
+            title: 交货周期（天）
+            example: 15
+          monthlySupplyCapacity:
+            type: integer
+            title: 月供货能力
+            example: 500
+          qualityGrade:
+            type: string
+            title: 质量等级
+            example: A
+          minOrderQuantity:
+            type: integer
+            title: 最小起订量
+            example: 50
+          isPreferred:
+            type: boolean
+            title: 是否优选
+            example: true
+  related_concept: SupplyCapacity
+  title: 查询供货能力
   from_status: ''
   to_status: ''
 rules:
-- name: V01_UnitConsistency_Purchase
-  description: 创建采购单时，提供的原材料ID（rawMaterialId）必须存在，且单位也必须与原材料的定义一致。
-  behavior: CreatePurchaseRecord
-  related_functions:
-  - checkRawMaterialUnit
-  title: 采购-原料存在且单位一致
+- name: validateUnitConsistency
+  description: 校验采购记录的单位与原材料单位一致，防止单位错误导致库存计算偏差
+  behavior: createPurchaseRecord
+  related_functions: []
+  title: 采购-原料单位一致性
   position: 前置
-  data_supplements:
-  - QueryPurchaseRecords
-  - QueryRawMaterials
-  rule_design:
-    combine: and
-    groups:
-    - combine: and
-      conditions:
-      - function: checkRawMaterialUnit
-        field: pass
-        operator: eq
-        values:
-        - 'true'
-    pass_message: 原材料存在且单位一致，允许创建采购单
-    fail_message: 原材料不存在或单位不一致，禁止创建采购单
-- name: V03_ArrivalTimeValidity
-  description: 创建采购单时，输入的到位时间（arrivalTime）必须晚于采购发生日（以当前日期为准）。
-  behavior: CreatePurchaseRecord
-  related_functions:
-  - checkArrivalTimeValidity
-  title: 采购-到位时间合理性
+  data_supplements: []
+- name: validateArriveTimeAfterPurchaseTime
+  description: 校验采购记录的到位时间晚于采购时间，防止时间逻辑错误
+  behavior: createPurchaseRecord
+  related_functions: []
+  title: 到位时间合理性
   position: 前置
-  data_supplements:
-  - QueryPurchaseRecords
-  rule_design:
-    combine: and
-    groups:
-    - combine: and
-      conditions:
-      - function: checkArrivalTimeValidity
-        field: pass
-        operator: eq
-        values:
-        - 'true'
-    pass_message: 到位时间晚于当前日期，校验通过
-    fail_message: 到位时间不晚于当前日期，校验不通过
-- name: V05_SupplierExistence
-  description: 创建采购单时，提供的供应商名称（supplierName）必须存在，不能随便杜撰。
-  behavior: CreatePurchaseRecord
-  related_functions:
-  - checkSupplierExistence
-  title: 采购-供应商名称一致
+  data_supplements: []
+- name: validateRawMaterialExists
+  description: 校验采购记录中的原材料编号/名称必须存在于原材料表中，防止无效采购
+  behavior: createPurchaseRecord
+  related_functions: []
+  title: 采购-原料存在性
   position: 前置
-  data_supplements:
-  - QueryPurchaseRecords
-  - QuerySuppliers
-  rule_design:
-    combine: and
-    groups:
-    - combine: and
-      conditions:
-      - function: checkSupplierExistence
-        field: pass
-        operator: eq
-        values:
-        - 'true'
-    pass_message: 供应商名称存在，允许创建采购单
-    fail_message: 供应商名称不存在，禁止创建采购单
-- name: I04_RelatedOrderValidation
-  description: 创建采购单时，如果客户订单relatedOrderId不为空，则必须存在于客户订单中
-  behavior: CreatePurchaseRecord
-  related_functions:
-  - checkRelatedOrderExistence
-  title: 采购-关联订单存在性
+  data_supplements: []
+- name: validateSupplierExists
+  description: 校验采购记录中的供应商编号必须存在于供应商表中，防止无效供应商
+  behavior: createPurchaseRecord
+  related_functions: []
+  title: 采购-供应商存在性
   position: 前置
-  data_supplements:
-  - QueryPurchaseRecords
-  rule_design:
-    combine: and
-    groups:
-    - combine: and
-      conditions:
-      - function: checkRelatedOrderExistence
-        field: pass
-        operator: eq
-        values:
-        - 'true'
-    pass_message: 关联订单校验通过，可以创建采购单
-    fail_message: 关联订单不存在，禁止创建采购单
-processes:
-- name: ProcureAndReceiveRawMaterial
-  title: 原材料采购到入库
-  goal: 完成从库存查询到采购、入库的完整流程。
-  description: 用户或系统查询原材料库存，判断是否需要采购；根据库存情况或客户订单需求，创建原材料采购单；定期或按需查询采购记录，跟踪已创建的采购单状态；确认原材料到货，执行入库操作，更新库存；入库完成后，再次查询库存，确认库存状态已更新。
-  steps:
-  - current_action: QueryInventory
-    previous_action: ''
-    description: 用户或系统查询原材料库存，判断是否需要采购。
-    connection_type: 串行
-  - current_action: CreatePurchaseRecord
-    previous_action: QueryInventory
-    description: 根据库存情况或客户订单需求，创建原材料采购单。
-    connection_type: 串行
-  - current_action: QueryPurchaseRecords
-    previous_action: CreatePurchaseRecord
-    description: 定期或主动按需查询采购记录，跟踪已创建的采购单状态。
-    connection_type: 串行
-  - current_action: ReceiveRawMaterial
-    previous_action: QueryPurchaseRecords
-    description: 确认原材料到货，执行入库操作，更新库存。
-    connection_type: 串行
+  data_supplements: []
+- name: validateOrderExists
+  description: 校验采购记录关联订单编号非空时，必须存在于客户订单表中，防止无效关联
+  behavior: createPurchaseRecord
+  related_functions:
+  - checkOrderExists
+  title: 采购-订单存在性
+  position: 前置
+  data_supplements: []
+- name: warnSafetyStock
+  description: 当库存可用库存量低于原材料安全库存时，触发预警，提示需要采购或关注库存
+  behavior: queryRawMaterialInventory
+  related_functions:
+  - checkSafetyStock
+  title: 安全库存预警
+  position: 后置
+  data_supplements: []
+- name: warnArrivalOverdue
+  description: 当当前日期已超过采购记录的到位时间，提示用户是否启动入库操作
+  behavior: queryPurchaseRecord
+  related_functions:
+  - checkArrivalOverdue
+  title: 采购到位超期预警
+  position: 后置
+  data_supplements: []
+- name: inferPurchasePurposeRule
+  description: 根据采购记录关联订单编号是否为空，推断该采购是补充库存还是订单驱动
+  behavior: queryPurchaseRecord
+  related_functions:
+  - inferPurchasePurpose
+  title: 采购目的推理
+  position: 后置
+  data_supplements: []
+- name: validateOrderNotCancelled
+  description: 当采购记录关联订单编号不在客户订单表中时，提示用户该客户订单可能已取消/删除，请确认是否取消该采购单
+  behavior: queryPurchaseRecord
+  related_functions:
+  - checkOrderExists
+  title: 采购关联订单校验
+  position: 后置
+  data_supplements: []

@@ -1,0 +1,57 @@
+securities:
+- action_name: QueryDevice
+  title: 查询设备
+  op_type: query
+  scope:
+  - everyone
+  confirm: false
+  confirm_content: ''
+- action_name: QueryComponent
+  title: 查询部件
+  op_type: query
+  scope:
+  - everyone
+  confirm: false
+  confirm_content: ''
+- action_name: QuerySensor
+  title: 查询传感器
+  op_type: query
+  scope:
+  - everyone
+  confirm: false
+  confirm_content: ''
+- action_name: QueryParameter
+  title: 查询参数
+  op_type: query
+  scope:
+  - everyone
+  confirm: false
+  confirm_content: ''
+- action_name: QueryFaultPhenomenon
+  title: 查询故障现象
+  op_type: query
+  scope:
+  - everyone
+  confirm: false
+  confirm_content: ''
+- action_name: QueryFaultCause
+  title: 查询故障原因
+  op_type: query
+  scope:
+  - everyone
+  confirm: false
+  confirm_content: ''
+- action_name: QueryFaultEvent
+  title: 查询故障事件
+  op_type: query
+  scope:
+  - everyone
+  confirm: false
+  confirm_content: ''
+- action_name: CreateFaultEvent
+  title: 创建故障事件
+  op_type: command
+  scope:
+  - everyone
+  confirm: true
+  confirm_content: ''

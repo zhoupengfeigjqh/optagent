@@ -1,0 +1,25 @@
+name: kitting-poc-v3
+services:
+  kitting:
+    image: kitting-mcp:3.1.0
+    build: .
+    ports:
+      - "${MCP_BIND:-127.0.0.1}:${MCP_PORT:-8108}:8000"
+    environment:
+      MCP_TOKEN: "${MCP_TOKEN:-}"
+      MCP_ALLOWED_ORIGINS: "${MCP_ALLOWED_ORIGINS:-}"
+      MCP_BIND: "${MCP_BIND:-127.0.0.1}"
+    restart: unless-stopped
+    read_only: true
+    volumes:
+      - client-files:/exchange
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 2.0
+    pids_limit: 96
+volumes:
+  client-files:

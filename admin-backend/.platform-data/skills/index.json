@@ -21,11 +21,11 @@
     {
       "name": "raw-material-inventory",
       "display_name": "原材料采购和库存",
-      "description": "包括原材料、库存、采购单和供应商的相关技能",
+      "description": "原材料、库存以及采购相关的技能库",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 19227
+          "size": 8425
         }
       ],
       "source": "onto_market:生产调度/原材料采购和库存",
@@ -33,10 +33,30 @@
         "kind": "onto_market",
         "scenario": "生产调度",
         "ontology": "原材料采购和库存",
-        "hash": "ea22aec2bb6a1746eff04df4d4ace07ea25602845614a062c713edceb87f0e84"
+        "hash": "353fd11644e3828160b74e63333dc36e3e9182b37d06634fba6a333a9fad163f"
       },
       "installed_at": "2026-11-04T07:47:34.676Z",
-      "updated_at": "2026-11-10T04:43:08.019Z"
+      "updated_at": "2026-12-20T07:48:05.414Z"
+    },
+    {
+      "name": "device-maintaince",
+      "display_name": "设备维护",
+      "description": "设备维护技能文件，包括设备信息、异常、故障等内容",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 20286
+        }
+      ],
+      "source": "onto_market:立库/设备维护",
+      "origin": {
+        "kind": "onto_market",
+        "scenario": "立库",
+        "ontology": "设备维护",
+        "hash": "66cd632e63c4f9663310313cc98598bbe61d6db0ab7451b8c0b1d53a83bc382b"
+      },
+      "installed_at": "2026-12-20T07:48:10.946Z",
+      "updated_at": "2026-12-20T07:48:10.946Z"
     }
   ]
 }

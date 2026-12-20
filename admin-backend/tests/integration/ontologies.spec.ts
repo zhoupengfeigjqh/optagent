@@ -54,6 +54,16 @@ function writeMarket(ontologyDir: string, content: string, scenario = SCENARIO):
   fs.writeFileSync(path.join(dir, 'securities.yaml'), SECURITIES);
 }
 
+/** 按 optonto 新布局写市场：meta.json 指向 versions/<版本>，正文与管控文件在版本目录内 */
+function writeVersionedMarket(ontologyDir: string, version: string, content: string, scenario = SCENARIO): void {
+  const base = path.join(marketDir!, scenario, ontologyDir);
+  const dir = path.join(base, 'versions', version);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(base, 'meta.json'), JSON.stringify({ active_version: version }));
+  fs.writeFileSync(path.join(dir, 'ontology.yaml'), content);
+  fs.writeFileSync(path.join(dir, 'securities.yaml'), SECURITIES);
+}
+
 function savedFile(): string {
   return path.join(fx.platformDataDir, 'onto_market', SCENARIO, ONTOLOGY, 'ontology.yaml');
 }
@@ -319,6 +329,39 @@ describe('只读保证（FR-059）', () => {
       expect(res.statusCode).toBe(404);
     }
     expect(fs.readFileSync(savedFile(), 'utf8')).toBe(before);
+  });
+});
+
+describe('optonto 版本化市场布局（§10.4–10.5）', () => {
+  it('active_version 指向 versions/<版本>：市场列表可识别，导入读版本正文并落平台扁平结构', async () => {
+    await setup();
+    const versionedYaml = YAML.replace('deployed_version: v1.0', 'deployed_version: v1.1');
+    writeVersionedMarket(ONTOLOGY, 'v1.1', versionedYaml);
+
+    const listing = await fx.app.inject({ method: 'GET', url: '/api/admin/ontologies/onto-market' });
+    expect(listing.statusCode).toBe(200);
+    expect(listing.json().items[0]).toMatchObject({ scenario: SCENARIO, ontology_dir: ONTOLOGY, status: 'new' });
+
+    const imported = await importOntology();
+    expect(imported.statusCode).toBe(201);
+    expect(fs.readFileSync(savedFile(), 'utf8')).toBe(versionedYaml);
+  });
+
+  it('生效版本为 null → 该条 invalid，导入被拒且不落盘', async () => {
+    await setup();
+    fs.writeFileSync(
+      path.join(marketDir!, SCENARIO, ONTOLOGY, 'meta.json'),
+      JSON.stringify({ active_version: null }),
+    );
+
+    const listing = await fx.app.inject({ method: 'GET', url: '/api/admin/ontologies/onto-market' });
+    expect(listing.json().items[0].status).toBe('invalid');
+    expect(listing.json().items[0].invalid_reason).toContain('生效版本');
+
+    const imported = await importOntology();
+    expect(imported.statusCode).toBe(400);
+    expect(imported.json().error.code).toBe('VALIDATION_FAILED');
+    expect(fs.existsSync(savedFile())).toBe(false);
   });
 });
 

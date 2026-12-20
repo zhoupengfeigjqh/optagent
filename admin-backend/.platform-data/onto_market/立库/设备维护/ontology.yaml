@@ -1,0 +1,1734 @@
+metadata:
+  source_file: 设备维护_关系汇总.md, 设备维护_函数汇总.md, 设备维护_概念汇总.md, 设备维护_行为汇总.md, 设备维护_规则汇总.md
+  source_thread: 立库设备维护本体
+  created_at: '2026-12-17 12:50:26'
+  deployed_version: v1.0
+  shard_hash: 52510e04a42c530e
+  scenario_name: 立库
+  scenario_id: '2'
+  ontology_name: 设备维护
+  ontology_id: '5'
+concepts:
+- name: Device
+  description: 可以监测的立库运行设备（堆垛机、输送机等），是故障事件关联的主体；设备类型与运行状态在属性中表达，不拆分为子概念
+  attributes:
+  - name: deviceId
+    type: string
+    title: 设备编号
+    description: 设备唯一标识，台账查询与故障事件关联键
+    example: DEV-001
+    constraint:
+      unique: true
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: deviceType
+    type: string
+    title: 设备类型
+    description: 设备类别，用于按类型筛选设备清单；本 POC 覆盖堆垛机与输送机
+    example: 堆垛机
+    constraint:
+      unique: false
+      required: true
+      enum:
+      - 堆垛机
+      - 输送机
+      pattern: ''
+  - name: status
+    type: string
+    title: 设备状态
+    description: 设备当前生命周期状态，CQ10 判断是否触发越限判定的依据之一
+    example: 运行
+    constraint:
+      unique: false
+      required: true
+      enum:
+      - 停机
+      - 运行
+      - 维护
+      pattern: ''
+  - name: createdAt
+    type: string
+    title: 创建时间
+    description: 设备记录首次写入系统的时刻
+    example: '2024-05-20 08:30:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  - name: updatedAt
+    type: string
+    title: 更新时间
+    description: 设备记录最近一次被修改的时刻
+    example: '2024-05-20 09:15:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  title: 设备
+  instance_label: deviceId
+  terms:
+  - 立库设备
+  - 机台
+  attribute_restrictions: {}
+- name: Component
+  description: 设备上可定位故障的功能组成部分（如载货台、货叉、行走机构），是故障现象与故障原因的定位单元
+  attributes:
+  - name: componentId
+    type: string
+    title: 部件编号
+    description: 部件唯一标识；现象/原因定位点，也是传感器挂载的连接键
+    example: CMP-001
+    constraint:
+      unique: true
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: componentType
+    type: string
+    title: 部件类型
+    description: 部件功能类别（载货台、货叉、行走机构等），用于按类型筛选与展示
+    example: 货叉
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: deviceId
+    type: string
+    title: 所属设备编号
+    description: 该部件所属设备编号，用于按设备筛选部件及设备→部件导航
+    example: DEV-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: createdAt
+    type: string
+    title: 创建时间
+    description: 部件记录首次写入系统的时刻
+    example: '2024-05-20 08:30:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  - name: updatedAt
+    type: string
+    title: 更新时间
+    description: 部件记录最近一次被修改的时刻
+    example: '2024-05-20 09:15:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  title: 部件
+  instance_label: componentId
+  terms:
+  - 零部件
+  - 组件
+  attribute_restrictions: {}
+- name: Sensor
+  description: 安装在部件上采集运行参数的器件（振动、电流、压力、温度、编码器）
+  attributes:
+  - name: sensorId
+    type: string
+    title: 传感器编号
+    description: 传感器唯一标识，参数记录的来源键
+    example: SEN-001
+    constraint:
+      unique: true
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: sensorType
+    type: string
+    title: 传感器类型
+    description: 传感器采集物理量类别，用于按类型筛选与展示
+    example: 振动
+    constraint:
+      unique: false
+      required: true
+      enum:
+      - 振动
+      - 电流
+      - 压力
+      - 温度
+      - 编码器
+      pattern: ''
+  - name: installComponentId
+    type: string
+    title: 安装部件编号
+    description: 该传感器所安装部件编号，用于按安装部件筛选传感器及部件→传感器导航
+    example: CMP-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: createdAt
+    type: string
+    title: 创建时间
+    description: 传感器记录首次写入系统的时刻
+    example: '2024-05-20 08:30:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  - name: updatedAt
+    type: string
+    title: 更新时间
+    description: 传感器记录最近一次被修改的时刻
+    example: '2024-05-20 09:15:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  title: 传感器
+  instance_label: sensorId
+  terms:
+  - 传感装置
+  attribute_restrictions: {}
+- name: Parameter
+  description: 针对一个参数项与一个工况标签组合的一条监测记录，含当前值与该工况下的正常上下限阈值，是规则判定的输入；同一参数项在满载与空载、伸出与缩回时分别是一条记录
+  attributes:
+  - name: parameterId
+    type: string
+    title: 参数编号
+    description: 「参数项+工况」记录的唯一标识，参数清单与规则取数的连接键
+    example: PRM-001
+    constraint:
+      unique: true
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: parameterName
+    type: string
+    title: 参数名称
+    description: 参数项名称，用作规则匹配字段，如振动幅值、电机电流
+    example: 振动幅值
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: sensorId
+    type: string
+    title: 所属传感器编号
+    description: 采集该参数的传感器编号，用于参数→传感器→部件→设备导航
+    example: SEN-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: currentValue
+    type: number
+    title: 当前值
+    description: 该参数项在该工况下的最新采集值
+    example: '4.8'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: normalLowerLimit
+    type: number
+    title: 正常下限
+    description: 该工况下正常范围下界，当前值低于此值判定为越下限
+    example: '0'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: normalUpperLimit
+    type: number
+    title: 正常上限
+    description: 该工况下正常范围上界，当前值高于此值判定为越上限
+    example: '10'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: conditionTag
+    type: string
+    title: 工况标签
+    description: 该记录阈值适用的工况；同一参数项只在它适用的工况维度上拆成多条记录
+    example: 满载
+    constraint:
+      unique: false
+      required: true
+      enum:
+      - 满载
+      - 空载
+      - 伸出
+      - 缩回
+      pattern: ''
+  - name: unit
+    type: string
+    title: 单位
+    description: 该参数项数值的计量单位，使越限数值可比、可读
+    example: mm/s
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: createdAt
+    type: string
+    title: 创建时间
+    description: 参数记录首次写入系统的时刻
+    example: '2024-05-20 08:30:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  - name: updatedAt
+    type: string
+    title: 更新时间
+    description: 参数记录最近一次被修改的时刻（如当前值被刷新）
+    example: '2024-05-20 09:15:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  title: 参数
+  instance_label: parameterId
+  terms:
+  - 监测参数
+  - 运行参数
+  - 参数项
+  attribute_restrictions: {}
+- name: FaultPhenomenon
+  description: 部件上可被观测和识别的异常表现（如振动超限、行程偏差），由唯一的触发参数记录越限而成立，是规则判定输出的一端
+  attributes:
+  - name: phenomenonCode
+    type: string
+    title: 现象编码
+    description: 故障现象唯一标识，规则输出与故障事件引用它
+    example: PH-001
+    constraint:
+      unique: true
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: phenomenonName
+    type: string
+    title: 现象名称
+    description: 现象业务名称，用于展示与人工确认
+    example: 货叉行程偏差
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: componentId
+    type: string
+    title: 所属部件编号
+    description: 该现象所属部件编号，用于定位与按部件取现象
+    example: CMP-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: triggerParameterId
+    type: string
+    title: 触发参数编号
+    description: 使该现象成立的触发参数记录（参数项+工况）编号；一个现象有且仅有一个触发参数
+    example: PRM-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: createdAt
+    type: string
+    title: 创建时间
+    description: 现象记录首次写入系统的时刻
+    example: '2024-05-20 08:30:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  - name: updatedAt
+    type: string
+    title: 更新时间
+    description: 现象记录最近一次被修改的时刻
+    example: '2024-05-20 09:15:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  title: 故障现象
+  instance_label: phenomenonCode
+  terms:
+  - 现象
+  - 异常现象
+  attribute_restrictions: {}
+- name: FaultCause
+  description: 引起故障现象的可能成因，是推荐维修措施的载体，也是规则判定输出的另一端
+  attributes:
+  - name: causeCode
+    type: string
+    title: 原因编码
+    description: 故障原因唯一标识，规则输出与故障事件引用它
+    example: CA-001
+    constraint:
+      unique: true
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: causeName
+    type: string
+    title: 原因名称
+    description: 原因业务名称，用于展示与人工确认
+    example: 货叉链条松动
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: recommendedMeasure
+    type: string
+    title: 推荐维修措施
+    description: 该原因对应的推荐维修措施文本，本 POC 链路终点输出
+    example: 停机检查并张紧货叉链条至规定张力，复测行程偏差
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ''
+  - name: phenomenonCode
+    type: string
+    title: 所属现象编码
+    description: 该原因所归因的故障现象编码，用于按现象取原因及现象→原因导航
+    example: PH-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: createdAt
+    type: string
+    title: 创建时间
+    description: 原因记录首次写入系统的时刻
+    example: '2024-05-20 08:30:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  - name: updatedAt
+    type: string
+    title: 更新时间
+    description: 原因记录最近一次被修改的时刻
+    example: '2024-05-20 09:15:00'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  title: 故障原因
+  instance_label: causeCode
+  terms:
+  - 原因
+  - 根因
+  attribute_restrictions: {}
+- name: FaultEvent
+  description: 一次已判定的故障记录，串联设备、故障现象、故障原因与发生时间，形成完整排查链路
+  attributes:
+  - name: eventId
+    type: string
+    title: 事件编号
+    description: 故障事件唯一标识
+    example: EV-20240520-001
+    constraint:
+      unique: true
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: occurredAt
+    type: string
+    title: 发生时间
+    description: 故障实际发生的业务时刻；去重时间窗与按时间倒序排序均以此字段为准
+    example: '2024-05-20 09:12:30'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  - name: deviceId
+    type: string
+    title: 设备编号
+    description: 发生故障的设备编号
+    example: DEV-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: phenomenonCode
+    type: string
+    title: 故障现象编码
+    description: 本次判定出的故障现象编码，一个事件只对应一个现象
+    example: PH-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: causeCode
+    type: string
+    title: 故障原因编码
+    description: 本次判定出的故障原因编码，一个事件只对应一个原因
+    example: CA-001
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^[A-Za-z0-9-]{1,32}$
+  - name: createdAt
+    type: string
+    title: 创建时间
+    description: 事件记录写入系统的时刻（审计用），与 occurredAt 分工不同
+    example: '2024-05-20 09:12:35'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  - name: updatedAt
+    type: string
+    title: 更新时间
+    description: 事件记录最近修改时刻（审计用）
+    example: '2024-05-20 09:12:35'
+    constraint:
+      unique: false
+      required: true
+      enum: []
+      pattern: ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$
+  title: 故障事件
+  instance_label: eventId
+  terms:
+  - 事件
+  - 故障记录
+  - 报警事件
+  attribute_restrictions: {}
+concept_relations: []
+object_relations:
+- name: HasComponent
+  source: Device
+  target: Component
+  cardinality: 1:N
+  source_attr: deviceId
+  target_attr: deviceId
+  description: 一台设备包含若干部件，每个部件只归属唯一一台设备。部件侧 deviceId 为非唯一外键，按基数与业务事实作连接键；反向归属语义不另登记，系统按有向边反向遍历。
+  title: 拥有部件
+  relation_type:
+  - InverseFunctional
+  - Asymmetric
+- name: HasSensor
+  source: Component
+  target: Sensor
+  cardinality: 1:N
+  source_attr: componentId
+  target_attr: installComponentId
+  description: 一个部件上可安装多个传感器，每个传感器只安装在一个部件上。传感器侧 installComponentId 为非空单值外键，故计 InverseFunctional；反向「传感器安装在部件上」沿有向边反向遍历，不另登记。
+  title: 拥有传感器
+  relation_type:
+  - InverseFunctional
+  - Asymmetric
+- name: GeneratesParameter
+  source: Sensor
+  target: Parameter
+  cardinality: 1:N
+  source_attr: sensorId
+  target_attr: sensorId
+  description: 一个传感器产生多条参数记录（同一参数项在不同工况下分别成条），每条参数记录只来自一个传感器。Parameter.sensorId 为非空单值外键，计
+    InverseFunctional；反向归属语义不另登记。
+  title: 产生参数
+  relation_type:
+  - InverseFunctional
+  - Asymmetric
+- name: ExhibitsFaultPhenomenon
+  source: Component
+  target: FaultPhenomenon
+  cardinality: 1:N
+  source_attr: componentId
+  target_attr: componentId
+  description: 一个部件可呈现多种故障现象，每种现象只归属一个部件。FaultPhenomenon.componentId 为非空单值外键，计 InverseFunctional；反向「现象由哪个部件表现」不另登记。
+  title: 表现故障现象
+  relation_type:
+  - InverseFunctional
+  - Asymmetric
+- name: AttributedToFaultCause
+  source: FaultPhenomenon
+  target: FaultCause
+  cardinality: 1:N
+  source_attr: phenomenonCode
+  target_attr: phenomenonCode
+  description: 一种故障现象可归因于多种故障原因，每种原因只归属一种故障现象。FaultCause.phenomenonCode 为非空单值外键，计
+    InverseFunctional；反向「某现象由哪些原因引起」不另登记。
+  title: 归因于故障原因
+  relation_type:
+  - InverseFunctional
+  - Asymmetric
+- name: OccursOnDevice
+  source: FaultEvent
+  target: Device
+  cardinality: N:1
+  source_attr: deviceId
+  target_attr: deviceId
+  description: 一条故障事件发生于唯一一台设备上；一台设备可发生多条故障事件。FaultEvent.deviceId 为非空单值外键，计 Functional；反向「设备有故障事件」是同一事实的反向读法，不另登记。
+  title: 发生于设备
+  relation_type:
+  - Functional
+  - Asymmetric
+- name: IdentifiesFaultPhenomenon
+  source: FaultEvent
+  target: FaultPhenomenon
+  cardinality: N:1
+  source_attr: phenomenonCode
+  target_attr: phenomenonCode
+  description: 一条故障事件识别出一种故障现象；同一现象可被多条事件识别。FaultEvent.phenomenonCode 为非空单值外键，计 Functional；反向读法不另登记。
+  title: 识别故障现象
+  relation_type:
+  - Functional
+  - Asymmetric
+- name: DiagnosesFaultCause
+  source: FaultEvent
+  target: FaultCause
+  cardinality: N:1
+  source_attr: causeCode
+  target_attr: causeCode
+  description: 一条故障事件诊断出一个故障原因；同一原因可出现在多条事件中。FaultEvent.causeCode 为非空单值外键，计 Functional；反向读法不另登记；推荐维修措施经本关系再取
+    FaultCause.recommendedMeasure。
+  title: 诊断出故障原因
+  relation_type:
+  - Functional
+  - Asymmetric
+- name: TriggeredByParameter
+  source: FaultPhenomenon
+  target: Parameter
+  cardinality: N:1
+  source_attr: triggerParameterId
+  target_attr: parameterId
+  description: 一种故障现象由一个参数记录（参数项+工况）的越限触发并记录该触发参数；同一参数记录可触发多种现象。FaultPhenomenon.triggerParameterId
+    为非空单值外键，计 Functional；反向「该参数触发了哪些现象」不另登记。
+  title: 触发自参数
+  relation_type:
+  - Functional
+  - Asymmetric
+functions:
+- name: judgeParameterExceed
+  title: 判断参数越限
+  description: 按当前工况标签筛选匹配的参数记录，执行严格的上下限越限判定，并只读返回越限明细、统计数量及因工况不匹配而被排除的参数编号。
+  related_concepts:
+  - Parameter
+  params:
+    parameterSet:
+      type: array
+      title: 参数记录集
+      required: true
+      items:
+        type: object
+        title: 参数记录
+        properties:
+          parameterId:
+            type: string
+            title: 参数编号
+            example: PRM-001
+            required: true
+          parameterName:
+            type: string
+            title: 参数名称
+            example: 振动幅值
+            required: true
+          currentValue:
+            type: number
+            title: 当前值
+            example: 4.8
+            required: true
+          normalLowerLimit:
+            type: number
+            title: 正常下限
+            example: 0
+            required: true
+          normalUpperLimit:
+            type: number
+            title: 正常上限
+            example: 10
+            required: true
+          conditionTag:
+            type: string
+            title: 工况标签
+            example: 满载
+            required: true
+          unit:
+            type: string
+            title: 单位
+            example: mm/s
+            required: true
+    currentConditionTag:
+      type: string
+      title: 当前工况标签
+      example: 满载
+      required: true
+  response:
+    exceededItems:
+      type: array
+      title: 越限参数明细
+      items:
+        type: object
+        title: 越限参数项
+        properties:
+          parameterId:
+            type: string
+            title: 参数编号
+            example: PRM-001
+          parameterName:
+            type: string
+            title: 参数名称
+            example: 振动幅值
+          currentValue:
+            type: number
+            title: 当前值
+            example: 12.4
+          normalLowerLimit:
+            type: number
+            title: 正常下限
+            example: 0
+          normalUpperLimit:
+            type: number
+            title: 正常上限
+            example: 10
+          unit:
+            type: string
+            title: 单位
+            example: mm/s
+          exceedDirection:
+            type: string
+            title: 越限方向
+            example: 越上限
+          deviation:
+            type: number
+            title: 超限差值
+            example: 2.4
+    exceededCount:
+      type: integer
+      title: 越限条数
+      example: 1
+    comparedCount:
+      type: integer
+      title: 参与比较条数
+      example: 4
+    excludedParameterIds:
+      type: array
+      title: 工况不匹配被排除的参数编号
+      items:
+        type: string
+        title: 参数编号
+        example: PRM-002
+  code_file: functions/judgeParameterExceed.py
+  type: CALCULATION
+- name: matchTriggeredPhenomenon
+  title: 定位触发故障现象
+  description: 将越限参数编号与故障现象定义集按触发参数匹配，返回匹配到的现象明细及数量，并标记未匹配和有歧义（一对多）的参数编号
+  related_concepts:
+  - Parameter
+  - FaultPhenomenon
+  params:
+    exceededParameterIds:
+      type: array
+      title: 越限参数编号数组
+      required: true
+      items:
+        type: string
+        title: 参数编号
+        example: PRM-001
+    phenomenonSet:
+      type: array
+      title: 故障现象定义集
+      required: true
+      items:
+        type: object
+        title: 故障现象记录
+        properties:
+          phenomenonCode:
+            type: string
+            title: 现象编码
+            example: PH-001
+            required: true
+          phenomenonName:
+            type: string
+            title: 现象名称
+            example: 货叉行程偏差
+            required: true
+          componentId:
+            type: string
+            title: 所属部件编号
+            example: CMP-001
+            required: true
+          triggerParameterId:
+            type: string
+            title: 触发参数编号
+            example: PRM-001
+            required: true
+  response:
+    matchedItems:
+      type: array
+      title: 匹配到的故障现象明细
+      items:
+        type: object
+        title: 匹配到的故障现象项
+        properties:
+          phenomenonCode:
+            type: string
+            title: 现象编码
+            example: PH-001
+          phenomenonName:
+            type: string
+            title: 现象名称
+            example: 货叉行程偏差
+          componentId:
+            type: string
+            title: 所属部件编号
+            example: CMP-001
+          triggerParameterId:
+            type: string
+            title: 触发参数编号
+            example: PRM-001
+    matchedCount:
+      type: integer
+      title: 匹配到的现象条数
+      example: 1
+    unmatchedParameterIds:
+      type: array
+      title: 未匹配到现象的越限参数编号
+      items:
+        type: string
+        title: 参数编号
+        example: PRM-002
+    ambiguousParameterIds:
+      type: array
+      title: 匹配到多条现象的越限参数编号
+      items:
+        type: string
+        title: 参数编号
+        example: PRM-005
+  code_file: functions/matchTriggeredPhenomenon.py
+  type: CALCULATION
+- name: checkPhenomenonComponentConsistency
+  title: 校验现象部件与触发参数一致
+  description: 校验故障现象定义中"声明部件"与"触发参数推导部件"的一致性。
+  related_concepts:
+  - FaultPhenomenon
+  - Parameter
+  - Sensor
+  params:
+    phenomenonSet:
+      type: array
+      title: 故障现象定义集
+      required: true
+      items:
+        type: object
+        title: 故障现象记录
+        properties:
+          phenomenonCode:
+            type: string
+            title: 现象编码
+            example: PH-001
+            required: true
+          componentId:
+            type: string
+            title: 所属部件编号
+            example: CMP-001
+            required: true
+          triggerParameterId:
+            type: string
+            title: 触发参数编号
+            example: PRM-001
+            required: true
+    parameterSet:
+      type: array
+      title: 参数记录集
+      required: true
+      items:
+        type: object
+        title: 参数记录
+        properties:
+          parameterId:
+            type: string
+            title: 参数编号
+            example: PRM-001
+            required: true
+          sensorId:
+            type: string
+            title: 所属传感器编号
+            example: SEN-001
+            required: true
+    sensorSet:
+      type: array
+      title: 传感器记录集
+      required: true
+      items:
+        type: object
+        title: 传感器记录
+        properties:
+          sensorId:
+            type: string
+            title: 传感器编号
+            example: SEN-001
+            required: true
+          installComponentId:
+            type: string
+            title: 安装部件编号
+            example: CMP-001
+            required: true
+  response:
+    pass:
+      type: boolean
+      title: 校验是否通过
+      example: false
+    reason:
+      type: string
+      title: 裁决说明
+      example: 存在1条故障现象的声明部件与触发参数推导部件不一致：PH-001 声明 CMP-001，推导 CMP-002
+    checkedCount:
+      type: integer
+      title: 检查的现象条数
+      example: 6
+    invalidCount:
+      type: integer
+      title: 不一致条数
+      example: 1
+    invalidItems:
+      type: array
+      title: 不一致明细
+      items:
+        type: object
+        title: 不一致明细项
+        properties:
+          phenomenonCode:
+            type: string
+            title: 现象编码
+            example: PH-001
+          triggerParameterId:
+            type: string
+            title: 触发参数编号
+            example: PRM-001
+          sensorId:
+            type: string
+            title: 参数所属传感器编号
+            example: SEN-001
+          declaredComponentId:
+            type: string
+            title: 声明部件编号
+            example: CMP-001
+          derivedComponentId:
+            type: string
+            title: 推导部件编号
+            example: CMP-002
+          violationType:
+            type: string
+            title: 违规类型
+            example: 部件不一致
+  code_file: functions/checkPhenomenonComponentConsistency.py
+  type: VALIDATION
+- name: checkDuplicateFaultEvent
+  title: 校验时间窗内重复事件
+  description: 以时间窗为界，检查待生成故障事件是否与已有事件同编号或同设备/现象/原因且时间差在窗口内重复
+  related_concepts:
+  - FaultEvent
+  params:
+    candidateEvent:
+      type: object
+      title: 待生成事件
+      required: true
+      properties:
+        eventId:
+          type: string
+          title: 事件编号
+          example: EV-20240520-002
+          required: true
+        occurredAt:
+          type: string
+          title: 发生时间
+          example: '2024-05-20 10:05:00'
+          required: true
+        deviceId:
+          type: string
+          title: 设备编号
+          example: DEV-001
+          required: true
+        phenomenonCode:
+          type: string
+          title: 故障现象编码
+          example: PH-001
+          required: true
+        causeCode:
+          type: string
+          title: 故障原因编码
+          example: CA-001
+          required: true
+    existingEventSet:
+      type: array
+      title: 已有故障事件集
+      required: true
+      items:
+        type: object
+        title: 已有故障事件记录
+        properties:
+          eventId:
+            type: string
+            title: 事件编号
+            example: EV-20240520-001
+            required: true
+          occurredAt:
+            type: string
+            title: 发生时间
+            example: '2024-05-20 10:00:00'
+            required: true
+          deviceId:
+            type: string
+            title: 设备编号
+            example: DEV-001
+            required: true
+          phenomenonCode:
+            type: string
+            title: 故障现象编码
+            example: PH-001
+            required: true
+          causeCode:
+            type: string
+            title: 故障原因编码
+            example: CA-001
+            required: true
+    windowMinutes:
+      type: integer
+      title: 时间窗（分钟）
+      example: 30
+      required: true
+  response:
+    pass:
+      type: boolean
+      title: 校验是否通过
+      example: false
+    reason:
+      type: string
+      title: 裁决说明
+      example: 存在1条冲突事件：EV-20240520-001（时间窗内重复，相差5.00分钟）
+    conflictCount:
+      type: integer
+      title: 冲突条数
+      example: 1
+    checkedCount:
+      type: integer
+      title: 参与比对的已有事件条数
+      example: 12
+    windowStart:
+      type: string
+      title: 时间窗起点
+      example: '2024-05-20 09:35:00'
+    windowEnd:
+      type: string
+      title: 时间窗终点
+      example: '2024-05-20 10:35:00'
+    unparsableEventIds:
+      type: array
+      title: 发生时间无法解析的已有事件编号
+      items:
+        type: string
+        title: 事件编号
+        example: EV-20240518-009
+    conflictingItems:
+      type: array
+      title: 冲突事件明细
+      items:
+        type: object
+        title: 冲突事件项
+        properties:
+          eventId:
+            type: string
+            title: 冲突事件编号
+            example: EV-20240520-001
+          occurredAt:
+            type: string
+            title: 冲突事件发生时间
+            example: '2024-05-20 10:00:00'
+          deviceId:
+            type: string
+            title: 设备编号
+            example: DEV-001
+          phenomenonCode:
+            type: string
+            title: 故障现象编码
+            example: PH-001
+          causeCode:
+            type: string
+            title: 故障原因编码
+            example: CA-001
+          timeDiffMinutes:
+            type: number
+            title: 时间差（分钟）
+            example: 5
+          conflictType:
+            type: string
+            title: 冲突类型
+            example: 时间窗内重复
+  code_file: functions/checkDuplicateFaultEvent.py
+  type: VALIDATION
+- name: checkDeviceStatusAllowed
+  title: 校验设备状态是否允许判定
+  description: 判断目标设备的当前状态是否与场景配置的允许状态清单精确匹配
+  related_concepts:
+  - Device
+  params:
+    device:
+      type: object
+      title: 设备记录
+      required: true
+      properties:
+        deviceId:
+          type: string
+          title: 设备编号
+          example: DEV-001
+          required: true
+        status:
+          type: string
+          title: 设备状态
+          example: 运行
+          required: true
+    allowedStatuses:
+      type: array
+      title: 允许判定的设备状态清单
+      required: true
+      items:
+        type: string
+        title: 设备状态
+        example: 运行
+  response:
+    pass:
+      type: boolean
+      title: 校验是否通过
+      example: true
+    reason:
+      type: string
+      title: 裁决说明
+      example: 设备状态“运行”在允许清单内，允许判定
+    deviceId:
+      type: string
+      title: 设备编号
+      example: DEV-001
+    status:
+      type: string
+      title: 当前设备状态
+      example: 运行
+    allowedStatuses:
+      type: array
+      title: 本次允许判定的设备状态清单
+      items:
+        type: string
+        title: 设备状态
+        example: 运行
+  code_file: functions/checkDeviceStatusAllowed.py
+  type: VALIDATION
+behaviors:
+- name: QueryDevice
+  description: 按设备编号、设备类型、设备状态任意组合（AND）筛选设备，返回设备记录数组；三个条件均不填时返回全量设备清单。只读，不改变任何数据。
+  op_type: query
+  params:
+    deviceId:
+      type: string
+      title: 设备编号
+      required: false
+      example: DEV-001
+    deviceType:
+      type: string
+      title: 设备类型
+      required: false
+      example: 堆垛机
+    status:
+      type: string
+      title: 设备状态
+      required: false
+      example: 运行
+  response:
+    result:
+      type: array
+      title: 设备记录列表
+      items:
+        type: object
+        title: 设备记录
+        properties:
+          deviceId:
+            type: string
+            title: 设备编号
+            example: DEV-001
+          deviceType:
+            type: string
+            title: 设备类型
+            example: 堆垛机
+          status:
+            type: string
+            title: 设备状态
+            example: 运行
+          createdAt:
+            type: string
+            title: 创建时间
+            example: '2024-05-20 08:30:00'
+          updatedAt:
+            type: string
+            title: 更新时间
+            example: '2024-05-20 09:15:00'
+  related_concept: Device
+  title: 查询设备
+  from_status: ''
+  to_status: ''
+- name: QueryComponent
+  description: 按部件编号、部件类型、所属设备编号任意组合（AND）筛选部件，返回部件记录数组；三个条件都不填时返回全量部件清单。只读，不改变任何数据。
+  op_type: query
+  params:
+    componentId:
+      type: string
+      title: 部件编号
+      required: false
+      example: CMP-001
+    componentType:
+      type: string
+      title: 部件类型
+      required: false
+      example: 货叉
+    deviceId:
+      type: string
+      title: 所属设备编号
+      required: false
+      example: DEV-001
+  response:
+    result:
+      type: array
+      title: 部件记录列表
+      items:
+        type: object
+        title: 部件记录
+        properties:
+          componentId:
+            type: string
+            title: 部件编号
+            example: CMP-001
+          componentType:
+            type: string
+            title: 部件类型
+            example: 货叉
+          deviceId:
+            type: string
+            title: 所属设备编号
+            example: DEV-001
+          createdAt:
+            type: string
+            title: 创建时间
+            example: '2024-05-20 08:30:00'
+          updatedAt:
+            type: string
+            title: 更新时间
+            example: '2024-05-20 09:15:00'
+  related_concept: Component
+  title: 查询部件
+  from_status: ''
+  to_status: ''
+- name: QuerySensor
+  description: 按传感器编号、传感器类型、安装部件编号任意组合（AND）筛选传感器，返回传感器记录数组；三个条件均不填时返回全量传感器清单。只读，不改变任何数据。
+  op_type: query
+  params:
+    sensorId:
+      type: string
+      title: 传感器编号
+      required: false
+      example: SEN-001
+    sensorType:
+      type: string
+      title: 传感器类型
+      required: false
+      example: 振动
+    installComponentId:
+      type: string
+      title: 安装部件编号
+      required: false
+      example: CMP-001
+  response:
+    result:
+      type: array
+      title: 传感器记录列表
+      items:
+        type: object
+        title: 传感器记录
+        properties:
+          sensorId:
+            type: string
+            title: 传感器编号
+            example: SEN-001
+          sensorType:
+            type: string
+            title: 传感器类型
+            example: 振动
+          installComponentId:
+            type: string
+            title: 安装部件编号
+            example: CMP-001
+          createdAt:
+            type: string
+            title: 创建时间
+            example: '2024-05-20 08:30:00'
+          updatedAt:
+            type: string
+            title: 更新时间
+            example: '2024-05-20 09:15:00'
+  related_concept: Sensor
+  title: 查询传感器
+  from_status: ''
+  to_status: ''
+- name: QueryParameter
+  description: 按参数编号、参数名称、工况标签、所属传感器编号任意组合（AND）筛选参数记录，返回参数记录数组；四个条件均不填时返回全量参数清单。只读，不改变任何数据。
+  op_type: query
+  params:
+    parameterId:
+      type: string
+      title: 参数编号
+      required: false
+      example: PRM-001
+    parameterName:
+      type: string
+      title: 参数名称
+      required: false
+      example: 振动幅值
+    conditionTag:
+      type: string
+      title: 工况标签
+      required: false
+      example: 满载
+    sensorId:
+      type: string
+      title: 所属传感器编号
+      required: false
+      example: SEN-001
+  response:
+    result:
+      type: array
+      title: 参数记录列表
+      items:
+        type: object
+        title: 参数记录
+        properties:
+          parameterId:
+            type: string
+            title: 参数编号
+            example: PRM-001
+          parameterName:
+            type: string
+            title: 参数名称
+            example: 振动幅值
+          sensorId:
+            type: string
+            title: 所属传感器编号
+            example: SEN-001
+          currentValue:
+            type: number
+            title: 当前值
+            example: 4.8
+          normalLowerLimit:
+            type: number
+            title: 正常下限
+            example: 0
+          normalUpperLimit:
+            type: number
+            title: 正常上限
+            example: 10
+          conditionTag:
+            type: string
+            title: 工况标签
+            example: 满载
+          unit:
+            type: string
+            title: 单位
+            example: mm/s
+          createdAt:
+            type: string
+            title: 创建时间
+            example: '2024-05-20 08:30:00'
+          updatedAt:
+            type: string
+            title: 更新时间
+            example: '2024-05-20 09:15:00'
+  related_concept: Parameter
+  title: 查询参数
+  from_status: ''
+  to_status: ''
+- name: QueryFaultPhenomenon
+  description: 按现象编码、现象名称、所属部件编号、触发参数编号任意组合（AND）筛选故障现象，返回现象记录数组；四个条件均不填时返回全量现象字典。只读，不改变任何数据。
+  op_type: query
+  params:
+    phenomenonCode:
+      type: string
+      title: 现象编码
+      required: false
+      example: PH-001
+    phenomenonName:
+      type: string
+      title: 现象名称
+      required: false
+      example: 货叉行程偏差
+    componentId:
+      type: string
+      title: 所属部件编号
+      required: false
+      example: CMP-001
+    triggerParameterId:
+      type: string
+      title: 触发参数编号
+      required: false
+      example: PRM-001
+  response:
+    result:
+      type: array
+      title: 故障现象记录列表
+      items:
+        type: object
+        title: 故障现象记录
+        properties:
+          phenomenonCode:
+            type: string
+            title: 现象编码
+            example: PH-001
+          phenomenonName:
+            type: string
+            title: 现象名称
+            example: 货叉行程偏差
+          componentId:
+            type: string
+            title: 所属部件编号
+            example: CMP-001
+          triggerParameterId:
+            type: string
+            title: 触发参数编号
+            example: PRM-001
+          createdAt:
+            type: string
+            title: 创建时间
+            example: '2024-05-20 08:30:00'
+          updatedAt:
+            type: string
+            title: 更新时间
+            example: '2024-05-20 09:15:00'
+  related_concept: FaultPhenomenon
+  title: 查询故障现象
+  from_status: ''
+  to_status: ''
+- name: QueryFaultCause
+  description: 按原因编码、原因名称、所属现象编码任意组合（AND）筛选故障原因，返回原因记录数组；三个条件都不填时返回全量原因字典。只读，不改变任何数据。
+  op_type: query
+  params:
+    causeCode:
+      type: string
+      title: 原因编码
+      required: false
+      example: CA-001
+    causeName:
+      type: string
+      title: 原因名称
+      required: false
+      example: 货叉链条松动
+    phenomenonCode:
+      type: string
+      title: 所属现象编码
+      required: false
+      example: PH-001
+  response:
+    result:
+      type: array
+      title: 故障原因记录列表
+      items:
+        type: object
+        title: 故障原因记录
+        properties:
+          causeCode:
+            type: string
+            title: 原因编码
+            example: CA-001
+          causeName:
+            type: string
+            title: 原因名称
+            example: 货叉链条松动
+          recommendedMeasure:
+            type: string
+            title: 推荐维修措施
+            example: 停机检查并张紧货叉链条至规定张力，复测行程偏差
+          phenomenonCode:
+            type: string
+            title: 所属现象编码
+            example: PH-001
+          createdAt:
+            type: string
+            title: 创建时间
+            example: '2024-05-20 08:30:00'
+          updatedAt:
+            type: string
+            title: 更新时间
+            example: '2024-05-20 09:15:00'
+  related_concept: FaultCause
+  title: 查询故障原因
+  from_status: ''
+  to_status: ''
+- name: QueryFaultEvent
+  description: 按事件编号、设备编号、故障现象编码、故障原因编码任意组合（AND）筛选故障事件，返回事件记录数组；四个条件都不填时返回全量事件；结果默认按发生时间（occurredAt）倒序输出。只读，不改变任何数据。
+  op_type: query
+  params:
+    eventId:
+      type: string
+      title: 事件编号
+      required: false
+      example: EV-20240520-001
+    deviceId:
+      type: string
+      title: 设备编号
+      required: false
+      example: DEV-001
+    phenomenonCode:
+      type: string
+      title: 故障现象编码
+      required: false
+      example: PH-001
+    causeCode:
+      type: string
+      title: 故障原因编码
+      required: false
+      example: CA-001
+  response:
+    result:
+      type: array
+      title: 故障事件记录列表
+      items:
+        type: object
+        title: 故障事件记录
+        properties:
+          eventId:
+            type: string
+            title: 事件编号
+            example: EV-20240520-001
+          occurredAt:
+            type: string
+            title: 发生时间
+            example: '2024-05-20 09:12:30'
+          deviceId:
+            type: string
+            title: 设备编号
+            example: DEV-001
+          phenomenonCode:
+            type: string
+            title: 故障现象编码
+            example: PH-001
+          causeCode:
+            type: string
+            title: 故障原因编码
+            example: CA-001
+          createdAt:
+            type: string
+            title: 创建时间
+            example: '2024-05-20 09:12:35'
+          updatedAt:
+            type: string
+            title: 更新时间
+            example: '2024-05-20 09:12:35'
+  related_concept: FaultEvent
+  title: 查询故障事件
+  from_status: ''
+  to_status: ''
+- name: CreateFaultEvent
+  description: 为一次已判定的故障生成一条事件记录，写入事件编号、发生时间、设备编号、故障现象编码、故障原因编码；写入即生效，写入后事件不再被本 POC
+    修改，无处理状态与后续状态跃迁。
+  op_type: command
+  params:
+    eventId:
+      type: string
+      title: 事件编号
+      required: true
+      example: EV-20240520-001
+    occurredAt:
+      type: string
+      title: 发生时间
+      required: true
+      example: '2024-05-20 09:12:30'
+    deviceId:
+      type: string
+      title: 设备编号
+      required: true
+      example: DEV-001
+    phenomenonCode:
+      type: string
+      title: 故障现象编码
+      required: true
+      example: PH-001
+    causeCode:
+      type: string
+      title: 故障原因编码
+      required: true
+      example: CA-001
+  response:
+    result:
+      type: array
+      title: 故障事件记录列表
+      items:
+        type: object
+        title: 故障事件记录
+        properties:
+          eventId:
+            type: string
+            title: 事件编号
+            example: EV-20240520-001
+          occurredAt:
+            type: string
+            title: 发生时间
+            example: '2024-05-20 09:12:30'
+          deviceId:
+            type: string
+            title: 设备编号
+            example: DEV-001
+          phenomenonCode:
+            type: string
+            title: 故障现象编码
+            example: PH-001
+          causeCode:
+            type: string
+            title: 故障原因编码
+            example: CA-001
+          createdAt:
+            type: string
+            title: 创建时间
+            example: '2024-05-20 09:12:35'
+          updatedAt:
+            type: string
+            title: 更新时间
+            example: '2024-05-20 09:12:35'
+  related_concept: FaultEvent
+  title: 创建故障事件
+  from_status: ''
+  to_status: ''
+rules:
+- name: DeviceStatusAllowedRule
+  description: 用行为参数 deviceId 调用 QueryDevice 取唯一设备记录，将其 deviceId、status 作为 device
+    入参， 与场景配置常量 allowedStatuses 一并调用 checkDeviceStatusAllowed。 仅当 checkDeviceStatusAllowed.pass
+    为 true（即设备 status 为非空字符串，且与 allowedStatuses 中某个元素字符串完全相等，区分大小写、不做别名或模糊匹配）时， 允许执行
+    CreateFaultEvent 写入故障事件。 若 allowedStatuses 为空数组、device.status 缺失/null/空串或 status
+    不在清单内，函数返回 pass 为 false，规则一律不放行， 并将 reason（「允许清单为空」/「设备状态为空」/「当前状态不在允许清单内」）作为拒绝说明回传。
+    查询或函数执行失败时无法完成判断，不视为通过。
+  behavior: CreateFaultEvent
+  related_functions:
+  - checkDeviceStatusAllowed
+  title: 设备状态允许判定
+  position: 前置
+  data_supplements:
+  - QueryDevice
+  rule_design:
+    combine: and
+    groups:
+    - combine: and
+      conditions:
+      - function: checkDeviceStatusAllowed
+        field: pass
+        operator: eq
+        values:
+        - 'true'
+    pass_message: 设备状态在允许清单内，允许写入故障事件
+    fail_message: 设备状态不允许或无法判断，拒绝写入故障事件
+- name: PhenomenonUniqueMatchRule
+  description: 用行为参数 deviceId 经 QueryDevice 关联定位传感器编号集合，再由 QuerySensor 取传感器编号后按 sensorId
+    调用 QueryParameter 取参数记录集作为 parameterSet，将 parameterId、parameterName、currentValue、normalLowerLimit、normalUpperLimit、conditionTag、unit
+    原样传入； 调用 QueryFaultPhenomenon 取故障现象定义集作为 phenomenonSet，将 phenomenonCode、phenomenonName、componentId、triggerParameterId
+    原样传入； 以场景配置或外部采集入参 currentConditionTag 与 parameterSet 一并调用 judgeParameterExceed，得到
+    exceededCount、comparedCount、exceededItems、excludedParameterIds； 再取 exceededItems[].parameterId
+    组成 exceededParameterIds，与 phenomenonSet 调用 matchTriggeredPhenomenon，得到 matchedItems、matchedCount、unmatchedParameterIds、ambiguousParameterIds。
+    四项条件按 AND 组合，全部成立才允许执行 CreateFaultEvent：① judgeParameterExceed.exceededCount ≥
+    1；② matchTriggeredPhenomenon.matchedCount = 1； ③ unmatchedParameterIds 为空数组；④
+    ambiguousParameterIds 为空数组。 任一情形均不放行：exceededCount = 0（含 parameterSet 为空、currentConditionTag
+    缺失/null/空串、全部记录工况不匹配、或 currentValue 落在闭区间 [normalLowerLimit, normalUpperLimit]
+    内含等于边界）； matchedCount = 0（无现象可定位或 exceededParameterIds 为空）；matchedCount ≥ 2（单条越限参数命中多种现象致
+    ambiguousParameterIds 非空，或多条越限参数各命中不同现象）； unmatchedParameterIds 非空（即使 matchedCount
+    = 1 也不放行）。 失败说明可引用 exceededCount、comparedCount、excludedParameterIds、matchedCount、unmatchedParameterIds、ambiguousParameterIds、matchedItems[].phenomenonCode。
+    取数失败或函数执行失败时无法完成判断，不视为通过。
+  behavior: CreateFaultEvent
+  related_functions:
+  - judgeParameterExceed
+  - matchTriggeredPhenomenon
+  title: 越限参数唯一匹配现象
+  position: 前置
+  data_supplements:
+  - QueryParameter
+  - QueryFaultPhenomenon
+  rule_design:
+    combine: and
+    groups:
+    - combine: and
+      conditions:
+      - function: judgeParameterExceed
+        field: exceededCount
+        operator: gte
+        values:
+        - '1'
+      - function: matchTriggeredPhenomenon
+        field: matchedCount
+        operator: eq
+        values:
+        - '1'
+      - function: matchTriggeredPhenomenon
+        field: unmatchedParameterIds
+        operator: empty
+        values: []
+      - function: matchTriggeredPhenomenon
+        field: ambiguousParameterIds
+        operator: empty
+        values: []
+    pass_message: 越限参数唯一匹配到一条故障现象，允许创建
+    fail_message: 越限参数未唯一匹配现象，不允许创建
+- name: NoDuplicateEventRule
+  description: 取 CreateFaultEvent 入参的 eventId、occurredAt、deviceId、phenomenonCode、causeCode
+    作为 candidateEvent， 调用 QueryFaultEvent 取已有故障事件全量作为 existingEventSet（将 eventId、occurredAt、deviceId、phenomenonCode、causeCode
+    原样传入）， 与场景配置常量 windowMinutes（整数，单位为分钟）一并调用 checkDuplicateFaultEvent，取 pass 作为规则判据。
+    仅当 checkDuplicateFaultEvent.pass 为 true 时允许执行 CreateFaultEvent 写入事件。 pass 为 true
+    表示两类重复均不存在：① existingEventSet 中无 eventId 与待生成事件完全相等的记录； ② 无记录的 deviceId、phenomenonCode、causeCode
+    三字段全部相等且两条 occurredAt 的绝对时间差（按秒求差 ÷ 60，保留两位小数）≤ windowMinutes（含端点）。 pass 为 false
+    一律不放行，拒绝说明可引用 conflictCount、conflictingItems[].conflictType（取值 同编号 / 时间窗内重复）、eventId、timeDiffMinutes、windowStart、windowEnd。
+    pass 为 false 的来源包括存在冲突项，以及参数非法分支：windowMinutes 为负数或非整数、candidateEvent.occurredAt
+    无法按 yyyy-MM-dd HH:mm:ss 解析、 existingEventSet 中存在无法解析的 occurredAt（其编号列入 unparsableEventIds）；参数非法分支优先于空集分支。
+    existingEventSet 为空数组且参数合法时返回 pass 为 true、checkedCount = 0、conflictCount = 0，规则不构成拦阻。
+    时间格式统一 yyyy-MM-dd HH:mm:ss，不做时区换算，按字面时间比较。取数失败或函数执行失败时无法完成判断，不视为通过。
+  behavior: CreateFaultEvent
+  related_functions:
+  - checkDuplicateFaultEvent
+  title: 时间窗内不重复生成事件
+  position: 前置
+  data_supplements:
+  - QueryFaultEvent
+  rule_design:
+    combine: and
+    groups:
+    - combine: and
+      conditions:
+      - function: checkDuplicateFaultEvent
+        field: pass
+        operator: eq
+        values:
+        - 'true'
+    pass_message: 无重复事件，允许生成故障事件
+    fail_message: 存在重复或参数非法，拒绝生成事件

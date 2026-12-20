@@ -1,0 +1,62 @@
+{
+  "servers": [
+    {
+      "name": "deviceaction",
+      "transport": "http",
+      "title": "设备运维本体行为",
+      "description": "提供设备查询、异常信息查询以及异常上报等服务",
+      "url": "http://localhost:8025/mcp",
+      "headers": {
+        "X-MCP-Token": "7EoPpEtCZZw7c1ZyDmB1CCeRdeW-ynMq"
+      },
+      "allowed_tools": [
+        "QueryComponent",
+        "QueryDevice",
+        "QuerySensor",
+        "QueryParameter",
+        "QueryFaultPhenomenon",
+        "QueryFaultCause",
+        "QueryFaultEvent",
+        "CreateFaultEvent"
+      ]
+    },
+    {
+      "name": "devicefunction",
+      "transport": "http",
+      "title": "设备运维本体函数",
+      "description": "提供设备维护相关的检查和计算服务",
+      "url": "http://localhost:8020/mcp",
+      "headers": {
+        "X-MCP-Token": "B9xC-55gSycaEuElL2YKi7bX_dV-uRjG"
+      },
+      "allowed_tools": [
+        "judgeParameterExceed",
+        "matchTriggeredPhenomenon",
+        "checkPhenomenonComponentConsistency",
+        "checkDuplicateFaultEvent",
+        "checkDeviceStatusAllowed"
+      ]
+    },
+    {
+      "name": "onto_common_functions",
+      "transport": "http",
+      "description": "本体公共函数",
+      "url": "http://localhost:8007/mcp",
+      "allowed_tools": [
+        "getCurrentDate",
+        "dateAdd",
+        "dateDiff",
+        "getWeekday",
+        "filterData",
+        "aggregateData",
+        "groupReduce",
+        "max",
+        "min",
+        "average",
+        "median",
+        "std",
+        "lastRecord"
+      ]
+    }
+  ]
+}

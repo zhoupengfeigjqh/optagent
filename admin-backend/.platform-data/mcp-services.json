@@ -22,6 +22,31 @@
       "headers": {},
       "updated_at": "2026-12-20T03:31:51.108Z"
     },
+    "kitting": {
+      "name": "kitting",
+      "title": "齐套理货",
+      "description": "齐套缺口、共现分析和理货优化",
+      "transport": "http",
+      "url": "http://127.0.0.1:8108/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {
+        "kitting_preparation": {
+          "workbook_path": "url",
+          "inventory_path": "url"
+        }
+      },
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "kitting_preparation"
+      ],
+      "tool_labels": {
+        "kitting_preparation": "齐套理货"
+      },
+      "headers": {},
+      "updated_at": "2026-12-20T04:43:47.333Z"
+    },
     "jev": {
       "name": "jev",
       "description": "快速决策模型",
@@ -209,6 +234,57 @@
         "X-MCP-Token": "Tkm5LHP6J1SJ2c2RSiRuwcS6XFDNGIdj"
       },
       "updated_at": "2026-11-24T09:01:43.827Z"
+    },
+    "devicefunction": {
+      "name": "devicefunction",
+      "title": "设备运维本体函数",
+      "description": "提供设备维护相关的检查和计算服务",
+      "transport": "http",
+      "url": "http://localhost:8020/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {},
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "judgeParameterExceed",
+        "matchTriggeredPhenomenon",
+        "checkPhenomenonComponentConsistency",
+        "checkDuplicateFaultEvent",
+        "checkDeviceStatusAllowed"
+      ],
+      "tool_labels": {},
+      "headers": {
+        "X-MCP-Token": "B9xC-55gSycaEuElL2YKi7bX_dV-uRjG"
+      },
+      "updated_at": "2026-12-20T07:41:17.517Z"
+    },
+    "deviceaction": {
+      "name": "deviceaction",
+      "title": "设备运维本体行为",
+      "description": "提供设备查询、异常信息查询以及异常上报等服务",
+      "transport": "http",
+      "url": "http://localhost:8025/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {},
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "QueryComponent",
+        "QueryDevice",
+        "QuerySensor",
+        "QueryParameter",
+        "QueryFaultPhenomenon",
+        "QueryFaultCause",
+        "QueryFaultEvent",
+        "CreateFaultEvent"
+      ],
+      "tool_labels": {},
+      "headers": {
+        "X-MCP-Token": "7EoPpEtCZZw7c1ZyDmB1CCeRdeW-ynMq"
+      },
+      "updated_at": "2026-12-20T07:41:08.380Z"
     }
   }
 }

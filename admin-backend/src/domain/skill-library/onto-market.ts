@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ApiError } from '../api-error.js';
 import { ERROR_CODES } from '../error-codes.js';
+import { resolveMarketOntologyDir } from '../onto-market-layout.js';
 import { DEFAULT_ARCHIVE_LIMITS, type ArchiveLimits } from './archive.js';
 import type { SkillInstallResult, SkillLibraryService } from './install.js';
 import { parseSkillMetadata } from './metadata.js';
@@ -131,7 +132,15 @@ function scanMarketSkills(root: string): OntoMarketItem[] {
     for (const ontologyEntry of fs.readdirSync(scenarioDir, { withFileTypes: true })) {
       if (!ontologyEntry.isDirectory()) continue;
       if (ontologyEntry.name.startsWith('.') || ontologyEntry.name === '__pycache__') continue;
-      const skillsDir = path.join(scenarioDir, ontologyEntry.name, MARKET_SKILLS_DIR);
+      // 技能在 optonto 侧位于生效版本目录下；版本不可用时该本体无可导入技能
+      // （本体市场的扫描会为它给出可读的 invalid 原因，这里不重复报错）
+      let skillsDir: string;
+      try {
+        const { dir } = resolveMarketOntologyDir(root, scenarioEntry.name, ontologyEntry.name);
+        skillsDir = path.join(dir, MARKET_SKILLS_DIR);
+      } catch {
+        continue;
+      }
       if (!fs.existsSync(skillsDir)) continue;
       for (const skillEntry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
         if (!skillEntry.isDirectory() || skillEntry.name.startsWith('.')) continue;
@@ -220,10 +229,9 @@ export function readMarketSkillPackage(
   entries: Array<{ path: string; size: number }>;
   hash: string;
 } {
-  assertSafeSegment('场景名', ref.scenario);
-  assertSafeSegment('本体名', ref.ontology);
   assertSafeSegment('技能目录名', ref.skill);
-  const skillDir = path.join(root, ref.scenario, ref.ontology, MARKET_SKILLS_DIR, ref.skill);
+  const { dir: ontologyDir } = resolveMarketOntologyDir(root, ref.scenario, ref.ontology);
+  const skillDir = path.join(ontologyDir, MARKET_SKILLS_DIR, ref.skill);
   const resolvedRoot = path.resolve(root);
   if (!path.resolve(skillDir).startsWith(resolvedRoot + path.sep)) {
     throw invalid(`路径越界（本体市场目录之外）：${ref.scenario}/${ref.ontology}/${ref.skill}`);

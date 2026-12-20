@@ -336,3 +336,27 @@ describe('本体市场来源的技能只读（2026-10-03，FR-062）', () => {
     expect(res.json().size).toBeGreaterThan(0);
   });
 });
+
+describe('optonto 版本化市场布局', () => {
+  it('技能从 active_version 目录下的 skills 列出并导入，忽略根层遗留技能', async () => {
+    await setup(true);
+    const base = path.join(marketDir!, '生产调度', '原材料采购和库存');
+    const versioned = path.join(base, 'versions', 'v1.1', 'skills', 'raw-material-inventory');
+    fs.mkdirSync(versioned, { recursive: true });
+    fs.writeFileSync(path.join(base, 'meta.json'), JSON.stringify({ active_version: 'v1.1' }));
+    fs.writeFileSync(path.join(versioned, 'SKILL.md'), SKILL_MD.replace('正文', '版本化正文'));
+
+    const listing = await fx.app.inject({ method: 'GET', url: '/api/admin/skills/onto-market' });
+    expect(listing.statusCode).toBe(200);
+    expect(listing.json().items).toHaveLength(1);
+    expect(listing.json().items[0]).toMatchObject({
+      name: 'raw-material-inventory',
+      status: 'new',
+    });
+
+    const installed = await install('生产调度', '原材料采购和库存', 'raw-material-inventory');
+    expect(installed.statusCode).toBe(201);
+    const saved = path.join(fx.platformDataDir, 'skills', 'raw-material-inventory', 'SKILL.md');
+    expect(fs.readFileSync(saved, 'utf8')).toContain('版本化正文');
+  });
+});
