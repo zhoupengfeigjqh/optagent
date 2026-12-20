@@ -17,10 +17,21 @@ export const AGENT_DESIGN_TABS = [
   { id: 'mcp', label: 'MCP 服务' },
   { id: 'skills', label: 'SKILL' },
   { id: 'ontologies', label: '本体' },
+  { id: 'knowledge', label: '知识库' },
   { id: 'scenario', label: '文件空间场景' },
 ] as const
 
 export type AgentDesignTab = (typeof AGENT_DESIGN_TABS)[number]['id']
+
+export const KNOWLEDGE_MODE_DEFAULT = 'vector' as const
+export const KNOWLEDGE_TOP_K_DEFAULT = 5
+export const KNOWLEDGE_TOP_K_MIN = 1
+export const KNOWLEDGE_TOP_K_MAX = 30
+export const KNOWLEDGE_BASES_MAX = 20
+export const KNOWLEDGE_THRESHOLD_MIN = 0
+export const KNOWLEDGE_THRESHOLD_MAX = 1
+export const KNOWLEDGE_THRESHOLD_DEFAULT = 0.5
+export const KNOWLEDGE_THRESHOLD_STEP = 0.01
 
 export const PREDEFINED_DATA_PREP_DIRS = ['算法规则'] as const
 

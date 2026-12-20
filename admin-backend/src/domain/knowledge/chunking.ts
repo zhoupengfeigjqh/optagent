@@ -66,7 +66,7 @@ export function normalizeChunkRule(input: unknown, fallback: ChunkRule = DEFAULT
   return { mode, max_tokens: maxTokens, overlap, separator, min_tokens: minTokens };
 }
 
-export interface RawChunk {
+interface RawChunk {
   text: string;
   tokens: number;
 }
@@ -84,9 +84,20 @@ function finalize(pieces: string[], rule: ChunkRule): RawChunk[] {
     if (tokens < rule.min_tokens) continue;
     out.push({ text, tokens });
   }
-  if (out.length === 0) {
-    const whole = pieces.join('\n').trim();
-    if (whole !== '') out.push({ text: whole, tokens: estimateTokens(whole) });
+  return out;
+}
+
+/** 段落模式：只按空行分段；单个超长段落按 max_tokens 再按句拆（不重叠） */
+function splitParagraphs(text: string, rule: ChunkRule): string[] {
+  const out: string[] = [];
+  for (const part of text.split(/\n\s*\n/)) {
+    const trimmed = part.trim();
+    if (trimmed === '') continue;
+    if (estimateTokens(trimmed) > rule.max_tokens) {
+      out.push(...splitByToken(trimmed, { ...rule, overlap: 0 }));
+    } else {
+      out.push(trimmed);
+    }
   }
   return out;
 }
@@ -126,13 +137,13 @@ function splitByToken(text: string, rule: ChunkRule): string[] {
   return out;
 }
 
-/** 按规则切片。返回的切片文本已 trim，且过滤掉过短碎片（至少保留 1 片） */
+/** 按规则切片。返回的切片文本已 trim，过短碎片被过滤；全部被过滤时返回空数组 */
 export function splitChunks(text: string, rule: ChunkRule): RawChunk[] {
   const source = normalizeSource(text);
   if (source.trim() === '') return [];
 
   if (rule.mode === 'paragraph') {
-    return finalize(source.split(/\n\s*\n|\n/), rule);
+    return finalize(splitParagraphs(source, rule), rule);
   }
   if (rule.mode === 'custom') {
     const separator = rule.separator === '' ? '\n' : rule.separator;

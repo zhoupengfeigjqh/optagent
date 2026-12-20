@@ -3,19 +3,15 @@ import { toErrorInfo, toUserMessage } from './error-message'
 
 export const CHUNK_MODE_OPTIONS: ReadonlyArray<{ id: KbChunkMode; label: string; hint: string }> = [
   { id: 'token', label: '定量切片', hint: '按 token 数量切分，可配重叠窗口' },
-  { id: 'paragraph', label: '段落切片', hint: '按自然段落 / 换行切分' },
+  { id: 'paragraph', label: '段落切片', hint: '按空行分段，超长段落再按句切分' },
   { id: 'custom', label: '自定义切片', hint: '按指定分隔符切分' },
 ]
 
 export const SEARCH_MODE_OPTIONS: ReadonlyArray<{ id: KbSearchMode; label: string; hint: string }> = [
-  { id: 'keyword', label: '关键词检索', hint: 'BM25 词法匹配' },
-  { id: 'vector', label: '向量检索', hint: '摘要优先、切片兜底' },
-  { id: 'hybrid', label: '混合检索', hint: '两路召回 + RRF 融合（默认）' },
+  { id: 'keyword', label: '关键词检索', hint: 'BM25词法匹配' },
+  { id: 'vector', label: '向量检索', hint: '摘要与正文两路召回  ' },
+  { id: 'hybrid', label: '混合检索', hint: '关键词与向量两路召回' },
 ]
-
-export function chunkModeLabel(mode: KbChunkMode): string {
-  return CHUNK_MODE_OPTIONS.find((item) => item.id === mode)?.label ?? mode
-}
 
 export function searchModeLabel(mode: KbSearchMode): string {
   return SEARCH_MODE_OPTIONS.find((item) => item.id === mode)?.label ?? mode
@@ -26,7 +22,7 @@ export function describeRule(rule: ChunkRule): string {
   if (rule.mode === 'token') {
     return `定量切片 · ${rule.max_tokens} token / 重叠 ${rule.overlap}`
   }
-  if (rule.mode === 'paragraph') return '段落切片 · 按段落/换行'
+  if (rule.mode === 'paragraph') return `段落切片 · 上限 ${rule.max_tokens} token / 最小 ${rule.min_tokens}`
   return `自定义切片 · 分隔符 ${JSON.stringify(rule.separator)}`
 }
 

@@ -13,6 +13,6 @@ if not exist ".venv\Scripts\python.exe" (
 if not exist ".env.local" (
   echo [WARN] .env.local not found: will use defaults (Milvus at 127.0.0.1:19530). Copy .env.example to .env.local and edit it.
 )
-echo Starting knowledge-service on http://127.0.0.1:8105 (REST + MCP /mcp)...
+echo Starting knowledge-service on http://127.0.0.1:8105 (REST)...
 ".venv\Scripts\python.exe" -m app.main
 pause

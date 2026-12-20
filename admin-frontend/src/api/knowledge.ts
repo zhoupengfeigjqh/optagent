@@ -10,7 +10,6 @@ import type {
   KbSearchResult,
   KbServiceStatus,
   KbTask,
-  KbTaskListResponse,
   KnowledgeBase,
   KnowledgeDetail,
   KnowledgeListItem,
@@ -33,7 +32,11 @@ export const knowledgeApi = {
     return http.get<KbServiceStatus>('/api/admin/knowledge/service-status')
   },
 
-  create(body: { name: string; description?: string; chunk_rule?: ChunkRule }): Promise<KnowledgeBase> {
+  create(body: {
+    name: string
+    description?: string
+    chunk_rule?: ChunkRule
+  }): Promise<KnowledgeBase> {
     return http.post<KnowledgeBase>('/api/admin/knowledge', body)
   },
 
@@ -41,7 +44,10 @@ export const knowledgeApi = {
     return http.get<KnowledgeDetail>(kbPath(name))
   },
 
-  update(name: string, body: { description?: string; chunk_rule?: ChunkRule }): Promise<KnowledgeBase> {
+  update(
+    name: string,
+    body: { description?: string; chunk_rule?: ChunkRule },
+  ): Promise<KnowledgeBase> {
     return http.put<KnowledgeBase>(kbPath(name), body)
   },
 
@@ -76,13 +82,15 @@ export const knowledgeApi = {
     return http.del<void>(filePath(name, fileId))
   },
 
-  listTasks(name: string): Promise<KbTaskListResponse> {
-    return http.get<KbTaskListResponse>(`${kbPath(name)}/tasks`)
-  },
-
   search(
     name: string,
-    body: { query: string; mode: KbSearchMode; top_k?: number },
+    body: {
+      query: string
+      mode: KbSearchMode
+      top_k: number
+      summary_threshold: number
+      text_threshold: number
+    },
   ): Promise<KbSearchResult> {
     return http.post<KbSearchResult>(`${kbPath(name)}/search`, body)
   },

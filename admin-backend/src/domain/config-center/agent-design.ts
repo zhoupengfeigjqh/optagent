@@ -7,6 +7,14 @@ import type { ReferenceIndex } from './reference-index.js';
 import { isSafeName } from './naming.js';
 import { normalizeScenario, scenarioFields, scenarioUploads, type AgentScenario } from './scenario.js';
 import {
+  normalizeKnowledgeBases,
+  normalizeKnowledgeSearch,
+  withKnowledgeDefaults,
+  type KnowledgeSearchConfig,
+} from './agent-knowledge.js';
+
+export type { KnowledgeSearchConfig } from './agent-knowledge.js';
+import {
   describeSoul,
   fromLegacySoul,
   isSoulDesign,
@@ -30,6 +38,8 @@ export interface AgentDesignDocument {
   mcp_services: string[];
   skills: string[];
   ontologies: string[];
+  knowledge_bases: string[];
+  knowledge_search: KnowledgeSearchConfig;
   scenario: AgentScenario;
   updated_at: string;
 }
@@ -65,6 +75,8 @@ export interface AgentInputRaw {
   mcp_services?: unknown;
   skills?: unknown;
   ontologies?: unknown;
+  knowledge_bases?: unknown;
+  knowledge_search?: unknown;
   scenario?: unknown;
 }
 
@@ -92,10 +104,13 @@ export function validateAgentInput(
   const mcpServices = normalizeNameList(raw.mcp_services, 'mcp_services');
   const skills = normalizeNameList(raw.skills, 'skills');
   const ontologies = normalizeOntologyList(raw.ontologies);
+  const knowledgeBases = normalizeKnowledgeBases(raw.knowledge_bases);
+  const knowledgeSearch = normalizeKnowledgeSearch(raw.knowledge_search);
 
   rejectUnknown(mcpServices, options.index.mcpServices, 'MCP 服务', '平台 MCP 服务列表（FR-043）');
   rejectUnknown(skills, options.index.skills, 'SKILL', '共享技能库（FR-036）');
   rejectUnknown(ontologies, options.index.ontologies, '本体', '本体库（FR-058）');
+  rejectUnknown(knowledgeBases, options.index.knowledgeBases, '知识库', '平台知识库列表');
 
   // 已挂载 MCP 服务的可见工具，因此必须放在三类引用校验**之后**
   const soul = normalizeSoulDesign(raw.soul, {
@@ -108,6 +123,8 @@ export function validateAgentInput(
     mcp_services: mcpServices,
     skills,
     ontologies,
+    knowledge_bases: knowledgeBases,
+    knowledge_search: knowledgeSearch,
     scenario: normalizeScenario(raw.scenario),
   };
 }
@@ -205,6 +222,7 @@ export class AgentDesignService {
       mcp_services: doc.mcp_services,
       skills: doc.skills,
       ontologies: doc.ontologies ?? [],
+      knowledge_bases: doc.knowledge_bases ?? [],
     }));
   }
 
@@ -220,7 +238,9 @@ export class AgentDesignService {
   private static withDefaults(doc: AgentDesignDocument): AgentDesignDocument {
     return AgentDesignService.withSoulDefaults(
       AgentDesignService.withOntologyDefaults(
-        AgentDesignService.withScenarioDefaults(AgentDesignService.withoutLegacyFields(doc)),
+        AgentDesignService.withScenarioDefaults(
+          withKnowledgeDefaults(AgentDesignService.withoutLegacyFields(doc)),
+        ),
       ),
     );
   }

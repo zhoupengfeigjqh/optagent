@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { FileReference, WorkspaceSpace } from '../../api/types'
-import { isFlatSpace, spaceFileCount, spaceSubDirs } from '../../utils/space'
+import { isFlatSpace, spaceFileCount, spaceRootDir, spaceSubDirs } from '../../utils/space'
 import BaseIcon from '../common/BaseIcon.vue'
 import LoadingDots from '../common/LoadingDots.vue'
 import WorkspaceFileList from './WorkspaceFileList.vue'
@@ -57,49 +57,56 @@ function isDirExpanded(dir: string): boolean {
       <div v-if="isSpaceExpanded(space.name)" class="workspace-tree__nest">
         <template v-if="isFlatSpace(space)">
           <WorkspaceFileList
-            v-if="space.dirs.length > 0 && space.dirs[0].files.length > 0"
-            :dir="space.dirs[0].dir"
-            :files="space.dirs[0].files"
+            v-if="(spaceRootDir(space)?.files.length ?? 0) > 0"
+            :dir="spaceRootDir(space)?.dir ?? space.name"
+            :files="spaceRootDir(space)?.files ?? []"
             @preview="emit('preview', $event)"
             @download="emit('download', $event)"
             @remove="emit('remove', $event)"
           />
-          <p v-else class="workspace-tree__hint workspace-tree__empty">该空间暂无文件</p>
+          <p
+            v-else-if="spaceSubDirs(space).length === 0"
+            class="workspace-tree__hint workspace-tree__empty"
+          >
+            该空间暂无文件
+          </p>
         </template>
 
-        <template v-else-if="spaceSubDirs(space).length > 0">
-          <ul class="workspace-tree__dirs">
-            <li v-for="dir in spaceSubDirs(space)" :key="dir.dir" class="workspace-tree__dir">
-              <button
-                type="button"
-                class="workspace-tree__dir-toggle"
-                :aria-expanded="isDirExpanded(dir.dir)"
-                @click="emit('toggle-dir', dir.dir)"
-              >
-                <BaseIcon
-                  :name="isDirExpanded(dir.dir) ? 'chevron-down' : 'chevron-right'"
-                  :size="14"
-                />
-                <BaseIcon name="folder" :size="14" />
-                <span class="workspace-tree__name">{{ dir.label }}</span>
-                <span class="workspace-tree__count">{{ dir.files.length }}</span>
-              </button>
+        <ul v-if="spaceSubDirs(space).length > 0" class="workspace-tree__dirs">
+          <li v-for="dir in spaceSubDirs(space)" :key="dir.dir" class="workspace-tree__dir">
+            <button
+              type="button"
+              class="workspace-tree__dir-toggle"
+              :aria-expanded="isDirExpanded(dir.dir)"
+              @click="emit('toggle-dir', dir.dir)"
+            >
+              <BaseIcon
+                :name="isDirExpanded(dir.dir) ? 'chevron-down' : 'chevron-right'"
+                :size="14"
+              />
+              <BaseIcon name="folder" :size="14" />
+              <span class="workspace-tree__name">{{ dir.label }}</span>
+              <span class="workspace-tree__count">{{ dir.files.length }}</span>
+            </button>
 
-              <div v-if="isDirExpanded(dir.dir)" class="workspace-tree__nest">
-                <WorkspaceFileList
-                  v-if="dir.files.length > 0"
-                  :dir="dir.dir"
-                  :files="dir.files"
-                  @preview="emit('preview', $event)"
-                  @download="emit('download', $event)"
-                  @remove="emit('remove', $event)"
-                />
-                <p v-else class="workspace-tree__hint workspace-tree__empty">该目录暂无文件</p>
-              </div>
-            </li>
-          </ul>
-        </template>
-        <p v-else class="workspace-tree__hint workspace-tree__empty">
+            <div v-if="isDirExpanded(dir.dir)" class="workspace-tree__nest">
+              <WorkspaceFileList
+                v-if="dir.files.length > 0"
+                :dir="dir.dir"
+                :files="dir.files"
+                @preview="emit('preview', $event)"
+                @download="emit('download', $event)"
+                @remove="emit('remove', $event)"
+              />
+              <p v-else class="workspace-tree__hint workspace-tree__empty">该目录暂无文件</p>
+            </div>
+          </li>
+        </ul>
+
+        <p
+          v-if="!isFlatSpace(space) && spaceSubDirs(space).length === 0"
+          class="workspace-tree__hint workspace-tree__empty"
+        >
           该数字人未开放「数据准备」目录
         </p>
       </div>

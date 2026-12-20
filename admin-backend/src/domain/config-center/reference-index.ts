@@ -13,6 +13,7 @@ export interface ReferenceIndex {
    * `ontology/{场景}/{本体}/` 的两段完全一致；同名本体可存在于不同场景，故不能只用本体名。
    */
   ontologies: ReadonlySet<string>;
+  knowledgeBases: ReadonlySet<string>;
   mcpTools: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
@@ -20,6 +21,7 @@ export interface ReferenceIndexInput {
   mcpServices: Iterable<string>;
   skills: Iterable<string>;
   ontologies?: Iterable<string>;
+  knowledgeBases?: Iterable<string>;
   mcpTools?: Iterable<readonly [string, Iterable<string>]>;
 }
 
@@ -28,6 +30,7 @@ export function createReferenceIndex(input: ReferenceIndexInput): ReferenceIndex
     mcpServices: new Set(input.mcpServices),
     skills: new Set(input.skills),
     ontologies: new Set(input.ontologies ?? []),
+    knowledgeBases: new Set(input.knowledgeBases ?? []),
     mcpTools: new Map([...(input.mcpTools ?? [])].map(([name, tools]) => [name, new Set(tools)])),
   };
 }

@@ -1,5 +1,13 @@
 import type { SoulDesign, SoulStarter, SoulStarterTool } from './soul'
+import type { KbSearchMode } from './knowledge-types'
 export type { SoulDesign, SoulStarter, SoulStarterTool }
+
+export interface KnowledgeSearchConfig {
+  mode: KbSearchMode
+  top_k: number
+  summary_threshold: number
+  text_threshold: number
+}
 
 export const SCENARIO_FIELD_TYPES = [
   'string',
@@ -51,6 +59,8 @@ export interface AgentDesign {
   mcp_services: string[]
   skills: string[]
   ontologies: string[]
+  knowledge_bases?: string[]
+  knowledge_search?: KnowledgeSearchConfig
   scenario: AgentScenario
   abnormal: boolean
   abnormal_reason: string | null
@@ -64,6 +74,8 @@ export interface AgentDesignPayload {
   mcp_services: string[]
   skills: string[]
   ontologies: string[]
+  knowledge_bases?: string[]
+  knowledge_search?: KnowledgeSearchConfig
   scenario: AgentScenario
   revision?: number
 }

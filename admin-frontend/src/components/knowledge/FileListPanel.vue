@@ -7,7 +7,13 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { knowledgeApi } from '../../api/knowledge'
 import type { ChunkRule, KbFile } from '../../api/knowledge-types'
-import { ACCEPT_EXTENSIONS, formatBytes, formatTime, isBusyStatus, readableError } from '../../utils/knowledge'
+import {
+  ACCEPT_EXTENSIONS,
+  formatBytes,
+  formatTime,
+  isBusyStatus,
+  readableError,
+} from '../../utils/knowledge'
 import ConfirmDialog from '../common/ConfirmDialog.vue'
 import StatusBadge from '../common/StatusBadge.vue'
 import ChunkRuleDialog from './ChunkRuleDialog.vue'
@@ -16,7 +22,6 @@ import FileChunksDialog from './FileChunksDialog.vue'
 const props = defineProps<{
   kbName: string
   kbRule: ChunkRule
-  uploadRoot: string
 }>()
 
 const emit = defineEmits<{
@@ -90,7 +95,8 @@ async function onPick(event: Event): Promise<void> {
   uploadBusy.value = false
   uploadingName.value = ''
 
-  if (uploaded.length > 0) emit('announce', `已上传 ${uploaded.length} 个文件：${uploaded.join('、')}`)
+  if (uploaded.length > 0)
+    emit('announce', `已上传 ${uploaded.length} 个文件：${uploaded.join('、')}`)
   if (failed.length > 0) emit('announce', `上传失败：${failed.join('；')}`)
   await loadFiles()
   emit('changed')
@@ -117,7 +123,12 @@ async function submitRule(payload: { rule: ChunkRule; follow: boolean }): Promis
   if (!target) return
   try {
     await knowledgeApi.updateFileRule(props.kbName, target.id, payload.follow ? null : payload.rule)
-    emit('announce', payload.follow ? `${target.name} 已改为跟随知识库默认切片规则` : `${target.name} 切片规则已保存`)
+    emit(
+      'announce',
+      payload.follow
+        ? `${target.name} 已改为跟随知识库默认切片规则`
+        : `${target.name} 切片规则已保存`,
+    )
     await loadFiles(false)
     emit('changed')
   } catch (err) {
@@ -167,7 +178,9 @@ watch(
   <section class="file-panel" aria-label="文件列表">
     <div class="file-panel__toolbar">
       <p class="file-panel__location">
-        <span class="file-panel__hint">本知识库支持图片 / PDF / Word / Excel / PPT / HTML / TXT，单文件 ≤ 5MB</span>
+        <span class="file-panel__hint"
+          >本知识库支持图片 / PDF / Word / Excel / PPT / HTML / TXT，单文件 ≤ 5MB</span
+        >
       </p>
       <input
         ref="fileInput"
@@ -190,7 +203,9 @@ watch(
     </p>
 
     <table v-else class="file-table">
-      <caption class="visually-hidden">知识库文件列表</caption>
+      <caption class="visually-hidden">
+        知识库文件列表
+      </caption>
       <thead>
         <tr>
           <th scope="col">文件名</th>
@@ -219,7 +234,12 @@ watch(
           <td class="file-table__meta">{{ formatTime(file.uploaded_at) }}</td>
           <td>
             <div class="file-table__actions">
-              <button type="button" class="btn" :disabled="!canSlice(file)" @click="startSlice(file)">
+              <button
+                type="button"
+                class="btn"
+                :disabled="!canSlice(file)"
+                @click="startSlice(file)"
+              >
                 {{ file.status === 'ready' ? '重新切片' : '启动切片' }}
               </button>
               <button type="button" class="btn" @click="openChunks(file)">查看切片</button>
@@ -241,7 +261,11 @@ watch(
       @submit="submitRule"
     />
 
-    <FileChunksDialog v-model:open="chunksOpen" :kb-name="kbName" :file-id="chunksTarget?.id ?? null" />
+    <FileChunksDialog
+      v-model:open="chunksOpen"
+      :kb-name="kbName"
+      :file-id="chunksTarget?.id ?? null"
+    />
 
     <ConfirmDialog
       v-model:open="removeOpen"

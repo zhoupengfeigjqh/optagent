@@ -10,7 +10,8 @@ import { ApiError } from '../domain/api-error.js';
 import { markAudit } from '../domain/audit.js';
 import { ERROR_CODES } from '../domain/error-codes.js';
 import { normalizePage } from '../domain/paging.js';
-import type { KbFileRecord, KbTaskRecord } from '../domain/knowledge/types.js';
+import { agentsReferencingKnowledge } from '../domain/config-center/references.js';
+import type { KbTaskRecord } from '../domain/knowledge/types.js';
 
 export function registerKnowledgeRoutes(app: FastifyInstance, ctx: AppContext): void {
   const kb = ctx.knowledge;
@@ -69,6 +70,15 @@ export function registerKnowledgeRoutes(app: FastifyInstance, ctx: AppContext): 
 
   app.delete('/api/admin/knowledge/:name', async (req, reply) => {
     const { name } = req.params as { name: string };
+    store.requireKb(name);
+    const agents = agentsReferencingKnowledge(ctx.agents.refSources(), name);
+    if (agents.length > 0) {
+      throw new ApiError(
+        ERROR_CODES.ADM_KB_IN_USE,
+        `知识库「${name}」被数字人「${agents.join('」「')}」引用，请先解除引用后再删除`,
+        { agents },
+      );
+    }
     await kb.removeKb(name);
     markAudit(req, { target: name });
     return reply.status(204).send();
@@ -117,7 +127,6 @@ export function registerKnowledgeRoutes(app: FastifyInstance, ctx: AppContext): 
       effective_rule: record.rule_override ?? kbRecord.chunk_rule,
       rule_source: record.rule_override === null ? 'kb' : 'file',
       chunks: chunkDoc?.chunks ?? [],
-      embedding: chunkDoc?.embedding ?? null,
       labeled_by: chunkDoc?.labeled_by ?? null,
       generated_at: chunkDoc?.generated_at ?? null,
     };
@@ -167,22 +176,5 @@ export function registerKnowledgeRoutes(app: FastifyInstance, ctx: AppContext): 
     const { name } = req.params as { name: string };
     const body = (req.body ?? {}) as Record<string, unknown>;
     return kb.search(name, body);
-  });
-
-  /* ---------- 单文件切片状态（供前端轮询的轻量入口） ---------- */
-
-  app.get('/api/admin/knowledge/:name/files/:fileId/status', async (req) => {
-    const { name, fileId } = req.params as { name: string; fileId: string };
-    const file: KbFileRecord = store.requireFile(name, fileId);
-    const task = store
-      .listTasks(name)
-      .filter((item) => item.file_id === fileId)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-    return {
-      status: file.status,
-      chunk_count: file.chunk_count,
-      note: file.note,
-      task: task ?? null,
-    };
   });
 }

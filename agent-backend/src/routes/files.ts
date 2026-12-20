@@ -2,9 +2,10 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../context.js';
 import { getCurrentUser } from '../domain/current-user.js';
-import { ScenarioNotConfiguredError, SPACE_PREP, loadScenario } from '../domain/dirs.js';
+import { ScenarioNotConfiguredError, PRODUCED_DIR, SPACE_PREP, loadScenario } from '../domain/dirs.js';
 import { buildWorkspaceView } from '../domain/workspace-view.js';
 import { FileAccess, PermissionError } from '../domain/file-access.js';
+import { META_SUFFIX, metaFilename } from '../domain/produced.js';
 import { xlsxToSheets, type PreviewWorkbook } from '../domain/preview/xlsx-sheets.js';
 import { parseRuleFile, RULES_SUBDIR } from '../domain/rule-file.js';
 import { ApiError } from '../server.js';
@@ -252,16 +253,22 @@ export function registerFileRoutes(app: FastifyInstance, ctx: AppContext): void 
     const userId = getCurrentUser().userId;
     const { dir, filename } = req.query as { dir: string; filename: string };
     const agent = currentAgentFor(ctx, userId);
-    const target = checkDir(ctx, userId, agent, dir);
+    // 读方向口径放行 `临时空间/后台产出`：文件空间里可见即可清理
+    const target = checkDirRead(ctx, userId, agent, dir);
     if (filename !== path.basename(filename) || filename.includes('..')) {
       throw new ApiError(400, 'VALIDATION_FAILED', `非法文件名: ${filename}`);
     }
+    const access = fileAccessFor(ctx, userId, agent);
     try {
-      await fileAccessFor(ctx, userId, agent).remove(`${target.relPath}/${filename}`);
+      await access.remove(`${target.relPath}/${filename}`);
     } catch (err) {
       if (err instanceof PermissionError)
         throw new ApiError(404, 'FILE_NOT_FOUND', `文件不存在或已被清理: ${dir}/${filename}`);
       throw err;
+    }
+    // 清理后台产出时同步删除对应的 `.meta.json`，避免「后台产出」入口留下悬空记录
+    if (target.relPath === PRODUCED_DIR && !filename.endsWith(META_SUFFIX)) {
+      await access.remove(`${PRODUCED_DIR}/${metaFilename(filename)}`).catch(() => {});
     }
     return { dir: target.relPath, filename, deleted: true };
   });

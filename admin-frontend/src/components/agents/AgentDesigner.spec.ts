@@ -104,7 +104,7 @@ describe('AgentDesigner', () => {
   it('配置以分区（页签）承载，导航深度不超过两级（FR-016、FR-053）', () => {
     const wrapper = mountDesigner()
     const tabs = wrapper.findAll('[role="tab"]').map((t) => t.text())
-    expect(tabs).toEqual(['SOUL', 'MCP 服务', 'SKILL', '本体', '文件空间场景'])
+    expect(tabs).toEqual(['SOUL', 'MCP 服务', 'SKILL', '本体', '知识库', '文件空间场景'])
   })
 
   it('新建时标题为「新建数字人」，编辑时为设计态标题', async () => {
@@ -168,6 +168,40 @@ describe('AgentDesigner', () => {
     expect(createAgent).toHaveBeenCalledTimes(1)
     expect(createAgent.mock.calls[0]?.[0]).toMatchObject({ name: '新数字人' })
     expect(wrapper.emitted('saved')?.[0]?.[0]).toMatchObject({ name: '新数字人' })
+  })
+
+  it('存在失效知识库引用：保存被阻止并提示移除，不发更新请求（US3）', async () => {
+    const broken: AgentDesign = {
+      ...DESIGN,
+      knowledge_bases: ['已删库'],
+      knowledge_search: { mode: 'vector', top_k: 5, summary_threshold: 0.5, text_threshold: 0.5 },
+    }
+    getAgent.mockResolvedValue(broken)
+    const wrapper = mount(AgentDesigner, {
+      props: {
+        name: 'demo',
+        design: null,
+        initial: null,
+        builtinTools: [],
+        builtinToolsError: null,
+        mcpServices: [],
+        skills: [],
+        ontologies: [],
+        knowledgeBases: [],
+        initialTab: 'knowledge',
+      },
+    })
+    await flushPromises()
+
+    const save = wrapper.findAll('button').find((b) => b.text().includes('保存'))
+    await save?.trigger('click')
+    await flushPromises()
+
+    expect(updateAgent).not.toHaveBeenCalled()
+    expect(createAgent).not.toHaveBeenCalled()
+    expect(wrapper.emitted('error')?.[0]?.[0]).toContain('已删库')
+    expect(wrapper.text()).toContain('已失效')
+    expect(wrapper.find('[role="tab"][aria-selected="true"]')?.text()).toBe('知识库')
   })
 
   it('「本体」页签：候选显示 `{场景名}-{本体名}`，勾选后随保存提交引用值（2026-10-17）', async () => {

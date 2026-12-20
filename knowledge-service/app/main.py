@@ -1,13 +1,12 @@
-"""knowledge-service 入口：FastAPI（REST）+ FastMCP（streamable-http，`/mcp`）同进程。
+"""knowledge-service 入口：FastAPI（REST）。
 
-接口一览（详见《知识库服务部署文档.md》）：
+接口一览：
   GET  /health  服务状态（模型 / Milvus）
-  POST /search  检索 {kb_name, query, mode, top_k, thresholds}
+  POST /search  检索 {kb_name, kb_names?, query, mode, top_k, thresholds}
   POST /ingest  切片向量入库 {kb_name, file_id, file_name, chunks[...]}
   POST /delete  删除向量 {kb_name, file_id?}
   POST /embed   文本 → BGE-M3 稠密向量 {texts[]}
   POST /parse   外部解析 {file_name, ext, content_base64} → {text, parser}
-  *    /mcp     MCP 工具（streamable-http）：knowledge_search / knowledge_list
 """
 from __future__ import annotations
 
@@ -20,7 +19,6 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings
 from .embedder import BgeM3Embedder, Embedder
-from .mcp_server import build_mcp
 from .milvus_store import MilvusKnowledgeStore, MilvusUnavailableError
 from .parser import ParseError, decode_base64, parse_document
 from .schemas import DeleteRequest, EmbedRequest, IngestRequest, ParseRequest, SearchRequest
@@ -41,15 +39,10 @@ def create_app(settings: Settings | None = None, store: MilvusKnowledgeStore | N
         embedder: Embedder = BgeM3Embedder(settings)
         store = MilvusKnowledgeStore(settings, embedder)
 
-    mcp = build_mcp(store)
-    # FastMCP 的 streamable-http 子应用（内部路由为 /mcp）
-    mcp_app = mcp.http_app(path="/mcp")
-
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         store.startup()
-        async with mcp_app.lifespan(mcp_app):
-            yield
+        yield
         store.close()
 
     app = FastAPI(title="knowledge-service", version="1.0.0", lifespan=lifespan)
@@ -71,7 +64,7 @@ def create_app(settings: Settings | None = None, store: MilvusKnowledgeStore | N
     def root() -> dict[str, Any]:
         return {
             "service": "knowledge-service",
-            "endpoints": ["/health", "/search", "/ingest", "/delete", "/embed", "/parse", "/mcp"],
+            "endpoints": ["/health", "/search", "/ingest", "/delete", "/embed", "/parse"],
         }
 
     @app.get("/health")
@@ -105,6 +98,7 @@ def create_app(settings: Settings | None = None, store: MilvusKnowledgeStore | N
     def search(body: SearchRequest) -> dict[str, Any]:
         return store.search(
             kb_name=body.kb_name,
+            kb_names=body.kb_names,
             query=body.query,
             mode=body.mode,
             top_k=body.top_k,
@@ -142,8 +136,6 @@ def create_app(settings: Settings | None = None, store: MilvusKnowledgeStore | N
         data = decode_base64(body.content_base64)
         return parse_document(body.file_name, body.ext, data, enable_ocr=settings.enable_ocr)
 
-    # MCP 子应用挂在最后：先匹配上面已注册的 API 路由，其余未命中路径（含 /mcp）交给 FastMCP
-    app.mount("/", mcp_app)
     return app
 
 

@@ -19,12 +19,7 @@ export const DEFAULT_CHUNK_RULE: ChunkRule = {
 }
 
 export type KbFileStatus =
-  | 'uploaded'
-  | 'queued'
-  | 'processing'
-  | 'ready'
-  | 'parse_required'
-  | 'failed'
+  'uploaded' | 'queued' | 'processing' | 'ready' | 'parse_required' | 'failed'
 
 export interface KnowledgeBase {
   name: string
@@ -44,7 +39,6 @@ export interface KnowledgeListItem extends KnowledgeBase {
 export interface KnowledgeDetail extends KnowledgeBase {
   file_count: number
   chunk_count: number
-  tasks: KbTask[]
 }
 
 export interface KbFile {
@@ -77,7 +71,6 @@ export interface KbFileDetail {
   effective_rule: ChunkRule
   rule_source: 'kb' | 'file'
   chunks: KbChunk[]
-  embedding: string | null
   labeled_by: string | null
   generated_at: string | null
 }
@@ -99,6 +92,7 @@ export interface KbTask {
 export type KbSearchMode = 'keyword' | 'vector' | 'hybrid'
 
 export interface KbSearchHit {
+  kb_name: string
   file_id: string
   file_name: string
   chunk_index: number
@@ -109,14 +103,12 @@ export interface KbSearchHit {
   score: number
   keyword_score?: number
   vector_score?: number
-  vector_path?: 'summary' | 'chunk' | 'none'
+  vector_path?: 'summary' | 'chunk'
 }
 
 export interface KbSearchResult {
   mode: KbSearchMode
   query: string
-  engine: 'local' | 'external'
-  degraded: boolean
   total_chunks: number
   elapsed_ms: number
   hits: KbSearchHit[]
@@ -124,19 +116,12 @@ export interface KbSearchResult {
 }
 
 export interface KbServiceStatus {
-  vector_service_configured: boolean
   parse_service_configured: boolean
   llm_configured: boolean
   vector_service_url: string
-  upload_root: string
 }
 
 export interface KbFileListResponse {
   items: KbFile[]
-  total: number
-}
-
-export interface KbTaskListResponse {
-  items: KbTask[]
   total: number
 }

@@ -4,7 +4,7 @@
  * 数据分层与需求文档 `FR-D1 / FR-D2 / FR-M1~M4` 对齐：
  * - 原始文件：落盘到 `<uploadRoot>/<知识库名称>/upload/<文件名>`（默认 `<platform-data>/knowledge`）
  * - 知识库 / 文件 / 切片 / 任务元数据：平台设计态 `.platform-data/knowledge/...`
- * - 切片：文本 + 标签（关键词/摘要/预定义问题）+ 向量（文本向量、摘要向量）
+ * - 切片：文本 + 标签（关键词/摘要/预定义问题）；向量只存于外部向量库（Milvus），本地不持有
  */
 
 /** 切片方式：定量 / 段落 / 自定义分隔符 */
@@ -94,18 +94,12 @@ export interface KbChunk {
   keywords: string[];
   summary: string;
   questions: string[];
-  /** 切片文本向量 */
-  vector: number[];
-  /** 切片摘要向量 */
-  summary_vector: number[];
 }
 
 export interface KbChunkFile {
   file_id: string;
   file_name: string;
   chunks: KbChunk[];
-  /** 向量来源：local（内置哈希向量）/ external（外部向量服务） */
-  embedding: 'local' | 'external';
   /** 标签来源：local（本地规则）/ llm（LLM 生成） */
   labeled_by: 'local' | 'llm';
   generated_at: string;
@@ -129,6 +123,8 @@ export interface KbTaskRecord {
 export type KbSearchMode = 'keyword' | 'vector' | 'hybrid';
 
 export interface KbSearchHit {
+  /** 命中切片所属知识库名（单库命中测试与多库检索均返回） */
+  kb_name: string;
   file_id: string;
   file_name: string;
   chunk_index: number;
@@ -141,16 +137,13 @@ export interface KbSearchHit {
   /** 各路原始得分（未命中该路则缺省） */
   keyword_score?: number;
   vector_score?: number;
-  /** 向量路径：summary（命中摘要）/ chunk（命中切片正文）/ none */
-  vector_path?: 'summary' | 'chunk' | 'none';
+  /** 向量路径：summary（命中摘要）/ chunk（命中切片正文） */
+  vector_path?: 'summary' | 'chunk';
 }
 
 export interface KbSearchResult {
   mode: KbSearchMode;
   query: string;
-  engine: 'local' | 'external';
-  /** 外部服务不可用而降级到本地引擎时为 true */
-  degraded: boolean;
   total_chunks: number;
   elapsed_ms: number;
   hits: KbSearchHit[];

@@ -155,6 +155,23 @@ describe('UploadMenu - 目录树与字段约束提示', () => {
     expect(wrapper.text()).toContain('文件空间加载中或尚未配置场景')
     expect(wrapper.find('.hint-tip__btn').exists()).toBe(false)
   })
+
+  it('扁平空间的二级目录（临时空间/后台产出）不作为上传入口展示', () => {
+    const spaces = makeSpaces()
+    spaces[1]!.dirs.push({
+      dir: '临时空间/后台产出',
+      label: '后台产出',
+      deletable: true,
+      files: [],
+      fields: [],
+      upload_extensions: ['.csv', '.xlsx', '.txt'],
+      predefined: false,
+    })
+    const wrapper = mountMenu(spaces)
+
+    expect(wrapper.text()).not.toContain('后台产出')
+    expect(wrapper.findAll('.upload-menu__dir')).toHaveLength(3)
+  })
 })
 
 

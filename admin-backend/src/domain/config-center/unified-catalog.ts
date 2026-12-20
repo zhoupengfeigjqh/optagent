@@ -2,6 +2,8 @@ import type { McpServiceConfigService } from '../mcp/service-config.js';
 import type { RuntimeClient, BuiltinToolProjection } from '../../infra/runtime-client.js';
 import type { SkillLibraryService } from '../skill-library/install.js';
 import type { OntologyStore } from '../ontology/store.js';
+import type { KnowledgeStore } from '../knowledge/store.js';
+import type { KnowledgeListItem } from '../knowledge/types.js';
 import type { ReferenceIndex } from './reference-index.js';
 
 export interface UnifiedCatalogDeps {
@@ -9,6 +11,7 @@ export interface UnifiedCatalogDeps {
   mcpConfigs: McpServiceConfigService;
   skills: SkillLibraryService;
   ontologies: OntologyStore;
+  knowledgeStore?: KnowledgeStore;
 }
 
 export interface CatalogSnapshot {
@@ -32,6 +35,15 @@ export class UnifiedCatalog {
       .map((item) => `${item.metadata.scenario_name}/${item.metadata.ontology_name}`);
   }
 
+  knowledgeNames(): string[] {
+    return this.deps.knowledgeStore?.listKnowledge().map((item) => item.name) ?? [];
+  }
+
+  /** 全量知识库候选投影（复用 `listKnowledge()`，不分页/不截断） */
+  knowledgeList(): KnowledgeListItem[] {
+    return this.deps.knowledgeStore?.listKnowledge() ?? [];
+  }
+
   /** 内置工具目录（只读投影；不可达即抛 `ADM_RUNTIME_UNREACHABLE`） */
   async builtinTools(): Promise<BuiltinToolProjection[]> {
     return this.deps.runtime.builtinTools();
@@ -47,6 +59,7 @@ export class UnifiedCatalog {
         mcpServices: new Set(this.mcpServiceNames()),
         skills: new Set(this.skillNames()),
         ontologies: new Set(this.ontologyKeys()),
+        knowledgeBases: new Set(this.knowledgeNames()),
         mcpTools: new Map(
           this.deps.mcpConfigs.listAll().map((config) => [config.name, new Set(config.allowed_tools)]),
         ),

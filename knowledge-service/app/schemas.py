@@ -1,4 +1,4 @@
-"""knowledge-service 请求体模型（字段与 admin-backend 的调用契约一一对应，见部署文档 §4）。"""
+"""knowledge-service 请求体模型（字段与 admin-backend 的调用契约一一对应，见 specs/038-agent-knowledge-mount/contracts/knowledge-service-rest.md）。"""
 from __future__ import annotations
 
 from typing import Literal
@@ -17,6 +17,7 @@ class Thresholds(BaseModel):
 
 class SearchRequest(BaseModel):
     kb_name: str = Field(default="", description="知识库名称；留空 = 跨全部知识库检索")
+    kb_names: list[str] | None = Field(default=None, description="多知识库并集检索；非空时忽略 kb_name")
     query: str = Field(min_length=1, max_length=1000)
     mode: SearchMode = "hybrid"
     top_k: int = Field(default=5, ge=1, le=50)
@@ -26,6 +27,22 @@ class SearchRequest(BaseModel):
     @classmethod
     def _strip_kb(cls, value: str) -> str:
         return value.strip()
+
+    @field_validator("kb_names")
+    @classmethod
+    def _validate_kb_names(cls, value: list[str] | None) -> list[str] | None:
+        if value is None or len(value) == 0:
+            return None
+        if len(value) > 20:
+            raise ValueError("kb_names 长度须为 1..20")
+        out: list[str] = []
+        for name in value:
+            name = name.strip()
+            if name == "" or len(name) > 64:
+                raise ValueError("kb_names 每项须为 1..64 字符")
+            if name not in out:
+                out.append(name)
+        return out
 
     @field_validator("query")
     @classmethod

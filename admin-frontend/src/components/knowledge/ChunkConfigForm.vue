@@ -105,6 +105,19 @@ const minTokens = computed(() => props.modelValue.min_tokens)
 
     <div v-else-if="mode === 'paragraph'" class="chunk-rule__row">
       <label class="field chunk-rule__field">
+        <span class="field__label">最大 token</span>
+        <input
+          type="number"
+          min="1"
+          max="4000"
+          step="10"
+          :value="maxTokens"
+          :disabled="disabled"
+          aria-label="最大 token"
+          @input="patch({ max_tokens: toInt(($event.target as HTMLInputElement).value) })"
+        />
+      </label>
+      <label class="field chunk-rule__field">
         <span class="field__label">最小 token</span>
         <input
           type="number"
@@ -117,7 +130,9 @@ const minTokens = computed(() => props.modelValue.min_tokens)
           @input="patch({ min_tokens: toInt(($event.target as HTMLInputElement).value) })"
         />
       </label>
-      <p class="field__hint chunk-rule__hint">按空行 / 换行切成段落；短于「最小 token」的段落会被丢弃。</p>
+      <p class="field__hint chunk-rule__hint">
+        按空行分段；超过「最大 token」的段落按句子再切分；短于「最小 token」的段落会被丢弃。
+      </p>
     </div>
 
     <div v-else class="chunk-rule__row">

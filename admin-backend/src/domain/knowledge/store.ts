@@ -2,10 +2,10 @@
  * 知识库存储层：知识库 / 文件 / 切片 / 任务的元数据与上传文件落盘。
  *
  * - 元数据走 `PlatformStore`（`.platform-data/knowledge/<库名>/...`）
- * - 原始文件落盘到 `KB_UPLOAD_ROOT/<库名>/<原始文件名>`（默认 `D:\项目\向量数据库POC\upload`）
+ * - 原始文件落盘到 `KB_UPLOAD_ROOT/<库名>/upload/<原始文件名>`（默认 `./.platform-data/knowledge`）
  *
- * 切片文本 + 标签 + 向量存 `chunks/<fileId>.json`（POC 阶段即"向量库"的本地替身，
- * Milvus 由外部 Python 服务接入后替换）。
+ * 切片文本 + 标签存 `chunks/<fileId>.json`（仅作管理端切片详情查看；向量与检索全部在外部
+ * knowledge-service + Milvus，本地不保存向量）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +28,7 @@ import {
   type KnowledgeListItem,
 } from './types.js';
 
-export const KNOWLEDGE_DIR = 'knowledge';
+const KNOWLEDGE_DIR = 'knowledge';
 
 const RESERVED_WINDOWS_NAMES =
   /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
@@ -37,7 +37,7 @@ const RESERVED_WINDOWS_NAMES =
 // eslint-disable-next-line no-control-regex
 const ILLEGAL_NAME_CHARS = /[\\/:*?"<>|\u0000-\u001f\u007f]/;
 
-export function assertSafeName(kind: string, value: string, maxLength = 64): void {
+function assertSafeName(kind: string, value: string, maxLength = 64): void {
   const trimmed = value.trim();
   if (trimmed === '' || trimmed !== value) {
     throw new ApiError(ERROR_CODES.VALIDATION_FAILED, `${kind}不能为空且首尾不能有空白：${JSON.stringify(value)}`);
@@ -60,12 +60,12 @@ export function assertSafeName(kind: string, value: string, maxLength = 64): voi
 }
 
 /** 取上传文件名的纯文件名部分（浏览器/curl 可能带上路径） */
-export function baseFileName(raw: string): string {
+function baseFileName(raw: string): string {
   const parts = raw.split(/[\\/]/);
   return (parts[parts.length - 1] ?? '').trim();
 }
 
-export function extOf(fileName: string): string {
+function extOf(fileName: string): string {
   const idx = fileName.lastIndexOf('.');
   if (idx <= 0) return '';
   return fileName.slice(idx + 1).toLowerCase();

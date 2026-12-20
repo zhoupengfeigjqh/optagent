@@ -3,7 +3,13 @@ import { computed, ref, watch } from 'vue'
 import type { McpProbePayload } from '../../api/mcp'
 import type { McpConfirmation, McpServiceConfigInput, McpServiceDetail } from '../../api/types'
 import { useMcpConnectionTest } from '../../composables/useMcpConnectionTest'
-import { MCP_DESCRIPTION_PLACEHOLDER, MCP_TITLE_HINT, MCP_TITLE_PLACEHOLDER, MCP_NAME_HINT, MCP_URL_HINT } from '../../constants/mcp'
+import {
+  MCP_DESCRIPTION_PLACEHOLDER,
+  MCP_TITLE_HINT,
+  MCP_TITLE_PLACEHOLDER,
+  MCP_NAME_HINT,
+  MCP_URL_HINT,
+} from '../../constants/mcp'
 import { parseHeaders, validateMcpBasics } from '../../utils/mcp-config'
 import FileArgsMappingTable from './FileArgsMappingTable.vue'
 import HitlConfirmationField from './HitlConfirmationField.vue'
@@ -291,7 +297,13 @@ defineExpose({ submit, probeTarget, runTest })
 
     <label class="field" for="mcp-title">
       <span class="field__label">中文名</span>
-      <input id="mcp-title" v-model="title" type="text" data-test="title" :placeholder="MCP_TITLE_PLACEHOLDER" />
+      <input
+        id="mcp-title"
+        v-model="title"
+        type="text"
+        data-test="title"
+        :placeholder="MCP_TITLE_PLACEHOLDER"
+      />
       <span class="field__hint">{{ MCP_TITLE_HINT }}</span>
     </label>
 
@@ -390,9 +402,7 @@ defineExpose({ submit, probeTarget, runTest })
 
     <fieldset class="mcp-config-form__labels">
       <legend class="field__label">工具显示名</legend>
-      <p class="field__hint">
-        工具名可另起名说明，方便理解；也可留空采用原始名称。最多 40 字。
-      </p>
+      <p class="field__hint">工具名可另起名说明，方便理解；也可留空采用原始名称。最多 40 字。</p>
       <p v-if="toolCatalog.length === 0" class="field__hint">
         工具清单不可得（服务未连接）：保存连接配置、探测成功后即可另起名称。
       </p>

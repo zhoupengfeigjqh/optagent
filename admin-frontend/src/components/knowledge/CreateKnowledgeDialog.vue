@@ -73,7 +73,6 @@ async function submit(): Promise<void> {
         placeholder="例如：物流设备运维知识库"
         data-autofocus
       />
-      <span class="field__hint">同时作为库目录名（.platform-data\knowledge\&lt;知识库名称&gt;\upload\）</span>
     </label>
 
     <label class="field">

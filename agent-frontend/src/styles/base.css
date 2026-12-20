@@ -24,6 +24,8 @@ body {
   line-height: var(--line-height-base);
   color: var(--color-text);
   background-color: var(--color-bg);
+  /* 固定视口布局：整页不出外层滚动条，页面级滚动由各页根节点自行接管 */
+  overflow: hidden;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

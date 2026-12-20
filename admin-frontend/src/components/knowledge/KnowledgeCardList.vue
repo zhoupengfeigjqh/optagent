@@ -16,7 +16,6 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'update:page', value: number): void
   (e: 'open', name: string): void
-  (e: 'settings', kb: KnowledgeListItem): void
   (e: 'remove', kb: KnowledgeListItem): void
 }>()
 </script>
@@ -67,9 +66,6 @@ const emit = defineEmits<{
             @click="emit('open', (item as KnowledgeListItem).name)"
           >
             打开
-          </button>
-          <button type="button" class="btn" @click="emit('settings', item as KnowledgeListItem)">
-            切片配置
           </button>
           <button type="button" class="btn btn--danger" @click="emit('remove', item as KnowledgeListItem)">
             删除

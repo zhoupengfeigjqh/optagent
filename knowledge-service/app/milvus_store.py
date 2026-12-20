@@ -1,13 +1,13 @@
 """Milvus 读写与检索：单 collection `kb_chunks`。
 
-字段设计（详见《知识库服务部署文档.md》）：
+字段设计：
 - 标量：kb_name / file_id / file_name / chunk_index / text / summary / keywords[] / questions[]
 - dense_text    ← BGE-M3 对「切片正文」编码（1024 维，COSINE）
 - dense_summary ← BGE-M3 对「切片摘要」编码（1024 维，COSINE；摘要为空时用正文兜底，字段不留空）
 - sparse        ← Milvus 2.5+ 内置 BM25 Function 从 text 自动生成（chinese 分词器）；
                   查询时 `data=[查询原文]` 即可，不用自己算稀疏向量
 
-三种检索（与 admin-backend 本地兜底引擎同一套口径）：
+三种检索：
 - keyword：sparse 字段 BM25，只保留得分 > 0
 - vector ：dense_summary（按 thresholds.summary 过滤）∪ dense_text（按 thresholds.text 过滤），
             同一切片命中去重，摘要路径优先于切片路径
@@ -66,6 +66,19 @@ def file_filter(kb_name: str, file_id: str) -> str:
     return f'{kb_filter(kb_name)} and file_id == "{escape_expr(file_id)}"'
 
 
+def kb_names_filter(kb_names: list[str]) -> str:
+    """多知识库并集过滤表达式：`kb_name in ["a", "b"]`（元素经 `escape_expr` 转义）。"""
+    quoted = ", ".join(f'"{escape_expr(name)}"' for name in kb_names)
+    return f"kb_name in [{quoted}]"
+
+
+def resolve_kb_filter(kb_name: str, kb_names: list[str] | None) -> str:
+    """单一入口：提供非空 `kb_names` 走并集，否则回退单库/全库语义。"""
+    if kb_names:
+        return kb_names_filter(kb_names)
+    return kb_filter(kb_name) if kb_name else ""
+
+
 def normalize_text(text: str) -> str:
     cleaned = str(text or "").strip()
     return cleaned[:MAX_TEXT_CHARS]
@@ -100,6 +113,7 @@ def hit_from_entity(entity: dict[str, Any], score: float) -> dict[str, Any]:
     except (TypeError, ValueError):
         chunk_index = 0
     return {
+        "kb_name": str(entity.get("kb_name", "")),
         "file_id": str(entity.get("file_id", "")),
         "file_name": str(entity.get("file_name", "")),
         "chunk_index": chunk_index,
@@ -122,7 +136,7 @@ def rrf_fuse(
     top_k: int,
     k: int = RRF_K,
 ) -> list[dict[str, Any]]:
-    """RRF 融合两路排序结果：`score = Σ 1/(k + rank)`，rank 从 1 起（与 Node 侧口径一致）。"""
+    """RRF 融合两路排序结果：`score = Σ 1/(k + rank)`，rank 从 1 起。"""
     fused: dict[tuple[str, int], dict[str, Any]] = {}
     rrf: dict[tuple[str, int], float] = {}
     for rank, item in enumerate(keyword_hits, start=1):
@@ -366,48 +380,13 @@ class MilvusKnowledgeStore:
 
     # ---------- 元信息 ----------
 
-    def count(self, kb_name: str | None = None) -> int:
+    def count(self, kb_name: str | None = None, kb_names: list[str] | None = None) -> int:
         client = self.client
-        expr = kb_filter(kb_name) if kb_name else ""
+        expr = resolve_kb_filter(kb_name or "", kb_names)
         rows = client.query(collection_name=self._settings.collection, filter=expr, output_fields=["count(*)"])
         if rows and isinstance(rows[0], dict):
             return int(rows[0].get("count(*)", 0) or 0)
         return 0
-
-    def list_kbs(self) -> list[dict[str, Any]]:
-        client = self.client
-        counts: dict[str, int] = {}
-        try:
-            iterator = client.query_iterator(
-                collection_name=self._settings.collection,
-                batch_size=1000,
-                filter="",
-                output_fields=["kb_name"],
-            )
-            try:
-                while True:
-                    batch = iterator.next()
-                    if not batch:
-                        break
-                    for row in batch:
-                        name = str(row.get("kb_name", ""))
-                        if name:
-                            counts[name] = counts.get(name, 0) + 1
-            finally:
-                iterator.close()
-        except Exception as exc:  # noqa: BLE001 —— 旧 SDK 无 query_iterator 时退回单次 query
-            logger.warning("query_iterator 不可用（%s），退回单次 query 统计（上限 16384 条）", exc)
-            rows = client.query(
-                collection_name=self._settings.collection,
-                filter="",
-                output_fields=["kb_name"],
-                limit=16384,
-            )
-            for row in rows:
-                name = str(row.get("kb_name", ""))
-                if name:
-                    counts[name] = counts.get(name, 0) + 1
-        return [{"kb_name": k, "chunk_count": v} for k, v in sorted(counts.items())]
 
     # ---------- 检索 ----------
 
@@ -481,10 +460,11 @@ class MilvusKnowledgeStore:
         mode: str,
         top_k: int,
         thresholds: dict[str, float],
+        kb_names: list[str] | None = None,
     ) -> dict[str, Any]:
-        expr = kb_filter(kb_name) if kb_name else ""
+        expr = resolve_kb_filter(kb_name, kb_names)
         top_k = max(1, min(50, int(top_k)))
-        total = self.count(kb_name or None)
+        total = self.count(kb_name or None, kb_names)
 
         if mode == "keyword":
             hits = self.keyword_rank(expr, query, top_k)

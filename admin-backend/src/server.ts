@@ -52,6 +52,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerBuiltinToolRoutes } from './routes/builtin-tools.js';
 import { registerDeployRoutes } from './routes/deploy.js';
 import { registerKnowledgeRoutes } from './routes/knowledge.js';
+import { registerInternalKnowledgeRoutes } from './routes/internal-knowledge.js';
 import { registerMcpRoutes } from './routes/mcp.js';
 import { registerOntologyRoutes } from './routes/ontologies.js';
 import { registerPlatformRoutes } from './routes/platform.js';
@@ -153,7 +154,13 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const manifest = new DeployManifestService(store);
   const history = new DeployHistoryService(store);
   const writer = new OptAgentWriter({ optAgentRoot: config.optAgentRoot, logger: loggers.logger });
-  const catalog = new UnifiedCatalog({ runtime, mcpConfigs, skills, ontologies });
+  // 知识库 POC（2026-12-15）：原始文件落盘 KB_UPLOAD_ROOT，元数据走同一份 PlatformStore
+  // 必须在 catalog 之前创建：catalog 快照需要注入知识库名集合
+  const knowledgeStore = new KnowledgeStore(store, {
+    uploadRoot: config.kbUploadRoot,
+    logger: loggers.logger,
+  });
+  const catalog = new UnifiedCatalog({ runtime, mcpConfigs, skills, ontologies, knowledgeStore });
   const mcpClient = options.mcpClient ?? new McpClientService({ timeoutMs: config.mcpTimeoutMs });
 
   /** 引用某 MCP 服务的「用户 × 数字人」对（§3.2/§3.3 的影响面） */
@@ -175,11 +182,6 @@ export async function buildServer(options: BuildServerOptions = {}) {
     runtime,
   });
 
-  // 知识库 POC（2026-12-15）：原始文件落盘 KB_UPLOAD_ROOT，元数据走同一份 PlatformStore
-  const knowledgeStore = new KnowledgeStore(store, {
-    uploadRoot: config.kbUploadRoot,
-    logger: loggers.logger,
-  });
   const knowledge = new KnowledgeService({
     store: knowledgeStore,
     vectorServiceUrl: config.vectorServiceUrl,
@@ -192,10 +194,6 @@ export async function buildServer(options: BuildServerOptions = {}) {
       apiKey: config.kbLlmApiKey,
       model: config.kbLlmModel,
       timeoutMs: config.kbLlmTimeoutMs,
-    },
-    thresholds: {
-      summary: config.kbVectorSummaryThreshold,
-      text: config.kbVectorTextThreshold,
     },
     logger: loggers.logger,
   });
@@ -344,6 +342,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerSkillRoutes(routeApp, ctx);
   registerOntologyRoutes(routeApp, ctx);
   registerKnowledgeRoutes(routeApp, ctx);
+  registerInternalKnowledgeRoutes(routeApp, ctx);
   registerReferenceRoutes(routeApp, ctx);
   registerDeployRoutes(routeApp, ctx, ctx.deployer);
   // 028：账号与数字人服务绑定（注册链接 / 服务目录）；授权已并入 users.agents（2026-11-27）

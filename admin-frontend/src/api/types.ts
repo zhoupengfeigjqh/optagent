@@ -1,5 +1,3 @@
-
-
 export interface Paged<T> {
   items: T[]
   total: number
@@ -17,12 +15,10 @@ export interface ErrorInfo {
   message: string
 }
 
-
 export interface PlatformHealth {
   platform_data: { writable: boolean; path: string }
   opt_agent: { readable: boolean; writable: boolean; path: string }
 }
-
 
 export interface BuiltinTool {
   name: string
@@ -38,7 +34,6 @@ export interface BuiltinToolListResponse {
   total: number
   truncated: boolean
 }
-
 
 export interface McpServiceListItem {
   name: string
@@ -210,7 +205,6 @@ export interface McpStatsResponse {
   groups: McpStatsGroup[]
 }
 
-
 export type {
   SkillDetail,
   SkillFileContent,
@@ -219,7 +213,6 @@ export type {
   SkillListItem,
 } from './skill-types'
 
-
 export {
   SCENARIO_FIELD_TYPES,
   type AgentDeletionImpact,
@@ -227,13 +220,13 @@ export {
   type AgentDesignPayload,
   type AgentListItem,
   type AgentScenario,
+  type KnowledgeSearchConfig,
   type ScenarioField,
   type ScenarioFieldType,
   type SoulDesign,
   type SoulStarter,
   type SoulStarterTool,
 } from './agent-types'
-
 
 export interface UserAgentLink {
   name: string
@@ -299,7 +292,6 @@ export interface ManifestEntry {
   agent_names: string[]
   last_deployed_at: string
 }
-
 
 export interface ReferencesResponse {
   target_type: string

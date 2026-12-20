@@ -82,6 +82,13 @@ describe('emptyDraft', () => {
       mcp_services: [],
       skills: [],
       ontologies: [],
+      knowledge_bases: [],
+      knowledge_search: {
+        mode: 'vector',
+        top_k: 5,
+        summary_threshold: 0.5,
+        text_threshold: 0.5,
+      },
       scenario: {
         scenario: '',
         data_prep_dirs: ['算法规则'],

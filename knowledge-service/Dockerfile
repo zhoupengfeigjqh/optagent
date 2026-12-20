@@ -1,9 +1,8 @@
-# knowledge-service：BGE-M3（CPU）+ Milvus + FastMCP（streamable-http）单镜像
+# knowledge-service：BGE-M3（CPU）+ Milvus + REST 单镜像
 #
 # 构建： docker build -t knowledge-service .
 # 运行： 见同目录 docker-compose.yml（会一起起 etcd / minio / milvus 2.6.27）
 # 端点： REST  http://<宿主机IP>:8105/{health,search,ingest,delete,embed,parse}
-#        MCP   http://<宿主机IP>:8105/mcp
 #
 # 注意：官方 PyPI 的 linux torch 默认带 CUDA 运行库（镜像会多几 GB），这里强制装 CPU 版；
 #       download.pytorch.org 不通时，改用阿里云镜像（它是普通目录页，只能用 -f 不能用 --index-url）：

@@ -249,8 +249,7 @@ function onFocusDepthChange(event: Event): void {
         </label>
         <p class="field__hint" data-test="intent-focus-depth-hint">
           以命中的本体行为所属概念为起点，上游方向进聚焦提示，
-          下游方向进下一步动作提示；两侧各自最多走该阶数跳。
-          缺省 0 阶 = 只聚焦本身。
+          下游方向进下一步动作提示；两侧各自最多走该阶数跳。 缺省 0 阶 = 只聚焦本身。
         </p>
       </div>
       <label class="soul-editor__switch">
@@ -311,7 +310,9 @@ function onFocusDepthChange(event: Event): void {
       </p>
       <label
         class="soul-editor__count"
-        :class="{ 'soul-editor__count--off': soul.next_action_hints !== true || soul.intent_focus !== true }"
+        :class="{
+          'soul-editor__count--off': soul.next_action_hints !== true || soul.intent_focus !== true,
+        }"
         for="soul-next-action-hints-count"
       >
         <span>每轮最多提示条数</span>

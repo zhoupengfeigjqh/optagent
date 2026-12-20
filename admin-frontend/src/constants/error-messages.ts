@@ -43,6 +43,7 @@ export const ADMIN_ERROR_CODES = {
 
   // 知识库 POC（2026-12-15）
   ADM_KB_NOT_FOUND: 'ADM_KB_NOT_FOUND',
+  ADM_KB_IN_USE: 'ADM_KB_IN_USE',
   ADM_KB_EXISTS: 'ADM_KB_EXISTS',
   ADM_KB_FILE_NOT_FOUND: 'ADM_KB_FILE_NOT_FOUND',
   ADM_KB_FILE_EXISTS: 'ADM_KB_FILE_EXISTS',
@@ -100,6 +101,7 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   ADM_AGENT_SERVICE_IN_USE: '该服务已被授权或生成过注册链接，请改为停用',
 
   ADM_KB_NOT_FOUND: '知识库不存在或已被删除',
+  ADM_KB_IN_USE: '该知识库仍被数字人引用，请先解除引用后再删除',
   ADM_KB_EXISTS: '已存在同名知识库，请换一个名称',
   ADM_KB_FILE_NOT_FOUND: '文件不存在或已被删除',
   ADM_KB_FILE_EXISTS: '该知识库下已有同名文件，请先删除或改名后再上传',

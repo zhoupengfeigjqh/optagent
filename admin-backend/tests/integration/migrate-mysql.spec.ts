@@ -104,6 +104,7 @@ describe.skipIf(!available)('搬运脚本（真库）：全字段、幂等、管
         OPT_AGENT_ROOT: path.join(root, 'opt-agent'),
         AUTH_SECRET: 'test-secret-for-migrate-spec-32ch',
         PORT: '3999',
+        VECTOR_SERVICE_URL: 'http://127.0.0.1:1',
       },
       encoding: 'utf8',
     });

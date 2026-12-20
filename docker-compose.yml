@@ -198,7 +198,7 @@ services:
       - ETCD_QUOTA_BACKEND_BYTES=4294967296
       - ETCD_SNAPSHOT_COUNT=50000
     volumes:
-      - ./knowledge-service/volumes/etcd:/etcd
+      - optagent_knowledge_etcd:/etcd
     command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
     healthcheck:
       test: ["CMD", "etcdctl", "endpoint", "health"]
@@ -218,7 +218,7 @@ services:
     # ports:
     #   - "9001:9001"
     volumes:
-      - ./knowledge-service/volumes/minio:/minio_data
+      - optagent_knowledge_minio:/minio_data
     command: minio server /minio_data --console-address ":9001"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
@@ -239,7 +239,7 @@ services:
       MINIO_ADDRESS: minio:9000
       MQ_TYPE: woodpecker
     volumes:
-      - ./knowledge-service/volumes/milvus:/var/lib/milvus
+      - optagent_knowledge_milvus:/var/lib/milvus
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
       interval: 30s
@@ -283,3 +283,10 @@ volumes:
     name: optagent_mysql_data
   optagent_bom_cache:
     name: optagent_bom_cache
+  # 知识库向量数据（Milvus 栈）：与 mysql 同口径用命名卷，不依赖仓库目录位置
+  optagent_knowledge_etcd:
+    name: optagent_knowledge_etcd
+  optagent_knowledge_minio:
+    name: optagent_knowledge_minio
+  optagent_knowledge_milvus:
+    name: optagent_knowledge_milvus

@@ -4,11 +4,20 @@ import type {
   AgentDesignPayload,
   AgentScenario,
   ErrorInfo,
+  KnowledgeSearchConfig,
   ScenarioField,
   SoulDesign,
 } from '../api/types'
 import { createAgent, getAgent, updateAgent } from '../api/agents'
 import {
+  KNOWLEDGE_BASES_MAX,
+  KNOWLEDGE_MODE_DEFAULT,
+  KNOWLEDGE_THRESHOLD_DEFAULT,
+  KNOWLEDGE_THRESHOLD_MAX,
+  KNOWLEDGE_THRESHOLD_MIN,
+  KNOWLEDGE_TOP_K_DEFAULT,
+  KNOWLEDGE_TOP_K_MAX,
+  KNOWLEDGE_TOP_K_MIN,
   PREDEFINED_DATA_PREP_DIRS,
   SOUL_LIMITS,
   emptyScenario,
@@ -22,6 +31,8 @@ export interface AgentDesignDraft {
   mcp_services: string[]
   skills: string[]
   ontologies: string[]
+  knowledge_bases: string[]
+  knowledge_search: KnowledgeSearchConfig
   scenario: AgentScenario
 }
 
@@ -84,17 +95,38 @@ export function emptyDraft(): AgentDesignDraft {
     mcp_services: [],
     skills: [],
     ontologies: [],
+    knowledge_bases: [],
+    knowledge_search: {
+      mode: KNOWLEDGE_MODE_DEFAULT,
+      top_k: KNOWLEDGE_TOP_K_DEFAULT,
+      summary_threshold: KNOWLEDGE_THRESHOLD_DEFAULT,
+      text_threshold: KNOWLEDGE_THRESHOLD_DEFAULT,
+    },
     scenario: emptyScenario(),
   }
 }
 
 function toDraft(design: AgentDesign): AgentDesignDraft {
+  const bases = Array.isArray(design.knowledge_bases) ? design.knowledge_bases : []
+  const search = design.knowledge_search ?? {
+    mode: KNOWLEDGE_MODE_DEFAULT,
+    top_k: KNOWLEDGE_TOP_K_DEFAULT,
+    summary_threshold: KNOWLEDGE_THRESHOLD_DEFAULT,
+    text_threshold: KNOWLEDGE_THRESHOLD_DEFAULT,
+  }
   return {
     name: design.name,
     soul: cloneSoul(design.soul),
     mcp_services: [...design.mcp_services],
     skills: [...design.skills],
     ontologies: [...design.ontologies],
+    knowledge_bases: [...bases],
+    knowledge_search: {
+      mode: search.mode ?? KNOWLEDGE_MODE_DEFAULT,
+      top_k: search.top_k ?? KNOWLEDGE_TOP_K_DEFAULT,
+      summary_threshold: search.summary_threshold ?? KNOWLEDGE_THRESHOLD_DEFAULT,
+      text_threshold: search.text_threshold ?? KNOWLEDGE_THRESHOLD_DEFAULT,
+    },
     scenario: {
       scenario: design.scenario.scenario,
       data_prep_dirs: [...design.scenario.data_prep_dirs],
@@ -102,6 +134,36 @@ function toDraft(design: AgentDesign): AgentDesignDraft {
       data_prep_uploads: cloneUploads(design.scenario.data_prep_uploads),
     },
   }
+}
+
+/** 保存前本地校验（与后端拒绝口径一致）；返回错误文案，合法返回 null */
+function validateKnowledgeDraft(draft: AgentDesignDraft): string | null {
+  if (draft.knowledge_bases.length > KNOWLEDGE_BASES_MAX) {
+    return `知识库最多挂载 ${KNOWLEDGE_BASES_MAX} 个`
+  }
+  const { mode, top_k: topK, summary_threshold: summaryThreshold, text_threshold: textThreshold } =
+    draft.knowledge_search
+  if (mode !== 'keyword' && mode !== 'vector' && mode !== 'hybrid') {
+    return '检索方式非法'
+  }
+  if (!Number.isInteger(topK) || topK < KNOWLEDGE_TOP_K_MIN || topK > KNOWLEDGE_TOP_K_MAX) {
+    return `召回数须为 ${KNOWLEDGE_TOP_K_MIN}~${KNOWLEDGE_TOP_K_MAX} 的整数`
+  }
+  if (
+    !Number.isFinite(summaryThreshold) ||
+    summaryThreshold < KNOWLEDGE_THRESHOLD_MIN ||
+    summaryThreshold > KNOWLEDGE_THRESHOLD_MAX
+  ) {
+    return `摘要召回阈值须为 ${KNOWLEDGE_THRESHOLD_MIN}~${KNOWLEDGE_THRESHOLD_MAX} 的数字`
+  }
+  if (
+    !Number.isFinite(textThreshold) ||
+    textThreshold < KNOWLEDGE_THRESHOLD_MIN ||
+    textThreshold > KNOWLEDGE_THRESHOLD_MAX
+  ) {
+    return `切片召回阈值须为 ${KNOWLEDGE_THRESHOLD_MIN}~${KNOWLEDGE_THRESHOLD_MAX} 的数字`
+  }
+  return null
 }
 
 export function useAgentDesign() {
@@ -121,7 +183,12 @@ export function useAgentDesign() {
         draft.value.scenario.scenario !== '' ||
         hasScenarioDirChanged(draft.value.scenario.data_prep_dirs) ||
         Object.keys(draft.value.scenario.data_prep_fields).length > 0 ||
-        Object.keys(draft.value.scenario.data_prep_uploads ?? {}).length > 0
+        Object.keys(draft.value.scenario.data_prep_uploads ?? {}).length > 0 ||
+        draft.value.knowledge_bases.length > 0 ||
+        draft.value.knowledge_search.mode !== KNOWLEDGE_MODE_DEFAULT ||
+        draft.value.knowledge_search.top_k !== KNOWLEDGE_TOP_K_DEFAULT ||
+        draft.value.knowledge_search.summary_threshold !== KNOWLEDGE_THRESHOLD_DEFAULT ||
+        draft.value.knowledge_search.text_threshold !== KNOWLEDGE_THRESHOLD_DEFAULT
       )
     }
     const base = saved.value
@@ -147,6 +214,11 @@ export function useAgentDesign() {
   }
 
   async function save(): Promise<AgentDesign | null> {
+    const invalid = validateKnowledgeDraft(draft.value)
+    if (invalid) {
+      error.value = { code: 'VALIDATION_FAILED', message: invalid }
+      return null
+    }
     saving.value = true
     error.value = null
     try {

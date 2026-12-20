@@ -8,33 +8,33 @@
  */
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
-    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard
     if (clipboard && typeof clipboard.writeText === 'function') {
-      await clipboard.writeText(text);
-      return true;
+      await clipboard.writeText(text)
+      return true
     }
   } catch {
     /* 权限拒绝等 → 走降级路径 */
   }
-  return legacyCopy(text);
+  return legacyCopy(text)
 }
 
 /** 降级路径：临时 textarea + execCommand（需在用户手势调用栈内才生效） */
 function legacyCopy(text: string): boolean {
-  if (typeof document === 'undefined') return false;
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.setAttribute('readonly', '');
-  area.style.position = 'fixed';
-  area.style.opacity = '0';
-  document.body.appendChild(area);
-  area.select();
-  let ok: boolean;
+  if (typeof document === 'undefined') return false
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  let ok: boolean
   try {
-    ok = typeof document.execCommand === 'function' && document.execCommand('copy');
+    ok = typeof document.execCommand === 'function' && document.execCommand('copy')
   } catch {
-    ok = false;
+    ok = false
   }
-  document.body.removeChild(area);
-  return ok;
+  document.body.removeChild(area)
+  return ok
 }

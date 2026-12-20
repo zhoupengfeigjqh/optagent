@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { WorkspaceDir, WorkspaceFile, WorkspaceSpace } from '../api/types'
-import { isFlatSpace, spaceFileCount, spaceSubDirs } from './space'
+import { isFlatSpace, spaceFileCount, spaceRootDir, spaceSubDirs } from './space'
 
 function makeFile(filename: string, size = 0): WorkspaceFile {
   return { filename, size, updated_at: '2026-09-15T00:00:00.000Z' }
@@ -32,6 +32,17 @@ describe('isFlatSpace', () => {
 
   it('dirs 为空 → 不是扁平空间', () => {
     expect(isFlatSpace(makeSpace('临时空间', []))).toBe(false)
+  })
+
+  it('临时空间附带「后台产出」子目录 → 仍为扁平空间，且子目录单独列出', () => {
+    const root = makeDir('临时空间', [makeFile('a.txt')])
+    const produced = makeDir('临时空间/后台产出', [makeFile('th_1_out.xlsx')])
+    const space = makeSpace('临时空间', [root, produced])
+
+    expect(isFlatSpace(space)).toBe(true)
+    expect(spaceRootDir(space)).toBe(root)
+    expect(spaceSubDirs(space)).toEqual([produced])
+    expect(spaceFileCount(space)).toBe(2)
   })
 })
 

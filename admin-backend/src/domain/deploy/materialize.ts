@@ -6,6 +6,7 @@ import type { McpServiceConfigService } from '../mcp/service-config.js';
 import type { SkillLibraryService } from '../skill-library/install.js';
 import { ONTOLOGY_FILE, SECURITIES_FILE, type OntologyStore } from '../ontology/store.js';
 import { TERM_MAPPING_FILE, buildTermMapping } from '../ontology/term-mapping.js';
+import { readKnowledgeSearchDefault } from '../config-center/agent-knowledge.js';
 import type { AgentArtifact, MaterializeFile } from '../../infra/opt-agent-writer.js';
 
 export interface MaterializeContext {
@@ -111,6 +112,24 @@ export function buildAgentArtifact(design: AgentDesignDocument, ctx: Materialize
         '术语字典生成降级（本体与安全管控照常物化）',
       );
     }
+  }
+
+  if ((design.knowledge_bases?.length ?? 0) > 0) {
+    const search = readKnowledgeSearchDefault(design.knowledge_search);
+    files.push({
+      relPath: 'KNOWLEDGE.json',
+      content: `${JSON.stringify(
+        {
+          bases: design.knowledge_bases,
+          mode: search.mode,
+          top_k: search.top_k,
+          summary_threshold: search.summary_threshold,
+          text_threshold: search.text_threshold,
+        },
+        null,
+        2,
+      )}\n`,
+    });
   }
 
   return { name: design.name, files };

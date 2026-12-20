@@ -83,11 +83,12 @@ export function htmlToText(html: string): string {
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')
       .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<\/(p|div|li|tr|h[1-6]|section|article)>/gi, '\n')
+      .replace(/<\/(p|div|li|tr|h[1-6]|section|article)>/gi, '\n\n')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<[^>]+>/g, ' '),
   )
     .replace(/[ \t\u00a0]+/g, ' ')
+    .replace(/ *\n */g, '\n')
     .replace(/\n\s*\n+/g, '\n\n')
     .trim();
 }
@@ -159,7 +160,7 @@ async function parseDocx(buffer: Buffer): Promise<string> {
   const text = xml
     .replace(/<w:tab\/>/g, '\t')
     .replace(/<w:br\/>|<w:cr\/>/g, '\n')
-    .replace(/<\/w:p>/g, '\n')
+    .replace(/<\/w:p>/g, '\n\n')
     .replace(/<[^>]+>/g, '');
   return decodeEntities(text);
 }
@@ -175,7 +176,7 @@ async function parsePptx(buffer: Buffer): Promise<string> {
   const slides = names.map((name) => {
     const xml = files.get(name) ?? '';
     const text = xml
-      .replace(/<\/a:p>/g, '\n')
+      .replace(/<\/a:p>/g, '\n\n')
       .replace(/<a:br\/>/g, '\n')
       .replace(/<[^>]+>/g, '');
     return decodeEntities(text).trim();
@@ -232,7 +233,7 @@ async function parseXlsx(buffer: Buffer): Promise<string> {
       if (line !== '') lines.push(line);
     }
   }
-  return lines.join('\n');
+  return lines.join('\n\n');
 }
 
 /* ---------- 外部解析服务 ---------- */

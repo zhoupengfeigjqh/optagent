@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 
 import { loadConfig } from '../../src/config';
 import { PRODUCED_DIR, userDataDir } from '../../src/domain/dirs';
+import { metaFilename } from '../../src/domain/produced';
 import { buildServer } from '../../src/server';
 
 const root = mkdtempSync(path.join(tmpdir(), 'optagent-produced-read-'));
@@ -48,6 +49,20 @@ beforeAll(async () => {
   mkdirSync(produced, { recursive: true });
   writeFileSync(path.join(produced, NAME), BYTES);
   writeFileSync(path.join(produced, NAME_OK), BYTES_OK);
+  writeFileSync(
+    path.join(produced, metaFilename(NAME)),
+    JSON.stringify({
+      job_id: 'bom_1',
+      uid: userId,
+      tool: 'bom_submit',
+      created_at: '2026-12-19T00:00:00.000Z',
+      finished_at: '2026-12-19T00:00:05.000Z',
+      status: 'done',
+      size: BYTES.length,
+      filename: NAME,
+    }),
+    'utf8',
+  );
 
   const configPath = path.join(root, 'config.yaml');
   writeFileSync(configPath, 'models:\n  - model: test-model\n    api_key: test-key\n', 'utf8');
@@ -158,11 +173,43 @@ describe('后台产出目录的读入口', () => {
     );
   });
 
-  it('delete 仍拒绝产出目录（删除会留下悬空的产出记录）', async () => {
+  it('workspace 视图列出「后台产出」子目录与产出文件，并隐藏 .meta.json sidecar', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/files/workspace' });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      spaces: Array<{
+        name: string;
+        dirs: Array<{
+          dir: string;
+          label: string;
+          files: Array<{ filename: string }>;
+          upload_extensions: string[];
+        }>;
+      }>;
+    };
+    const tmp = body.spaces.find((space) => space.name === '临时空间')!;
+    const produced = tmp.dirs.find((item) => item.dir === PRODUCED_DIR);
+    expect(produced).toBeDefined();
+    expect(produced!.label).toBe('后台产出');
+    expect(produced!.files.map((file) => file.filename).sort()).toEqual(
+      [NAME, NAME_OK].sort(),
+    );
+  });
+
+  it('delete 允许清理产出文件，并同步清理对应 .meta.json', async () => {
+    const produced = path.join(userDataDir(root, userId, AGENT), PRODUCED_DIR);
+    const metaPath = path.join(produced, metaFilename(NAME));
+    expect(existsSync(path.join(produced, NAME))).toBe(true);
+    expect(existsSync(metaPath)).toBe(true);
+
     const res = await app.inject({ method: 'DELETE', url: `/api/files?${q(PRODUCED_DIR, NAME)}` });
 
-    expect(res.statusCode).toBe(400);
-    expect((res.json() as { error: { code: string } }).error.code).toBe('VALIDATION_FAILED');
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { deleted: boolean }).deleted).toBe(true);
+    expect(existsSync(path.join(produced, NAME))).toBe(false);
+    expect(existsSync(metaPath)).toBe(false);
+    expect(existsSync(path.join(produced, NAME_OK))).toBe(true);
   });
 
   it('其它二级目录不受影响：仍然 400', async () => {

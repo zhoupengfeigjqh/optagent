@@ -11,6 +11,7 @@ import type {
   SoulDesign,
 } from '../../api/types'
 import type { OntologyCandidate } from '../../api/ontologies'
+import type { KnowledgeListItem, KbSearchMode } from '../../api/knowledge-types'
 import { deleteAgent, getAgentDeletionImpact } from '../../api/agents'
 import { AGENT_DESIGN_TABS, NEW_AGENT_SENTINEL } from '../../constants/agent-design'
 import { useAgentDesign } from '../../composables/useAgentDesign'
@@ -18,6 +19,7 @@ import ConfirmDialog from '../common/ConfirmDialog.vue'
 import ErrorNotice from '../common/ErrorNotice.vue'
 import TabsNav from '../common/TabsNav.vue'
 import McpSelector from './McpSelector.vue'
+import KnowledgeSelector from './KnowledgeSelector.vue'
 import OntologySelector from './OntologySelector.vue'
 import ScenarioEditor from './ScenarioEditor.vue'
 import SkillSelector from './SkillSelector.vue'
@@ -40,6 +42,7 @@ const props = defineProps<{
   mcpServices: McpServiceListItem[]
   skills: SkillListItem[]
   ontologies: OntologyCandidate[]
+  knowledgeBases?: KnowledgeListItem[]
   initialTab: string | null
 }>()
 
@@ -83,6 +86,21 @@ function setSkills(value: string[]): void {
 function setOntologies(value: string[]): void {
   draft.value.ontologies = value
 }
+function setKnowledgeBases(value: string[]): void {
+  draft.value.knowledge_bases = value
+}
+function setKnowledgeMode(value: KbSearchMode): void {
+  draft.value.knowledge_search.mode = value
+}
+function setKnowledgeTopK(value: number): void {
+  draft.value.knowledge_search.top_k = value
+}
+function setKnowledgeSummaryThreshold(value: number): void {
+  draft.value.knowledge_search.summary_threshold = value
+}
+function setKnowledgeTextThreshold(value: number): void {
+  draft.value.knowledge_search.text_threshold = value
+}
 function setScenario(value: AgentScenario): void {
   draft.value.scenario = value
 }
@@ -122,7 +140,21 @@ watch(
   },
 )
 
+/** 已挂载但候选清单中已不存在的知识库（被删/改名）——保存必须被阻止，先让用户移除 */
+const orphanKnowledgeBases = computed(() => {
+  const known = new Set((props.knowledgeBases ?? []).map((item) => item.name))
+  return draft.value.knowledge_bases.filter((name) => !known.has(name))
+})
+
 async function onSave(): Promise<void> {
+  const orphans = orphanKnowledgeBases.value
+  if (orphans.length > 0) {
+    const message = `知识库「${orphans.join('」「')}」已失效，请在「知识库」分区移除后再保存`
+    editor.error.value = { code: 'ADM_AGENT_INVALID_REF', message }
+    tab.value = 'knowledge'
+    emit('error', message)
+    return
+  }
   const saved = await editor.save()
   if (saved) {
     emit('saved', saved)
@@ -153,7 +185,9 @@ const deleteMessage = computed(() => {
   ]
   const linkedUsers = deleteImpact.value?.linked_users ?? []
   if (linkedUsers.length > 0) {
-    parts.push(`该数字人已被用户关联（${linkedUsers.join('、')}），服务端会拒绝删除，请先解除关联。`)
+    parts.push(
+      `该数字人已被用户关联（${linkedUsers.join('、')}），服务端会拒绝删除，请先解除关联。`,
+    )
   }
   const activeLinks = deleteImpact.value?.active_register_links ?? 0
   if (activeLinks > 0) {
@@ -264,6 +298,21 @@ async function doDelete(): Promise<void> {
         :ontologies="ontologies"
         :model-value="draft.ontologies"
         @update:model-value="setOntologies"
+      />
+
+      <KnowledgeSelector
+        v-else-if="tab === 'knowledge'"
+        :candidates="knowledgeBases ?? []"
+        :bases="draft.knowledge_bases"
+        :mode="draft.knowledge_search.mode"
+        :top-k="draft.knowledge_search.top_k"
+        :summary-threshold="draft.knowledge_search.summary_threshold"
+        :text-threshold="draft.knowledge_search.text_threshold"
+        @update:bases="setKnowledgeBases"
+        @update:mode="setKnowledgeMode"
+        @update:top-k="setKnowledgeTopK"
+        @update:summary-threshold="setKnowledgeSummaryThreshold"
+        @update:text-threshold="setKnowledgeTextThreshold"
       />
 
       <ScenarioEditor v-else :model-value="draft.scenario" @update:model-value="setScenario" />

@@ -1,0 +1,9 @@
+{
+  "bases": [
+    "test"
+  ],
+  "mode": "vector",
+  "top_k": 5,
+  "summary_threshold": 0.5,
+  "text_threshold": 0.5
+}

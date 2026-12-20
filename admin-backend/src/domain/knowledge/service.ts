@@ -9,16 +9,19 @@ import type { Logger } from 'pino';
 import { ApiError } from '../api-error.js';
 import { ERROR_CODES } from '../error-codes.js';
 import { splitChunks } from './chunking.js';
-import { localEmbed } from './embedding.js';
 import { labelChunk, type ChunkLabels } from './labels.js';
 import { extractText, ParseRequiredError } from './parse.js';
-import { buildIndex, localSearch, toSearchResult, type KnowledgeIndex } from './search.js';
+import {
+  KB_SEARCH_TOP_K_MAX,
+  KB_SEARCH_TOP_K_MIN,
+  parseKnowledgeThresholds,
+  toExternalThresholds,
+} from './search-params.js';
 import type { KnowledgeStore } from './store.js';
 import { deleteExternal, externalSearch, ingestExternal } from './vector-service.js';
 import type {
   KbChunk,
   KbChunkFile,
-  KbFileRecord,
   KbSearchMode,
   KbSearchResult,
   KbTaskRecord,
@@ -26,7 +29,7 @@ import type {
 
 export interface KnowledgeServiceOptions {
   store: KnowledgeStore;
-  vectorServiceUrl: string | null;
+  vectorServiceUrl: string;
   vectorServiceTimeoutMs: number;
   /** 切片后推送向量入库（`/ingest`）的超时；CPU 批量 embedding 较慢 */
   kbIngestTimeoutMs: number;
@@ -38,13 +41,10 @@ export interface KnowledgeServiceOptions {
     model: string;
     timeoutMs: number;
   };
-  thresholds: { summary: number; text: number };
   logger?: Logger;
 }
 
 export interface ServiceStatus {
-  /** 外部检索/向量服务是否已配置 */
-  vector_service_configured: boolean;
   /** 外部解析服务（PDF/图片 OCR）是否已配置 */
   parse_service_configured: boolean;
   /** LLM 标签生成是否已配置 */
@@ -61,6 +61,10 @@ interface QueueItem {
 
 const LLM_LABEL_CONCURRENCY = 4;
 const SEARCH_MODES: readonly KbSearchMode[] = ['keyword', 'vector', 'hybrid'];
+
+function joinNotes(...parts: Array<string | undefined>): string {
+  return parts.filter((part): part is string => part !== undefined && part !== '').join('；');
+}
 
 async function mapLimit<T, R>(
   items: T[],
@@ -97,10 +101,9 @@ export class KnowledgeService {
 
   status(): ServiceStatus {
     return {
-      vector_service_configured: this.options.vectorServiceUrl !== null,
       parse_service_configured: this.options.parseServiceUrl !== null,
       llm_configured: this.options.llm.apiUrl !== null,
-      vector_service_url: this.options.vectorServiceUrl ?? '',
+      vector_service_url: this.options.vectorServiceUrl,
       upload_root: this.store.getUploadRoot(),
     };
   }
@@ -110,31 +113,27 @@ export class KnowledgeService {
   /** 删除文件：先删本地（元数据 / 切片 / 原始文件），再尽力通知外部向量库删对应切片 */
   async removeFile(kbName: string, fileId: string): Promise<void> {
     this.store.removeFile(kbName, fileId);
-    if (this.options.vectorServiceUrl !== null) {
-      await deleteExternal(
-        { kb_name: kbName, file_id: fileId },
-        {
-          url: this.options.vectorServiceUrl,
-          timeoutMs: this.options.vectorServiceTimeoutMs,
-          ...(this.logger ? { logger: this.logger } : {}),
-        },
-      );
-    }
+    await deleteExternal(
+      { kb_name: kbName, file_id: fileId },
+      {
+        url: this.options.vectorServiceUrl,
+        timeoutMs: this.options.vectorServiceTimeoutMs,
+        ...(this.logger ? { logger: this.logger } : {}),
+      },
+    );
   }
 
   /** 删除知识库：同上，通知外部向量库按 kb_name 清空该库全部切片 */
   async removeKb(kbName: string): Promise<void> {
     this.store.removeKb(kbName);
-    if (this.options.vectorServiceUrl !== null) {
-      await deleteExternal(
-        { kb_name: kbName },
-        {
-          url: this.options.vectorServiceUrl,
-          timeoutMs: this.options.vectorServiceTimeoutMs,
-          ...(this.logger ? { logger: this.logger } : {}),
-        },
-      );
-    }
+    await deleteExternal(
+      { kb_name: kbName },
+      {
+        url: this.options.vectorServiceUrl,
+        timeoutMs: this.options.vectorServiceTimeoutMs,
+        ...(this.logger ? { logger: this.logger } : {}),
+      },
+    );
   }
 
   /* ---------------- 切片任务 ---------------- */
@@ -234,8 +233,6 @@ export class KnowledgeService {
           keywords: labels.keywords,
           summary: labels.summary,
           questions: labels.questions,
-          vector: localEmbed(raw.text),
-          summary_vector: labels.summary === '' ? [] : localEmbed(labels.summary),
         };
       });
 
@@ -243,7 +240,6 @@ export class KnowledgeService {
         file_id: file.id,
         file_name: file.name,
         chunks,
-        embedding: 'local',
         labeled_by: labelState.by,
         generated_at: new Date().toISOString(),
       };
@@ -251,36 +247,34 @@ export class KnowledgeService {
       const noteParts = [`切片 ${chunks.length} 片`, `标签：${labelState.by === 'llm' ? 'LLM' : '本地规则'}`];
       if (labelState.warning !== '') noteParts.push(labelState.warning);
 
-      // 配了外部向量服务：先把切片推入 Milvus（/ingest），成功后再落本地切片记录；
+      // 先把切片推入 Milvus（/ingest），成功后再落本地切片记录；
       // 失败则整个任务失败，避免「界面显示已切片、实际 Milvus 里查不到」的静默不一致。
-      if (this.options.vectorServiceUrl !== null) {
-        const ingested = await ingestExternal(
-          {
-            kb_name: kbName,
-            file_id: file.id,
-            file_name: file.name,
-            chunks: chunks.map((chunk) => ({
-              index: chunk.index,
-              text: chunk.text,
-              tokens: chunk.tokens,
-              summary: chunk.summary,
-              keywords: chunk.keywords,
-              questions: chunk.questions,
-            })),
-          },
-          {
-            url: this.options.vectorServiceUrl,
-            timeoutMs: this.options.kbIngestTimeoutMs,
-            ...(this.logger ? { logger: this.logger } : {}),
-          },
+      const ingested = await ingestExternal(
+        {
+          kb_name: kbName,
+          file_id: file.id,
+          file_name: file.name,
+          chunks: chunks.map((chunk) => ({
+            index: chunk.index,
+            text: chunk.text,
+            tokens: chunk.tokens,
+            summary: chunk.summary,
+            keywords: chunk.keywords,
+            questions: chunk.questions,
+          })),
+        },
+        {
+          url: this.options.vectorServiceUrl,
+          timeoutMs: this.options.kbIngestTimeoutMs,
+          ...(this.logger ? { logger: this.logger } : {}),
+        },
+      );
+      if (!ingested.ok) {
+        throw new Error(
+          `切片完成但写入向量服务（/ingest）失败：${ingested.error}。请确认 knowledge-service 可用后重新启动切片`,
         );
-        if (!ingested.ok) {
-          throw new Error(
-            `切片完成但写入向量服务（/ingest）失败：${ingested.error}。请确认 knowledge-service 可用后重新启动切片`,
-          );
-        }
-        noteParts.push(`向量库：已入库 ${ingested.inserted} 条`);
       }
+      noteParts.push(`向量库：已入库 ${ingested.inserted} 条`);
 
       this.store.writeChunks(kbName, fileId, doc);
 
@@ -322,20 +316,22 @@ export class KnowledgeService {
 
   /* ---------------- 命中测试 ---------------- */
 
-  private buildKbIndex(kbName: string): { index: KnowledgeIndex; files: KbFileRecord[] } {
-    const files = this.store.listFiles(kbName);
-    const entries: Array<{ file_id: string; file_name: string; chunks: KbChunk[] }> = [];
-    for (const file of files) {
-      if (file.status !== 'ready' || file.chunk_count === 0) continue;
-      const doc = this.store.readChunks(kbName, file.id);
-      if (doc && doc.chunks.length > 0) {
-        entries.push({ file_id: file.id, file_name: file.name, chunks: doc.chunks });
-      }
-    }
-    return { index: buildIndex(entries), files };
+  private readyChunkCount(kbName: string): number {
+    return this.store
+      .listFiles(kbName)
+      .reduce((sum, file) => sum + (file.status === 'ready' ? file.chunk_count : 0), 0);
   }
 
-  async search(kbName: string, input: { query?: unknown; mode?: unknown; top_k?: unknown }): Promise<KbSearchResult> {
+  async search(
+    kbName: string,
+    input: {
+      query?: unknown;
+      mode?: unknown;
+      top_k?: unknown;
+      summary_threshold?: unknown;
+      text_threshold?: unknown;
+    },
+  ): Promise<KbSearchResult> {
     this.store.requireKb(kbName);
     const query = typeof input.query === 'string' ? input.query.trim() : '';
     if (query === '') throw new ApiError(ERROR_CODES.VALIDATION_FAILED, '请输入测试字符（查询内容不能为空）');
@@ -347,59 +343,98 @@ export class KnowledgeService {
     }
     const mode = modeRaw as KbSearchMode;
 
-    const topKRaw = input.top_k === undefined || input.top_k === null ? 5 : Number(input.top_k);
-    if (!Number.isFinite(topKRaw)) throw new ApiError(ERROR_CODES.VALIDATION_FAILED, 'top_k 必须是数字');
-    const topK = Math.max(1, Math.min(20, Math.trunc(topKRaw)));
+    const topK = input.top_k === undefined || input.top_k === null ? 5 : input.top_k;
+    if (
+      typeof topK !== 'number' ||
+      !Number.isInteger(topK) ||
+      topK < KB_SEARCH_TOP_K_MIN ||
+      topK > KB_SEARCH_TOP_K_MAX
+    ) {
+      throw new ApiError(
+        ERROR_CODES.VALIDATION_FAILED,
+        `top_k 须为 ${KB_SEARCH_TOP_K_MIN}..${KB_SEARCH_TOP_K_MAX} 的整数`,
+      );
+    }
+    const thresholds = parseKnowledgeThresholds(input);
 
     const startedAt = Date.now();
-    const { index, files } = this.buildKbIndex(kbName);
-    const request = {
-      query,
-      mode,
-      topK,
-      thresholds: {
-        summary: this.options.thresholds.summary,
-        text: this.options.thresholds.text,
+    const external = await externalSearch(
+      {
+        kb_name: kbName,
+        query,
+        mode,
+        top_k: topK,
+        thresholds: toExternalThresholds(thresholds),
       },
+      {
+        url: this.options.vectorServiceUrl,
+        timeoutMs: this.options.vectorServiceTimeoutMs,
+        ...(this.logger ? { logger: this.logger } : {}),
+      },
+    );
+    return {
+      mode,
+      query,
+      total_chunks: external.total_chunks ?? this.readyChunkCount(kbName),
+      elapsed_ms: Date.now() - startedAt,
+      hits: external.hits.slice(0, topK),
+      note: external.note,
     };
+  }
 
-    if (this.options.vectorServiceUrl !== null) {
-      const external = await externalSearch(
-        { kb_name: kbName, query, mode, top_k: topK, thresholds: request.thresholds },
-        {
-          url: this.options.vectorServiceUrl,
-          timeoutMs: this.options.vectorServiceTimeoutMs,
-          ...(this.logger ? { logger: this.logger } : {}),
-        },
-      );
-      if (external !== null) {
-        return {
-          mode,
-          query,
-          engine: 'external',
-          degraded: false,
-          total_chunks: external.total_chunks ?? index.docs.length,
-          elapsed_ms: Date.now() - startedAt,
-          hits: external.hits.slice(0, topK),
-          note: external.note,
-        };
-      }
+  /**
+   * 多知识库并集检索（内部端点专用）：范围严格为 `kb_names` 中仍存在的库并集，
+   * 缺失库跳过并写 `note`；检索全部走外部向量服务，失败直接抛 `ADM_KB_VECTOR_SERVICE_UNAVAILABLE`。
+   */
+  async searchMultiKb(
+    kbNames: string[],
+    input: {
+      query: string;
+      mode: KbSearchMode;
+      top_k: number;
+      summary_threshold?: unknown;
+      text_threshold?: unknown;
+    },
+  ): Promise<KbSearchResult> {
+    const thresholds = parseKnowledgeThresholds(input);
+    const startedAt = Date.now();
+    const existing = kbNames.filter((name) => this.store.findKb(name) !== null);
+    const missing = kbNames.filter((name) => !existing.includes(name));
+    const missingNote = missing.length > 0 ? `以下知识库已失效：${missing.join('、')}` : '';
+
+    if (existing.length === 0) {
+      return {
+        mode: input.mode,
+        query: input.query,
+        total_chunks: 0,
+        elapsed_ms: Date.now() - startedAt,
+        hits: [],
+        note: '所选知识库均已失效',
+      };
     }
 
-    const outcome = localSearch(index, request);
-    const readyFiles = files.filter((file) => file.status === 'ready').length;
-    const note =
-      index.docs.length === 0
-        ? '知识库尚未完成切片：请先在「文件列表」中启动切片'
-        : this.options.vectorServiceUrl !== null
-          ? '外部检索服务不可用，已降级到本地兜底引擎'
-          : `已切片文件 ${readyFiles} 个 · 切片 ${index.docs.length} 片`;
-
-    return toSearchResult(request, outcome, {
-      engine: 'local',
-      degraded: this.options.vectorServiceUrl !== null,
-      elapsedMs: Date.now() - startedAt,
-      note,
-    });
+    const external = await externalSearch(
+      {
+        kb_name: '',
+        kb_names: existing,
+        query: input.query,
+        mode: input.mode,
+        top_k: input.top_k,
+        thresholds: toExternalThresholds(thresholds),
+      },
+      {
+        url: this.options.vectorServiceUrl,
+        timeoutMs: this.options.vectorServiceTimeoutMs,
+        ...(this.logger ? { logger: this.logger } : {}),
+      },
+    );
+    return {
+      mode: input.mode,
+      query: input.query,
+      total_chunks: external.total_chunks ?? 0,
+      elapsed_ms: Date.now() - startedAt,
+      hits: external.hits.slice(0, input.top_k),
+      note: joinNotes(external.note, missingNote),
+    };
   }
 }

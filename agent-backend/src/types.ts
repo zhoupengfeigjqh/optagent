@@ -190,12 +190,24 @@ export interface PoolKey {
   agentName: string;
 }
 
+export type KnowledgeSearchMode = 'keyword' | 'vector' | 'hybrid';
+
+export interface KnowledgeSearchConfig {
+  bases: string[];
+  mode: KnowledgeSearchMode;
+  top_k: number;
+  summary_threshold: number;
+  text_threshold: number;
+}
+
 export interface AgentConfigBundle {
   agentName: string;
   soulBody: string;
   systemPrompt: string;
   mcpServers: McpServerConfig[];
   skills: SkillMeta[];
+  /** 挂载的知识库检索配置；未挂载（无 `KNOWLEDGE.json` 或 `bases` 为空）时为 undefined */
+  knowledge?: KnowledgeSearchConfig;
 }
 
 export interface SkillMeta {

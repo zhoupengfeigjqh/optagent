@@ -1,4 +1,4 @@
-"""FastAPI + FastMCP 挂载冒烟测试（需要 fastapi / fastmcp / httpx；未安装时自动跳过）。
+"""FastAPI 挂载冒烟测试（需要 fastapi / httpx；未安装时自动跳过）。
 
     cd optagent/knowledge-service && python -m unittest tests.test_app_smoke -v
 """
@@ -15,7 +15,7 @@ try:
     from app.main import create_app
 
     HAS_DEPS = True
-except Exception:  # noqa: BLE001 —— 裸 Python 环境未装 fastapi/fastmcp 时跳过
+except Exception:  # noqa: BLE001 —— 裸 Python 环境未装 fastapi/httpx 时跳过
     HAS_DEPS = False
 
 
@@ -70,11 +70,8 @@ class FakeStore:
     def delete(self, **kwargs):
         return 1
 
-    def list_kbs(self):
-        return [{"kb_name": "kb", "chunk_count": 3}]
 
-
-@unittest.skipUnless(HAS_DEPS, "未安装 fastapi/fastmcp/httpx，跳过冒烟测试")
+@unittest.skipUnless(HAS_DEPS, "未安装 fastapi/httpx，跳过冒烟测试")
 class AppSmokeTests(unittest.TestCase):
     def test_rest_routes_and_lifespan(self):
         store = FakeStore()
@@ -100,27 +97,14 @@ class AppSmokeTests(unittest.TestCase):
             self.assertIn("docx", parsed.json()["detail"])
         self.assertTrue(store.closed)
 
-    def test_mcp_endpoint_mounted(self):
+    def test_mcp_endpoint_removed(self):
         store = FakeStore()
         app = create_app(Settings(), store)  # type: ignore[arg-type]
         with TestClient(app) as client:
-            resp = client.post(
-                "/mcp",
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": "2025-03-26",
-                        "capabilities": {},
-                        "clientInfo": {"name": "smoke", "version": "1.0"},
-                    },
-                },
-                headers={"Accept": "application/json, text/event-stream"},
-            )
-            self.assertEqual(resp.status_code, 200, resp.text[:300])
-            self.assertIn("serverInfo", resp.text)
-            self.assertIn("knowledge-base", resp.text)
+            self.assertEqual(client.post("/mcp").status_code, 404)
+            self.assertEqual(client.get("/mcp").status_code, 404)
+            root = client.get("/").json()
+            self.assertNotIn("/mcp", root["endpoints"])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 /**
- * 知识库文本处理：分词（BM25 检索用）、token 估算、本地标签抽取（无 LLM 时的兜底）。
+ * 知识库文本处理：token 估算、本地标签抽取（无 LLM 时的兜底）。
  *
  * 全部是纯函数，便于单测；不依赖第三方分词库（POC 零额外依赖）。
  */
@@ -7,7 +7,7 @@
 const CJK = /[\u4e00-\u9fff\u3400-\u4dbf]/;
 const ASCII_WORD = /[A-Za-z0-9_]/;
 
-/** 常见虚词/停用词（只用于本地关键词抽取，不用于 BM25 分词） */
+/** 常见虚词/停用词（用于本地关键词抽取） */
 const STOPWORDS = new Set<string>([
   '的', '了', '和', '是', '在', '有', '与', '及', '或', '为', '对', '等', '中', '上', '下',
   '我们', '你们', '他们', '这个', '那个', '一个', '以及', '进行', '可以', '需要', '通过',
@@ -29,44 +29,6 @@ const FUNCTION_CHARS = new Set<string>([
   '无', '未', '已', '查', '测', '检', '看', '做', '用', '使', '按', '从', '到', '这', '那',
   '否', '若', '如', '则', '均', '须', '且', '很', '更', '最', '得', '地', '着',
 ]);
-
-/**
- * BM25 分词：中文按连续汉字切 2-gram（单字成词则取 1-gram），英文/数字按词切并小写。
- */
-export function tokenize(text: string): string[] {
-  const out: string[] = [];
-  let buf = '';
-  let kind: 'cjk' | 'ascii' | '' = '';
-
-  const flush = (): void => {
-    if (buf === '') return;
-    if (kind === 'ascii') {
-      out.push(buf.toLowerCase());
-    } else if (buf.length === 1) {
-      out.push(buf);
-    } else {
-      for (let i = 0; i + 1 < buf.length; i += 1) out.push(buf.slice(i, i + 2));
-    }
-    buf = '';
-    kind = '';
-  };
-
-  for (const ch of text) {
-    if (CJK.test(ch)) {
-      if (kind !== 'cjk') flush();
-      kind = 'cjk';
-      buf += ch;
-    } else if (ASCII_WORD.test(ch)) {
-      if (kind !== 'ascii') flush();
-      kind = 'ascii';
-      buf += ch;
-    } else {
-      flush();
-    }
-  }
-  flush();
-  return out;
-}
 
 /** token 估算：中文 1 字 ≈ 1 token，英文/数字 1 词 ≈ 1 token */
 export function estimateTokens(text: string): number {

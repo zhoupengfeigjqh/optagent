@@ -2,7 +2,8 @@
   "items": {
     "ocr": {
       "name": "ocr",
-      "description": "图片文字解析",
+      "title": "图片解析",
+      "description": "提取图片中的文字内容",
       "transport": "http",
       "url": "http://localhost:8100/mcp",
       "command": null,
@@ -19,7 +20,7 @@
       ],
       "tool_labels": {},
       "headers": {},
-      "updated_at": "2026-10-27T12:59:33.094Z"
+      "updated_at": "2026-12-20T03:31:51.108Z"
     },
     "jev": {
       "name": "jev",
@@ -208,24 +209,6 @@
         "X-MCP-Token": "Tkm5LHP6J1SJ2c2RSiRuwcS6XFDNGIdj"
       },
       "updated_at": "2026-11-24T09:01:43.827Z"
-    },
-    "knowledge-base": {
-      "name": "knowledge-base",
-      "description": "用于知识库",
-      "transport": "http",
-      "url": "http://localhost:8105/mcp",
-      "command": null,
-      "args": null,
-      "file_args": {},
-      "confirmation": "never",
-      "rules_fields": {},
-      "allowed_tools": [
-        "knowledge_search",
-        "knowledge_list"
-      ],
-      "tool_labels": {},
-      "headers": {},
-      "updated_at": "2026-12-18T07:09:43.466Z"
     }
   }
 }

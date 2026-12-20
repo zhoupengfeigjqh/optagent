@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
-import type { ScenarioField, WorkspaceSpace } from '../../api/types'
+import type { ScenarioField, WorkspaceDir, WorkspaceSpace } from '../../api/types'
 import type { UploadedDocument } from '../../composables/useUploads'
 import { uploadExtensionsOfDir } from '../../composables/useWorkspace'
+import { isFlatSpace } from '../../utils/space'
 import BaseButton from '../common/BaseButton.vue'
 import BaseIcon from '../common/BaseIcon.vue'
 import HintTip from '../common/HintTip.vue'
@@ -35,6 +36,12 @@ const activeAccept = computed(() => {
     dir,
   ).join(',')
 })
+
+/** 扁平空间的上传目标是空间根目录；二级目录（如 临时空间/后台产出）只读/清理，不作为上传入口 */
+function uploadableDirs(space: WorkspaceSpace): WorkspaceDir[] {
+  if (!isFlatSpace(space)) return space.dirs
+  return space.dirs.filter((dir) => dir.dir === space.name)
+}
 
 function chooseDir(dir: string): void {
   activeDir.value = dir
@@ -121,7 +128,7 @@ function fieldHint(fields: readonly ScenarioField[]): string {
     <div v-for="space in spaces" :key="space.name" class="upload-menu__space">
       <p class="upload-menu__space-title">{{ space.name }}</p>
       <ul class="upload-menu__dirs">
-        <li v-for="directory in space.dirs" :key="directory.dir" class="upload-menu__dir">
+        <li v-for="directory in uploadableDirs(space)" :key="directory.dir" class="upload-menu__dir">
           <div class="upload-menu__dir-row">
             <button type="button" class="upload-menu__dir-button" @click="chooseDir(directory.dir)">
               <BaseIcon name="folder" :size="14" />

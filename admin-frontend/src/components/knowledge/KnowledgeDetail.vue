@@ -35,7 +35,10 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const [kb, service] = await Promise.all([knowledgeApi.get(props.name), knowledgeApi.serviceStatus()])
+    const [kb, service] = await Promise.all([
+      knowledgeApi.get(props.name),
+      knowledgeApi.serviceStatus(),
+    ])
     detail.value = kb
     status.value = service
   } catch (err) {
@@ -77,7 +80,9 @@ watch(
 <template>
   <section class="kb-detail" aria-label="知识库详情">
     <header class="kb-detail__header">
-      <button type="button" class="btn" @click="emit('navigate', '/knowledge')">← 返回知识库列表</button>
+      <button type="button" class="btn" @click="emit('navigate', '/knowledge')">
+        ← 返回知识库列表
+      </button>
     </header>
 
     <p v-if="loading && !detail" class="kb-detail__state" role="status">加载中…</p>
@@ -99,11 +104,13 @@ watch(
       <ul v-if="status" class="kb-detail__status" aria-label="知识库服务配置状态">
         <li>
           向量/检索服务：
-          <strong>{{ status.vector_service_configured ? '已配置外部服务' : '未配置（本地兜底引擎）' }}</strong>
+          <strong>{{ status.vector_service_url }}</strong>
         </li>
         <li>
           文档解析服务：
-          <strong>{{ status.parse_service_configured ? '已配置' : '未配置（PDF/图片将标为「待解析」）' }}</strong>
+          <strong>{{
+            status.parse_service_configured ? '已配置' : '未配置（PDF/图片将标为「待解析」）'
+          }}</strong>
         </li>
         <li>
           标签生成：
@@ -111,12 +118,16 @@ watch(
         </li>
       </ul>
 
-      <TabsNav :tabs="TABS" :model-value="activeTab" label="知识库详情功能页签" @update:model-value="switchTab">
+      <TabsNav
+        :tabs="TABS"
+        :model-value="activeTab"
+        label="知识库详情功能页签"
+        @update:model-value="switchTab"
+      >
         <FileListPanel
           v-if="activeTab === 'files'"
           :kb-name="detail.name"
           :kb-rule="detail.chunk_rule"
-          :upload-root="status?.upload_root ?? ''"
           @announce="emit('announce', $event)"
           @changed="void load()"
         />

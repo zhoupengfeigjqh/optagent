@@ -90,12 +90,13 @@
 | `ADM_AGENT_SERVICE_NOT_FOUND` | 404 | 数字人服务编码不存在（§13；028） | — |
 | `ADM_AGENT_SERVICE_IN_USE` | 409 | 数字人服务已被授权或注册链接引用，禁止删除（§13；028） | — |
 | `ADM_KB_NOT_FOUND` | 404 | 知识库不存在或已被删除（知识库 POC；2026-12-15） | — |
+| `ADM_KB_IN_USE` | 409 | 知识库仍被数字人引用，禁止删除（知识库挂载；2026-12-19） | — |
 | `ADM_KB_EXISTS` | 409 | 已存在同名知识库（知识库 POC） | — |
 | `ADM_KB_FILE_NOT_FOUND` | 404 | 知识库文件不存在或已被删除（知识库 POC） | — |
 | `ADM_KB_FILE_EXISTS` | 409 | 该知识库下已有同名文件（知识库 POC） | — |
 | `ADM_KB_FILE_UNSUPPORTED` | 400 | 不支持的文件格式（知识库 POC） | — |
 | `ADM_KB_CHUNK_RULE_INVALID` | 400 | 切片规则不合法（知识库 POC） | — |
-| `ADM_KB_VECTOR_SERVICE_UNAVAILABLE` | 503 | 外部检索服务不可用（知识库 POC） | — |
+| `ADM_KB_VECTOR_SERVICE_UNAVAILABLE` | 503 | 外部检索/向量服务不可用（知识库检索超时/非 2xx/响应非法；2026-12-19 起不提供本地兜底） | — |
 
 > **2026-09-27 变更**：随 MCP 服务改为平台内全人工配置，**移除四个码**——
 > 启停白名单类、运行形态缺地址类、Docker 不可达类、编排声明不可读类（正文提及处已一并清理，

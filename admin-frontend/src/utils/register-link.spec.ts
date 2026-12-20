@@ -50,7 +50,12 @@ describe('sortRegisterLinks', () => {
       ],
       NOW,
     )
-    expect(sorted.map((item) => item.token)).toEqual(['activeNew', 'activeOld', 'expired', 'revoked'])
+    expect(sorted.map((item) => item.token)).toEqual([
+      'activeNew',
+      'activeOld',
+      'expired',
+      'revoked',
+    ])
   })
 
   it('不改动入参顺序', () => {
@@ -75,8 +80,6 @@ describe('latestActiveLink', () => {
 
   it('没有有效链接时返回 null（含空列表）', () => {
     expect(latestActiveLink([], NOW)).toBeNull()
-    expect(
-      latestActiveLink([link({ revoked_at: '2026-11-28 09:00:00' })], NOW),
-    ).toBeNull()
+    expect(latestActiveLink([link({ revoked_at: '2026-11-28 09:00:00' })], NOW)).toBeNull()
   })
 })

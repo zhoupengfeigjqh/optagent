@@ -1,14 +1,22 @@
 <script setup lang="ts">
-/** 命中测试：输入测试字符，选择检索方式（默认混合检索）查看命中切片 */
+/** 命中测试：输入测试字符，配置检索设置（默认混合检索）查看命中切片 */
 import { ref } from 'vue'
 import { knowledgeApi } from '../../api/knowledge'
 import type { KbSearchMode, KbSearchResult } from '../../api/knowledge-types'
-import { SEARCH_MODE_OPTIONS, readableError, searchModeLabel } from '../../utils/knowledge'
+import {
+  KNOWLEDGE_THRESHOLD_DEFAULT,
+  KNOWLEDGE_TOP_K_DEFAULT,
+} from '../../constants/agent-design'
+import { readableError, searchModeLabel } from '../../utils/knowledge'
+import KnowledgeSearchSettings from './KnowledgeSearchSettings.vue'
 
 const props = defineProps<{ kbName: string; totalChunks: number }>()
 
 const query = ref('')
 const mode = ref<KbSearchMode>('hybrid')
+const topK = ref(KNOWLEDGE_TOP_K_DEFAULT)
+const summaryThreshold = ref(KNOWLEDGE_THRESHOLD_DEFAULT)
+const textThreshold = ref(KNOWLEDGE_THRESHOLD_DEFAULT)
 const loading = ref(false)
 const error = ref('')
 const result = ref<KbSearchResult | null>(null)
@@ -22,7 +30,13 @@ async function submit(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    result.value = await knowledgeApi.search(props.kbName, { query: text, mode: mode.value, top_k: 5 })
+    result.value = await knowledgeApi.search(props.kbName, {
+      query: text,
+      mode: mode.value,
+      top_k: topK.value,
+      summary_threshold: summaryThreshold.value,
+      text_threshold: textThreshold.value,
+    })
   } catch (err) {
     error.value = readableError(err)
     result.value = null
@@ -52,16 +66,16 @@ function formatScore(hit: { score: number }): string {
       </span>
     </label>
 
-    <fieldset class="hit-test__modes">
-      <legend class="field__label">检索方式</legend>
-      <label v-for="option in SEARCH_MODE_OPTIONS" :key="option.id" class="hit-test__mode">
-        <input v-model="mode" type="radio" name="search-mode" :value="option.id" />
-        <span class="hit-test__mode-text">
-          <span class="hit-test__mode-label">{{ option.label }}</span>
-          <span class="hit-test__mode-hint">{{ option.hint }}</span>
-        </span>
-      </label>
-    </fieldset>
+    <KnowledgeSearchSettings
+      :mode="mode"
+      :top-k="topK"
+      :summary-threshold="summaryThreshold"
+      :text-threshold="textThreshold"
+      @update:mode="mode = $event"
+      @update:top-k="topK = $event"
+      @update:summary-threshold="summaryThreshold = $event"
+      @update:text-threshold="textThreshold = $event"
+    />
 
     <div class="hit-test__actions">
       <button type="button" class="btn btn--primary" :disabled="loading" @click="submit">
@@ -73,13 +87,10 @@ function formatScore(hit: { score: number }): string {
 
     <div v-if="result" class="hit-test__result">
       <p class="hit-test__meta">
-        方式：{{ searchModeLabel(result.mode) }} · 引擎：{{
-          result.engine === 'external' ? '外部向量服务' : '本地兜底引擎'
-        }}
-        · 耗时 {{ result.elapsed_ms }} ms · 命中 {{ result.hits.length }} 条
+        方式：{{ searchModeLabel(result.mode) }} · 耗时 {{ result.elapsed_ms }} ms · 命中
+        {{ result.hits.length }} 条
       </p>
       <p v-if="result.note !== ''" class="hit-test__note">{{ result.note }}</p>
-      <p v-if="result.degraded" class="hit-test__warn">外部检索服务不可用，已降级到本地引擎</p>
 
       <p v-if="result.hits.length === 0" class="hit-test__empty">
         没有命中结果：可尝试换关键词、降低相似度阈值，或确认文件已完成切片。
@@ -118,46 +129,10 @@ function formatScore(hit: { score: number }): string {
 </template>
 
 <style scoped>
-.hit-test__modes {
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  border: none;
-}
-
-.hit-test__mode {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: var(--space-2) var(--space-3) 0 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.hit-test__mode:has(input:checked) {
-  border-color: var(--color-primary);
-  background: var(--color-primary-subtle);
-}
-
-.hit-test__mode-text {
-  display: flex;
-  flex-direction: column;
-}
-
-.hit-test__mode-label {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.hit-test__mode-hint {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-}
-
 .hit-test__actions {
   display: flex;
   justify-content: flex-end;
+  margin-top: var(--space-3);
 }
 
 .hit-test__error {
@@ -179,12 +154,6 @@ function formatScore(hit: { score: number }): string {
   margin: var(--space-1) 0 0;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-}
-
-.hit-test__warn {
-  margin: var(--space-1) 0 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-status-warning);
 }
 
 .hit-test__empty {

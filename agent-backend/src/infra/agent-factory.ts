@@ -37,6 +37,8 @@ import { runAgentLoopEvents, type RunAgentLoopHooks } from './agent-loop.js';
 import { createPlanLlm } from './plan-llm.js';
 import { createPlanOrchestrator } from './plan-orchestrator.js';
 import { buildBuiltinTools } from './builtin-tools.js';
+import { createKnowledgeTool } from './knowledge-tool.js';
+import type { KnowledgeClient } from './knowledge-client.js';
 import { agentScopedPath, mintPutUrl, mintSignedUrl } from './file-sign.js';
 import { scopeToolsByAllowlist } from './mcp-tool-scope.js';
 import { wrapToolWithInteraction } from './tool-intercept.js';
@@ -103,6 +105,8 @@ export interface AgentFactoryDeps {
   planStore?: PlanStore;
   /** 测试可注入自定义 MCP 客户端工厂；缺省使用真实 SDK 客户端 */
   createMcpClient?: (cfg: McpServerConfig) => Promise<McpClientLike>;
+  /** 知识库内置检索客户端（缺省不注入 knowledge_search 工具） */
+  knowledgeClient?: KnowledgeClient;
 }
 
 const NO_LLM_RETRY: LlmRetryOptions = { maxRetries: 0, maxRetryDelayMs: 0 };
@@ -255,6 +259,21 @@ export class AgentInstanceFactory {
     });
     for (const builtinTool of builtinTools) builtinNames.add(builtinTool.name);
     tools.push(...builtinTools);
+    if (inst.config.knowledge && this.deps.knowledgeClient) {
+      const knowledgeTool = createKnowledgeTool(
+        inst.config.knowledge,
+        this.deps.knowledgeClient,
+        {
+          userId: inst.key.userId,
+          agentName: inst.key.agentName,
+          threadId: req.threadId,
+          xRequestId: req.threadId,
+        },
+        logger,
+      );
+      tools.push(knowledgeTool);
+      builtinNames.add(knowledgeTool.name);
+    }
     // 032：能力清单**并行**获取。`allSettled` 按输入顺序返回，因此工具顺序仍严格等于
     // `mcpServers` 配置顺序（提示词字节序不变 → 上游缓存与评测基线不受影响）；
     // 单台失败只跳过自己，与原 `try/catch` 语义一致。

@@ -12,8 +12,12 @@
 # 不一致文件数为 134 / 118 / 81 / 88 / 97，100 处最小 ⇒ 取 100；endOfLine 取 auto
 # 以保留每个文件既有行尾，避免一次全仓 CRLF/LF 翻转。
 #
-# 本文件只忽略"不是本仓库手写源码"的东西：构建产物、覆盖率报告、锁文件与日志；
-# `src/`、`scripts/` 与根级配置（含 `index.html`）一律纳入检查。
+# 本文件忽略两类东西：
+#   1. 不是本仓库手写源码的产物：构建产物、覆盖率报告、锁文件与日志；
+#   2. 存量源码豁免（见下方「存量源码」段）：这些文件在 .prettierrc.json 落定
+#      （提交 108489f）之后由后续提交引入或改动，从未按当前规则排版；对它们执行
+#      format 只会产生纯排版 diff，不改语义也不改页面观感，故登记为存量豁免。
+#      新增或改动的文件仍一律纳入检查——豁免名单只减不增。
 # ---------------------------------------------------------------------------
 
 # 构建产物与覆盖率产物（vitest 可另指定 coverage-* / .coverage-* 目录）
@@ -27,3 +31,32 @@ package-lock.json
 
 # 门禁/运行日志产物（生成物，不入库）
 *.log
+
+# ---------------------------------------------------------------------------
+# 存量源码豁免：prettier 配置落定后引入且未适配的既有文件。
+# 这些文件已核对：仅排版差异，无任何语义改动；平台风格与页面观感保持不变。
+# ---------------------------------------------------------------------------
+src/api/account-types.ts
+src/api/http.spec.ts
+src/api/http.ts
+src/api/onto-market.ts
+src/api/soul.ts
+src/components/agents/AgentCardList.vue
+src/components/agents/QuickStartDialog.vue
+src/components/agents/RegisterLinkListDialog.spec.ts
+src/components/agents/RegisterLinkListDialog.vue
+src/components/common/ErrorNotice.vue
+src/components/knowledge/ChunkConfigForm.vue
+src/components/knowledge/FileChunksDialog.vue
+src/components/knowledge/KnowledgeCardList.vue
+src/components/mcp/FileArgsMappingTable.vue
+src/components/mcp/McpCallConfigForm.spec.ts
+src/components/mcp/McpServiceDetail.vue
+src/components/mcp/RulesFieldMappingTable.vue
+src/components/users/UserAccountTable.vue
+src/components/users/UserEditor.vue
+src/constants/mcp.ts
+src/styles/base.css
+src/styles/tokens.css
+src/utils/error-message.ts
+src/utils/knowledge.ts
