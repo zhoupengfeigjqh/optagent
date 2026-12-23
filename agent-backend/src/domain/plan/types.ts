@@ -66,6 +66,9 @@ export const HISTORY_TURNS = 3;
 /** 每一步都必须可见的内置工具（取自目录唯一来源，新增内置工具自动生效） */
 export const BUILTIN_TOOL_NAMES: readonly string[] = builtinToolNames();
 
+/** 唯一允许作为规划 coreAction 的内置工具（其余内置工具禁止出现在 coreAction） */
+export const ALLOWED_BUILTIN_CORE_ACTIONS: readonly string[] = ['read_skill', 'write_file'];
+
 export type StepType = 'command' | 'query' | 'function';
 
 /** 步骤状态（`done` 为终态，禁止回退） */

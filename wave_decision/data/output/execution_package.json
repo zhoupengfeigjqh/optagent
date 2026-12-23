@@ -1,0 +1,415 @@
+{
+  "package_id": "PKG-20250101-001",
+  "generated_at": "2025-01-01T10:25:00+08:00",
+  "mode": "SIMULATION",
+  "strategy_code": "GLOBAL_EFFICIENCY",
+  "strategy_name": "全局效率最大化",
+  "strategy_version": "V1.0",
+  "policy_snapshot": {
+    "weights": {
+      "U": 0.25,
+      "P": 0.2,
+      "B": 0.2,
+      "D": 0.25,
+      "Y": 0.1
+    },
+    "type_preference": {
+      "CONTAINER_OUT": 1.0,
+      "PICK_OUT": 0.8,
+      "COUNT_OUT": 0.5
+    },
+    "wave_max_orders": 20,
+    "wave_max_details": 100,
+    "release_window_min": 180,
+    "max_reroutes_per_event": 1,
+    "trigger_station_occupancy": 0.85,
+    "trigger_aisle_occupancy": 0.85,
+    "trigger_backlog_tasks": 10,
+    "trigger_wait_sec": 180,
+    "trigger_severity": "HIGH",
+    "recovery_factor": 0.8
+  },
+  "wave_plan": [
+    {
+      "wave_id": "W01-M1",
+      "time_slot": "AM",
+      "type": "CONTAINER_OUT",
+      "orders": [
+        "SO-20250101-001",
+        "SO-20250101-002",
+        "SO-20250101-003"
+      ],
+      "order_count": 3,
+      "detail_count": 24,
+      "workstation": "WS-A01",
+      "areas": [
+        "A区"
+      ],
+      "aisles": [
+        "A-01"
+      ],
+      "estimated_min": 29,
+      "source_wave_ids": [
+        "W01-1",
+        "W01-2"
+      ]
+    },
+    {
+      "wave_id": "W02",
+      "time_slot": "AM",
+      "type": "CONTAINER_OUT",
+      "orders": [
+        "SO-20250101-004",
+        "SO-20250101-005"
+      ],
+      "order_count": 2,
+      "detail_count": 22,
+      "workstation": "WS-B01",
+      "areas": [
+        "B区"
+      ],
+      "aisles": [
+        "B-01"
+      ],
+      "estimated_min": 33
+    }
+  ],
+  "task_sequence": [
+    {
+      "task_id": "T-20250101-0001",
+      "order_id": "SO-20250101-001",
+      "wave_id": "W01-M1",
+      "rank": 1,
+      "score": 73.83,
+      "score_factors": {
+        "U": 1.0,
+        "P": 1.0,
+        "B": 0.6667,
+        "D": 0.22,
+        "Y": 1.0
+      },
+      "score_breakdown": {
+        "U": 25.0,
+        "P": 20.0,
+        "B": 13.33,
+        "D": 5.5,
+        "Y": 10.0
+      },
+      "time_window": {
+        "start": "2025-01-01T10:30:00+08:00",
+        "end": "2025-01-01T12:00:00+08:00"
+      }
+    },
+    {
+      "task_id": "T-20250101-0004",
+      "order_id": "SO-20250101-004",
+      "wave_id": "W02",
+      "rank": 2,
+      "score": 58.75,
+      "score_factors": {
+        "U": 0.0,
+        "P": 0.625,
+        "B": 1.0,
+        "D": 0.65,
+        "Y": 1.0
+      },
+      "score_breakdown": {
+        "U": 0.0,
+        "P": 12.5,
+        "B": 20.0,
+        "D": 16.25,
+        "Y": 10.0
+      },
+      "time_window": {
+        "start": "2025-01-01T10:30:00+08:00",
+        "end": "2025-01-01T12:00:00+08:00"
+      }
+    },
+    {
+      "task_id": "T-20250101-0002",
+      "order_id": "SO-20250101-002",
+      "wave_id": "W01-M1",
+      "rank": 3,
+      "score": 56.33,
+      "score_factors": {
+        "U": 0.5,
+        "P": 0.75,
+        "B": 0.6667,
+        "D": 0.22,
+        "Y": 1.0
+      },
+      "score_breakdown": {
+        "U": 12.5,
+        "P": 15.0,
+        "B": 13.33,
+        "D": 5.5,
+        "Y": 10.0
+      },
+      "time_window": {
+        "start": "2025-01-01T10:30:00+08:00",
+        "end": "2025-01-01T12:00:00+08:00"
+      }
+    },
+    {
+      "task_id": "T-20250101-0003",
+      "order_id": "SO-20250101-003",
+      "wave_id": "W01-M1",
+      "rank": 4,
+      "score": 53.83,
+      "score_factors": {
+        "U": 0.5,
+        "P": 0.625,
+        "B": 0.6667,
+        "D": 0.22,
+        "Y": 1.0
+      },
+      "score_breakdown": {
+        "U": 12.5,
+        "P": 12.5,
+        "B": 13.33,
+        "D": 5.5,
+        "Y": 10.0
+      },
+      "time_window": {
+        "start": "2025-01-01T10:35:00+08:00",
+        "end": "2025-01-01T12:00:00+08:00"
+      }
+    },
+    {
+      "task_id": "T-20250101-0005",
+      "order_id": "SO-20250101-005",
+      "wave_id": "W02",
+      "rank": 5,
+      "score": 51.25,
+      "score_factors": {
+        "U": 0.0,
+        "P": 0.25,
+        "B": 1.0,
+        "D": 0.65,
+        "Y": 1.0
+      },
+      "score_breakdown": {
+        "U": 0.0,
+        "P": 5.0,
+        "B": 20.0,
+        "D": 16.25,
+        "Y": 10.0
+      },
+      "time_window": {
+        "start": "2025-01-01T10:40:00+08:00",
+        "end": "2025-01-01T12:00:00+08:00"
+      }
+    }
+  ],
+  "commands": [
+    {
+      "cmd_id": "C001",
+      "type": "HOLD",
+      "status": "RELEASED",
+      "event_id": "CE-001",
+      "target_type": "STATION",
+      "target_id": "WS-A01",
+      "affected_tasks": [
+        "T-20250101-0001",
+        "T-20250101-0002",
+        "T-20250101-0003"
+      ],
+      "reason": "占用率0.88>0.85；积压15>10；等待240s>180s；严重等级高",
+      "effective_at": "2025-01-01T10:05:00+08:00",
+      "closed_by": "C006"
+    },
+    {
+      "cmd_id": "C002",
+      "type": "RERANK",
+      "status": "EFFECTIVE",
+      "event_id": "CE-001",
+      "before_order": [
+        "T-20250101-0001",
+        "T-20250101-0004",
+        "T-20250101-0002",
+        "T-20250101-0003",
+        "T-20250101-0005"
+      ],
+      "after_order": [
+        "T-20250101-0004",
+        "T-20250101-0005",
+        "T-20250101-0001",
+        "T-20250101-0002",
+        "T-20250101-0003"
+      ],
+      "reason": "被截流任务不参与释放，非拥堵工位任务前移",
+      "effective_at": "2025-01-01T10:05:00+08:00"
+    },
+    {
+      "cmd_id": "C003",
+      "type": "SPLIT",
+      "status": "SUPERSEDED",
+      "event_id": "CE-001",
+      "source_wave_id": "W01",
+      "result_wave_ids": [
+        "W01-1",
+        "W01-2"
+      ],
+      "reason": "WS-A01实时可释放上限18明细行，W01为24明细行超限",
+      "effective_at": "2025-01-01T10:05:00+08:00",
+      "closed_by": "C005"
+    },
+    {
+      "cmd_id": "C004",
+      "type": "REROUTE_WORKSTATION",
+      "status": "EXPIRED",
+      "event_id": "CE-001",
+      "task_id": "T-20250101-0001",
+      "from_workstation": "WS-A01",
+      "to_workstation": "WS-B01",
+      "from_target_location": "WS-A01-IN",
+      "to_target_location": "WS-B01-IN",
+      "reason": "WS-A01拥堵；备选工位WS-B01可用且占用率0.35<0.85，建议待确认",
+      "effective_at": "2025-01-01T10:05:00+08:00",
+      "closed_by_event": "CE-002"
+    },
+    {
+      "cmd_id": "C005",
+      "type": "MERGE",
+      "status": "EFFECTIVE",
+      "event_id": "CE-002",
+      "source_wave_ids": [
+        "W01-1",
+        "W01-2"
+      ],
+      "result_wave_id": "W01-M1",
+      "reason": "WS-A01恢复后实时可释放上限60明细行；合并后24明细行、3订单未超限",
+      "effective_at": "2025-01-01T10:20:00+08:00"
+    },
+    {
+      "cmd_id": "C006",
+      "type": "RELEASE",
+      "status": "EFFECTIVE",
+      "event_id": "CE-002",
+      "target_type": "STATION",
+      "target_id": "WS-A01",
+      "affected_tasks": [
+        "T-20250101-0001",
+        "T-20250101-0002",
+        "T-20250101-0003"
+      ],
+      "reason": "占用率0.6≤0.68；积压4≤8；等待60s≤144s；满足恢复条件",
+      "effective_at": "2025-01-01T10:20:00+08:00"
+    },
+    {
+      "cmd_id": "C007",
+      "type": "RERANK",
+      "status": "EFFECTIVE",
+      "event_id": "CE-002",
+      "before_order": [
+        "T-20250101-0004",
+        "T-20250101-0005",
+        "T-20250101-0001",
+        "T-20250101-0002",
+        "T-20250101-0003"
+      ],
+      "after_order": [
+        "T-20250101-0001",
+        "T-20250101-0004",
+        "T-20250101-0002",
+        "T-20250101-0003",
+        "T-20250101-0005"
+      ],
+      "reason": "解除截流后任务恢复可释放，按统一分数规则重排",
+      "effective_at": "2025-01-01T10:20:00+08:00"
+    }
+  ],
+  "regulation_log": [
+    {
+      "event_id": "CE-001",
+      "event_time": "2025-01-01T10:05:00+08:00",
+      "decision": "TRIGGERED",
+      "trigger_reason": "占用率0.88>0.85；积压15>10；等待240s>180s；严重等级高",
+      "command_ids": [
+        "C001",
+        "C002",
+        "C003",
+        "C004"
+      ],
+      "before": {
+        "task_order": [
+          "T-20250101-0001",
+          "T-20250101-0004",
+          "T-20250101-0002",
+          "T-20250101-0003",
+          "T-20250101-0005"
+        ],
+        "wave_ids": [
+          "W01",
+          "W02"
+        ]
+      },
+      "after": {
+        "task_order": [
+          "T-20250101-0004",
+          "T-20250101-0005",
+          "T-20250101-0001",
+          "T-20250101-0002",
+          "T-20250101-0003"
+        ],
+        "wave_ids": [
+          "W01-1",
+          "W01-2",
+          "W02"
+        ]
+      }
+    },
+    {
+      "event_id": "CE-002",
+      "event_time": "2025-01-01T10:20:00+08:00",
+      "decision": "RECOVERED",
+      "trigger_reason": "占用率0.6≤0.68；积压4≤8；等待60s≤144s；满足恢复条件",
+      "command_ids": [
+        "C005",
+        "C006",
+        "C007"
+      ],
+      "before": {
+        "task_order": [
+          "T-20250101-0004",
+          "T-20250101-0005",
+          "T-20250101-0001",
+          "T-20250101-0002",
+          "T-20250101-0003"
+        ],
+        "wave_ids": [
+          "W01-1",
+          "W01-2",
+          "W02"
+        ]
+      },
+      "after": {
+        "task_order": [
+          "T-20250101-0001",
+          "T-20250101-0004",
+          "T-20250101-0002",
+          "T-20250101-0003",
+          "T-20250101-0005"
+        ],
+        "wave_ids": [
+          "W01-M1",
+          "W02"
+        ]
+      }
+    }
+  ],
+  "metrics": {
+    "input_orders": 5,
+    "eligible_orders": 5,
+    "material_details": 46,
+    "eligible_tasks": 5,
+    "initial_wave_count": 2,
+    "final_wave_count": 2,
+    "active_holds": 0,
+    "command_count": 7,
+    "wave_strategy_gen_ms": 0,
+    "wave_calc_ms": 0,
+    "control_response_ms": 0,
+    "cycle_reduction_pct": null
+  }
+}

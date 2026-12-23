@@ -27,7 +27,7 @@
       "title": "齐套理货",
       "description": "齐套缺口、共现分析和理货优化",
       "transport": "http",
-      "url": "http://127.0.0.1:8108/mcp",
+      "url": "http://127.0.0.1:8201/mcp",
       "command": null,
       "args": null,
       "file_args": {
@@ -45,7 +45,7 @@
         "kitting_preparation": "齐套理货"
       },
       "headers": {},
-      "updated_at": "2026-12-20T04:43:47.333Z"
+      "updated_at": "2026-12-21T03:04:06.544Z"
     },
     "jev": {
       "name": "jev",
@@ -247,17 +247,13 @@
       "confirmation": "never",
       "rules_fields": {},
       "allowed_tools": [
-        "judgeParameterExceed",
-        "matchTriggeredPhenomenon",
-        "checkPhenomenonComponentConsistency",
-        "checkDuplicateFaultEvent",
-        "checkDeviceStatusAllowed"
+        "checkDuplicateFaultEvent"
       ],
       "tool_labels": {},
       "headers": {
         "X-MCP-Token": "B9xC-55gSycaEuElL2YKi7bX_dV-uRjG"
       },
-      "updated_at": "2026-12-20T07:41:17.517Z"
+      "updated_at": "2026-12-21T02:58:03.961Z"
     },
     "deviceaction": {
       "name": "deviceaction",
@@ -277,14 +273,37 @@
         "QueryParameter",
         "QueryFaultPhenomenon",
         "QueryFaultCause",
-        "QueryFaultEvent",
-        "CreateFaultEvent"
+        "QueryFaultEvent"
       ],
       "tool_labels": {},
       "headers": {
         "X-MCP-Token": "7EoPpEtCZZw7c1ZyDmB1CCeRdeW-ynMq"
       },
-      "updated_at": "2026-12-20T07:41:08.380Z"
+      "updated_at": "2026-12-21T03:12:09.247Z"
+    },
+    "wave-decision": {
+      "name": "wave-decision",
+      "title": "波次决策",
+      "description": "波次预切分、动态任务优先级排序和基于实时反馈的拥堵动态调控",
+      "transport": "http",
+      "url": "http://localhost:8106/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {
+        "wave_decision": {
+          "excel_url": "url"
+        }
+      },
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "wave_decision"
+      ],
+      "tool_labels": {
+        "wave_decision": "波次决策计算"
+      },
+      "headers": {},
+      "updated_at": "2026-12-21T04:05:22.025Z"
     }
   }
 }

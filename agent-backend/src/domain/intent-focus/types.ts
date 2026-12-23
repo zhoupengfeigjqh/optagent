@@ -10,6 +10,7 @@ export interface OntologyBehavior {
   /** 行为描述；缺失为空串（不在此处回退，降级顺序在题面构造时统一裁决） */
   description: string;
   opType: string | null;
+  /** 所属概念名（兼容 `ontology.yaml` 的 `behaviors[].concept` 与 `related_concept`） */
   concept: string | null;
 }
 
@@ -24,6 +25,8 @@ export interface OntologyFunction {
 export interface OntologyConcept {
   name: string;
   title: string;
+  /** 概念描述（039）；缺失为空串（step2 提示词辅助字段，按 120 字码点截断） */
+  description: string;
 }
 
 export interface OntologyRelation {
@@ -31,7 +34,7 @@ export interface OntologyRelation {
   source: string;
   target: string;
   /**
-   * 关系中文名（`relations[].title`），五元组展示用；缺省 null 表示本体文件没写，
+   * 关系中文名（`object_relations[].title`），五元组展示用；缺省 null 表示本体文件没写，
    * 展示层回退 `name`（升版兼容：老本体不写 title 也不会让提示出现空槽）。
    */
   title?: string | null;
@@ -108,7 +111,8 @@ export interface CapabilityDecision {
   ontologyId: string;
   ontologyName: string | null;
   concept: string | null;
-  score: number;
+  /** 判分；LLM 模式恒为 `null`（无分数契约） */
+  score: number | null;
   index: number;
 }
 
@@ -117,7 +121,8 @@ export interface FunctionDecision {
   title: string;
   ontologyId: string;
   ontologyName: string | null;
-  score: number;
+  /** 判分；LLM 模式恒为 `null`（无分数契约） */
+  score: number | null;
   relatedConcepts: string[];
   index: number;
 }

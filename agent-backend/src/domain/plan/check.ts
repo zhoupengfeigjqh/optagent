@@ -1,4 +1,5 @@
 import { matchKeys } from '../ontology-doc.js';
+import { isForbiddenBuiltinCoreAction } from './batch.js';
 import {
   CONTENT_MAX,
   PLAN_MAX_STEPS,
@@ -46,6 +47,16 @@ export function checkPlan(input: CheckInput): CheckResult {
         seqId: step.seqId,
         field: 'coreAction',
         detail: `coreAction「${step.coreAction}」不在本轮可用工具中`,
+      });
+    }
+
+    // C6：内置工具中只有 read_skill / write_file 可作为 coreAction
+    if (isForbiddenBuiltinCoreAction(step.coreAction)) {
+      failures.push({
+        code: 'C6',
+        seqId: step.seqId,
+        field: 'coreAction',
+        detail: `内置工具「${step.coreActionLabel}」不能作为 coreAction（仅允许 read_skill、write_file）`,
       });
     }
 

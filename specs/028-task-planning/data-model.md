@@ -504,7 +504,7 @@ const stepDone =
 | `total_steps` / `rolls` / `replans` | 与 `plan.finished` 同名同义 |
 | `duration_ms` | 从编排器创建到 `terminate()` 的实际耗时 |
 | `done_summary` | 已完成结论（≤5 × 80 字，与滚动规划输入同源） |
-| `steps[]` | `{seq_id, task_name, type, core_action, status, attempts}`，**不含步骤正文与工具结果** |
+| `steps[]` | `{seq_id, task_name, content, type, core_action, depend_tools, status, attempts}`，不含工具结果正文；`content` 为规划步骤说明（≤300 字），`depend_tools` 为归一化推导出的依赖工具完整名数组 |
 
 约束：
 

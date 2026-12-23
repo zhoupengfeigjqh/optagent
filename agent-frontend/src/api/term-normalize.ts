@@ -10,7 +10,8 @@ import type { HttpClient } from './http'
 
 export interface TermMatch {
   term: string
-  value: string
+  /** 按 `；` 拆分后的候选表述；前端以复选框呈现，最多选 1 项，不选保留原词 */
+  options: string[]
   start: number
   end: number
 }
@@ -18,7 +19,6 @@ export interface TermMatch {
 export interface TermNormalizeResult {
   applied: boolean
   original: string
-  normalized: string
   matches: TermMatch[]
 }
 

@@ -1,22 +1,24 @@
-
 export const MIN_TERM_LENGTH = 2;
+
+/** 部署期跨本体/多 concept 合并术语值时的分隔符（与平台侧 017 同口径） */
+export const TERM_VALUE_SEPARATOR = '；';
 
 export interface TermMatch {
   term: string;
-  value: string;
+  /** 按 `；` 拆分后的候选表述（>=2 时前端需要用户勾选其一） */
+  options: string[];
   start: number;
   end: number;
 }
 
 export interface NormalizeResult {
   applied: boolean;
-  normalized: string;
   matches: TermMatch[];
 }
 
 interface TrieNode {
   children: Map<string, TrieNode>;
-  value?: string;
+  options?: string[];
 }
 
 export function normalizeByTerms(
@@ -37,43 +39,44 @@ export function normalizeByTerms(
     index < points.length ? (offsets[index] as number) : text.length;
 
   const matches: TermMatch[] = [];
-  let out = '';
   let i = 0;
 
   while (i < points.length) {
     let node = root;
     let j = i;
     let bestEnd = -1;
-    let bestValue: string | undefined;
+    let bestOptions: string[] | undefined;
 
     while (j < points.length) {
       const next = node.children.get(points[j] as string);
       if (next === undefined) break;
       node = next;
       j += 1;
-      if (node.value !== undefined) {
+      if (node.options !== undefined) {
         bestEnd = j;
-        bestValue = node.value;
+        bestOptions = node.options;
       }
     }
 
-    if (bestValue !== undefined) {
+    if (bestOptions !== undefined) {
       const term = points.slice(i, bestEnd).join('');
-      if (bestValue !== term) {
-        out += bestValue;
-        matches.push({ term, value: bestValue, start: offsets[i] as number, end: endOffset(bestEnd) });
-      } else {
-        out += term;
+      // 仅一个候选且与术语本身相同 → 视为无需替换，但仍按最长匹配吞掉，避免拆成短术语
+      if (!(bestOptions.length === 1 && bestOptions[0] === term)) {
+        matches.push({
+          term,
+          options: bestOptions,
+          start: offsets[i] as number,
+          end: endOffset(bestEnd),
+        });
       }
       i = bestEnd;
       continue;
     }
 
-    out += points[i] as string;
     i += 1;
   }
 
-  return { applied: matches.length > 0, normalized: out, matches };
+  return { applied: matches.length > 0, matches };
 }
 
 function buildTrie(
@@ -84,6 +87,8 @@ function buildTrie(
   for (const [term, value] of Object.entries(table)) {
     const points = Array.from(term);
     if (points.length < minLength || value === '') continue;
+    const options = splitOptions(value);
+    if (options.length === 0) continue;
     let node = root;
     for (const point of points) {
       let next = node.children.get(point);
@@ -93,7 +98,17 @@ function buildTrie(
       }
       node = next;
     }
-    node.value = value;
+    node.options = options;
   }
   return root;
+}
+
+/** 按 `；` 拆候选值：去首尾空白、去空串、去重，保持原序 */
+export function splitOptions(value: string): string[] {
+  const options: string[] = [];
+  for (const part of value.split(TERM_VALUE_SEPARATOR)) {
+    const trimmed = part.trim();
+    if (trimmed !== '' && !options.includes(trimmed)) options.push(trimmed);
+  }
+  return options;
 }

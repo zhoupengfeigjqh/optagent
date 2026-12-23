@@ -4,13 +4,18 @@ import type { TermNormalizeApi, TermNormalizeResult } from '../api/term-normaliz
 import { REVIEW_TIMEOUT_MS, useTermNormalize } from './useTermNormalize'
 
 const PAYLOAD = { content: '看下供应商信息的库存', attachments: [] }
+const MATCH = {
+  term: '供应商信息',
+  options: ['供应商', '供应商编号'],
+  start: 3,
+  end: 8,
+}
 
 function applied(overrides: Partial<TermNormalizeResult> = {}): TermNormalizeResult {
   return {
     applied: true,
     original: PAYLOAD.content,
-    normalized: '看下供应商或供应商编号的库存',
-    matches: [{ term: '供应商信息', value: '供应商或供应商编号', start: 3, end: 8 }],
+    matches: [MATCH],
     ...overrides,
   }
 }
@@ -27,9 +32,7 @@ function setup(result: TermNormalizeResult | Error = applied(), sent = true) {
 
 describe('useTermNormalize · 预检', () => {
   it('未发生替换 → 不弹窗、不发送（交回调用方继续原链路）', async () => {
-    const { gate, send } = setup(
-      applied({ applied: false, normalized: PAYLOAD.content, matches: [] }),
-    )
+    const { gate, send } = setup(applied({ applied: false, matches: [] }))
 
     await expect(
       gate.review({ content: PAYLOAD.content, payload: PAYLOAD, options: {} }),
@@ -46,8 +49,7 @@ describe('useTermNormalize · 预检', () => {
     ).resolves.toBe(true)
     expect(gate.pendingTerm.value).toEqual({
       original: PAYLOAD.content,
-      normalized: '看下供应商或供应商编号的库存',
-      matches: [{ term: '供应商信息', value: '供应商或供应商编号', start: 3, end: 8 }],
+      matches: [MATCH],
     })
     expect(send).not.toHaveBeenCalled()
   })
@@ -80,7 +82,7 @@ describe('useTermNormalize · 预检', () => {
 })
 
 describe('useTermNormalize · 用户选择', () => {
-  it('使用替换后 → 一次发送：content 为替换文，且不另送原话（展示与提交同源）', async () => {
+  it('使用替换后 → 一次发送：content 为弹窗给出的文本，且不另送原话（展示与提交同源）', async () => {
     const { gate, send } = setup()
     await gate.review({
       content: PAYLOAD.content,
@@ -88,19 +90,32 @@ describe('useTermNormalize · 用户选择', () => {
       options: { settleBeforeReturn: false },
     })
 
-    await gate.onUseReplacement()
+    await gate.onUseReplacement('看下供应商编号的库存')
 
     expect(send).toHaveBeenCalledTimes(1)
     const calls = send.mock.calls as unknown as Array<
       [Record<string, unknown>, { settleBeforeReturn?: boolean }]
     >
     expect(calls[0]![0]).toEqual({
-      content: '看下供应商或供应商编号的库存',
+      content: '看下供应商编号的库存',
       attachments: [],
       skipTermCheck: true,
     })
     expect('originalContent' in calls[0]![0]).toBe(false)
     expect(calls[0]![1]).toEqual({ settleBeforeReturn: false })
+    expect(gate.pendingTerm.value).toBeNull()
+  })
+
+  it('未勾选任何选项直接提交 → 发送原话（默认保留原词）', async () => {
+    const { gate, send } = setup()
+    await gate.review({ content: PAYLOAD.content, payload: PAYLOAD, options: {} })
+
+    await gate.onUseReplacement()
+
+    expect(send).toHaveBeenCalledWith(
+      { ...PAYLOAD, skipTermCheck: true },
+      { settleBeforeReturn: false },
+    )
     expect(gate.pendingTerm.value).toBeNull()
   })
 
@@ -121,10 +136,10 @@ describe('useTermNormalize · 用户选择', () => {
     const { gate, send } = setup()
     await gate.review({ content: PAYLOAD.content, payload: PAYLOAD, options: {} })
 
-    await gate.onUseReplacement()
+    await gate.onUseReplacement('看下供应商的库存')
 
     expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ content: '看下供应商或供应商编号的库存' }),
+      expect.objectContaining({ content: '看下供应商的库存' }),
       { settleBeforeReturn: false },
     )
     expect(gate.pendingTerm.value).toBeNull()
@@ -134,7 +149,7 @@ describe('useTermNormalize · 用户选择', () => {
     const { gate, send } = setup(applied(), false)
     await gate.review({ content: PAYLOAD.content, payload: PAYLOAD, options: {} })
 
-    await gate.onUseReplacement()
+    await gate.onUseReplacement('看下供应商的库存')
 
     expect(send).toHaveBeenCalledTimes(1)
     expect(gate.pendingTerm.value).not.toBeNull()
@@ -196,8 +211,8 @@ describe('useTermNormalize · 用户选择', () => {
     })
     await gate.review({ content: PAYLOAD.content, payload: PAYLOAD, options: {} })
 
-    const first = gate.onUseReplacement()
-    void gate.onUseReplacement()
+    const first = gate.onUseReplacement('看下供应商的库存')
+    void gate.onUseReplacement('看下供应商编号的库存')
     release()
     await first
 

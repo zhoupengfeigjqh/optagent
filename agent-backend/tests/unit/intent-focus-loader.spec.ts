@@ -39,11 +39,11 @@ const VALID = [
   '    title: 创建原材料采购单',
   '    description: 创建一笔新的原材料采购记录。',
   '    op_type: command',
-  '    concept: PurchaseRecord',
+  '    related_concept: PurchaseRecord',
   '  - name: QueryPurchaseRecords',
   '    title: 查询原材料采购单信息',
   '    op_type: query',
-  '    concept: PurchaseRecord',
+  '    related_concept: PurchaseRecord',
   '  - name: NoTitleBehavior',
   'rules:',
   '  - name: V01',
@@ -54,7 +54,7 @@ const VALID = [
   '  - name: PurchaseRecord',
   '    title: 原材料采购记录',
   '  - name: RawMaterial',
-  'relations:',
+  'object_relations:',
   '  - name: RecordsRawMaterial',
   '    title: 记录原材料',
   '    source: PurchaseRecord',
@@ -100,8 +100,8 @@ describe('loadOntologyIndex', () => {
       { name: 'NoTitleBehavior', title: 'NoTitleBehavior', description: '', opType: null, concept: null },
     ]);
     expect(ontology.concepts).toEqual([
-      { name: 'PurchaseRecord', title: '原材料采购记录' },
-      { name: 'RawMaterial', title: 'RawMaterial' },
+      { name: 'PurchaseRecord', title: '原材料采购记录', description: '' },
+      { name: 'RawMaterial', title: 'RawMaterial', description: '' },
     ]);
     expect(ontology.relations).toEqual([
       {
@@ -123,6 +123,50 @@ describe('loadOntologyIndex', () => {
       },
     ]);
     expect(index.byId.get('1')).toHaveLength(1);
+  });
+
+  it('039：概念读 description（缺失为空串）；行为 concept 兼容 concept / related_concept', () => {
+    const agent = tmpAgentDir();
+    writeOntology(
+      agent,
+      '生产调度',
+      '原材料采购和库存',
+      [
+        'metadata:',
+        '  ontology_id: 1',
+        'behaviors:',
+        '  - name: A',
+        '    title: 甲',
+        '    concept: PurchaseRecord',
+        '  - name: B',
+        '    title: 乙',
+        '    related_concept: RawMaterial',
+        '  - name: C',
+        '    title: 丙',
+        '    concept: ""',
+        '    related_concept: RawMaterial',
+        '  - name: D',
+        '    title: 丁',
+        'concepts:',
+        '  - name: PurchaseRecord',
+        '    title: 原材料采购记录',
+        '    description: 一笔采购单记录',
+        '  - name: RawMaterial',
+        '    title: 原材料',
+        '    description: 123',
+      ].join('\n'),
+    );
+    const ontology = loadOntologyIndex(agent).all[0]!;
+    expect(ontology.behaviors.map((b) => b.concept)).toEqual([
+      'PurchaseRecord',
+      'RawMaterial',
+      'RawMaterial',
+      null,
+    ]);
+    expect(ontology.concepts).toEqual([
+      { name: 'PurchaseRecord', title: '原材料采购记录', description: '一笔采购单记录' },
+      { name: 'RawMaterial', title: '原材料', description: '' },
+    ]);
   });
 
   it('functions 只解析四字段（params / response 不进模型）；rules 不解析；无告警', () => {
@@ -150,7 +194,7 @@ describe('loadOntologyIndex', () => {
         '  - name: QueryPurchaseRecords',
         '    title: 查询原材料采购单信息',
         '    op_type: query',
-        '    concept: PurchaseRecord',
+        '    related_concept: PurchaseRecord',
         'rules:',
         '  - name: V01',
         '    behavior: QueryPurchaseRecords',
@@ -213,7 +257,7 @@ describe('loadOntologyIndex', () => {
         'concepts:',
         '  - name: A',
         '  - name: B',
-        'relations:',
+        'object_relations:',
         '  - name: Half',
         '    source: A',
         '  - name: Pair',
@@ -234,6 +278,22 @@ describe('loadOntologyIndex', () => {
       cardinality: null,
     });
     expect(index.warnings.some((warning) => warning.includes('relation_missing_endpoint'))).toBe(true);
+  });
+
+  it('object_relations 非数组只告警并返回空关系', () => {
+    const agent = tmpAgentDir();
+    writeOntology(
+      agent,
+      'S',
+      'O',
+      ['metadata:', '  ontology_id: 11', 'object_relations: bad'].join('\n'),
+    );
+
+    const index = loadOntologyIndex(agent);
+    expect(index.all[0]!.relations).toEqual([]);
+    expect(index.warnings.some((warning) => warning.endsWith(':object_relations_not_array'))).toBe(
+      true,
+    );
   });
 
   it('同一 ontology_id 的多个文件全部保留', () => {

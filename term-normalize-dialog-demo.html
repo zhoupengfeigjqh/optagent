@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>术语替换确认弹窗 · 复选框选择 Demo</title>
+  <style>
+    :root {
+      --color-bg: #ffffff;
+      --color-bg-subtle: #f7f8fa;
+      --color-bg-muted: #eef0f4;
+      --color-surface: #ffffff;
+      --color-overlay: rgb(15 20 30 / 45%);
+      --color-border: #e3e6ec;
+      --color-border-strong: #c9cfda;
+      --color-text: #1f2430;
+      --color-text-secondary: #5a6474;
+      --color-text-muted: #8b93a3;
+      --color-primary: #2f6feb;
+      --color-primary-hover: #245ac4;
+      --color-primary-subtle: #e8f0fe;
+      --color-focus-ring: #2f6feb;
+      --color-status-error: #d92d20;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 24px;
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+        'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+      --shadow-sm: 0 2px 6px rgb(0 0 0 / 10%);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: var(--font-family-base);
+      color: var(--color-text);
+      background: var(--color-bg-subtle);
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    [hidden] { display: none !important; }
+
+    /* ---------- 背景：模拟聊天页 ---------- */
+    .chat-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 820px;
+      margin: 0 auto;
+      background: var(--color-bg);
+      border-left: 1px solid var(--color-border);
+      border-right: 1px solid var(--color-border);
+    }
+    .chat-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--space-4) var(--space-5);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .chat-title { margin: 0; font-size: 16px; }
+    .chat-title small { color: var(--color-text-muted); font-weight: 400; margin-left: 8px; }
+    .demo-tag {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--color-primary-subtle);
+      color: var(--color-primary);
+      font-size: 12px;
+    }
+    .chat-body {
+      flex: 1;
+      overflow: auto;
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .bubble {
+      max-width: 78%;
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-md);
+      background: var(--color-bg-subtle);
+      border: 1px solid var(--color-border);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .bubble--user {
+      align-self: flex-end;
+      background: var(--color-primary-subtle);
+      border-color: transparent;
+    }
+    .chat-input-bar {
+      display: flex;
+      gap: var(--space-3);
+      padding: var(--space-4) var(--space-5);
+      border-top: 1px solid var(--color-border);
+    }
+    .chat-input {
+      flex: 1;
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      font: inherit;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 0 16px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms, border-color 120ms, color 120ms;
+    }
+    .btn:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
+    .btn:disabled { cursor: not-allowed; opacity: 0.55; }
+    .btn--secondary {
+      background: var(--color-surface);
+      border-color: var(--color-border-strong);
+      color: var(--color-text);
+    }
+    .btn--secondary:hover:not(:disabled) { background: var(--color-bg-subtle); }
+    .btn--primary {
+      background: var(--color-primary);
+      color: #fff;
+    }
+    .btn--primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+
+    /* ---------- 弹窗 ---------- */
+    .dialog-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-4);
+      background: var(--color-overlay);
+    }
+    .dialog {
+      width: min(560px, 92vw);
+      max-height: 90vh;
+      overflow: auto;
+      background: var(--color-surface);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
+    }
+    .dialog__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--space-4) var(--space-5);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .dialog__title { margin: 0; font-size: 16px; }
+    .dialog__close {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-muted);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .dialog__close:hover { background: var(--color-bg-subtle); color: var(--color-text); }
+    .dialog__body { padding: var(--space-5); }
+    .dialog__footer {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: var(--space-3);
+      padding: var(--space-3) var(--space-5) var(--space-4);
+      border-top: 1px solid var(--color-border);
+    }
+
+    .hint {
+      margin: 0 0 var(--space-3);
+      color: var(--color-text-muted);
+      font-size: 13px;
+    }
+    .summary {
+      margin: 0 0 var(--space-4);
+      padding: var(--space-2) var(--space-3);
+      border-radius: var(--radius-sm);
+      background: var(--color-primary-subtle);
+      color: var(--color-primary);
+      font-size: 13px;
+    }
+
+    /* 术语替换组：每个选项都是复选框，组内最多选 1 项 */
+    .choices {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      margin: 0 0 var(--space-4);
+    }
+    .choice-group {
+      margin: 0;
+      padding: var(--space-3);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      background: var(--color-bg-subtle);
+    }
+    .choice-group__legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      padding: 0 var(--space-1);
+      margin-left: calc(var(--space-1) * -1);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .choice-group__term { color: var(--color-text); }
+    .badge {
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--color-bg-muted);
+      color: var(--color-text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .badge--selected {
+      background: var(--color-primary-subtle);
+      color: var(--color-primary);
+    }
+    .choice-group__options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
+    }
+    .choice-option {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      cursor: pointer;
+      transition: border-color 120ms, background 120ms, color 120ms;
+      user-select: none;
+    }
+    .choice-option:hover { border-color: var(--color-primary); }
+    .choice-option input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .choice-option__box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      flex: none;
+      border: 1.5px solid var(--color-border-strong);
+      border-radius: 3px;
+      background: #fff;
+      transition: border-color 120ms, background 120ms;
+    }
+    .choice-option__box::after {
+      content: '';
+      width: 8px;
+      height: 5px;
+      border-left: 2px solid #fff;
+      border-bottom: 2px solid #fff;
+      transform: rotate(-45deg) translate(0, -1px);
+      opacity: 0;
+    }
+    .choice-option:has(input:checked) {
+      border-color: var(--color-primary);
+      background: var(--color-primary-subtle);
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+    .choice-option:has(input:checked) .choice-option__box {
+      border-color: var(--color-primary);
+      background: var(--color-primary);
+    }
+    .choice-option:has(input:checked) .choice-option__box::after { opacity: 1; }
+    .choice-option:has(input:focus-visible) {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
+
+    .block + .block { margin-top: var(--space-3); }
+    .field-label {
+      display: block;
+      margin: 0 0 var(--space-1);
+      color: var(--color-text-muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .text-box {
+      margin: 0;
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background: var(--color-bg-subtle);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .text-input {
+      display: block;
+      width: 100%;
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--color-primary);
+      border-radius: var(--radius-sm);
+      background: var(--color-surface);
+      color: var(--color-text);
+      font: inherit;
+      line-height: 1.5;
+      resize: vertical;
+    }
+    .text-input:disabled {
+      color: var(--color-text-muted);
+      background: var(--color-bg-subtle);
+    }
+    .text-input--invalid { border-color: var(--color-status-error); }
+    .field-note {
+      margin: var(--space-1) 0 0;
+      color: var(--color-text-muted);
+      font-size: 12px;
+    }
+    .field-error {
+      margin: var(--space-1) 0 0;
+      color: var(--color-status-error);
+      font-size: 13px;
+    }
+    .footer-reason {
+      margin-right: auto;
+      color: var(--color-text-muted);
+      font-size: 13px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 300;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      background: #1f2430;
+      color: #fff;
+      font-size: 13px;
+      box-shadow: var(--shadow-sm);
+      max-width: min(680px, 90vw);
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 背景模拟聊天页 -->
+  <div class="chat-shell">
+    <header class="chat-header">
+      <h1 class="chat-title">数字人助手 <small>订单排程</small></h1>
+      <span class="demo-tag">弹窗交互 Demo</span>
+    </header>
+    <div class="chat-body" id="chatBody">
+      <div class="bubble">你好，我可以帮你查询库存、供应商与应付账款。请直接在下方输入问题。</div>
+      <div class="bubble bubble--user" id="latestUserBubble" hidden></div>
+    </div>
+    <div class="chat-input-bar">
+      <input class="chat-input" id="chatInput" type="text" readonly
+        value="帮我看下供应商信息的物料库存，再核对供应商的应付账款和供应商的发票" />
+      <button class="btn btn--primary" id="reopenBtn" type="button">重新演示</button>
+    </div>
+  </div>
+
+  <!-- 弹窗 -->
+  <div class="dialog-backdrop" id="dialogBackdrop">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+      <header class="dialog__header">
+        <h2 class="dialog__title" id="dialogTitle">确认术语替换</h2>
+        <button class="dialog__close" type="button" aria-label="关闭" id="closeBtn">×</button>
+      </header>
+
+      <div class="dialog__body">
+        <p class="hint">
+          识别到本体术语。勾选任意选项即可把原话中的术语替换为该表述；
+          每组最多勾选 1 项，不勾选则保留原词。下方替换内容也可直接修改。
+        </p>
+
+        <p class="summary" id="summary"></p>
+
+        <!-- 全部术语组：统一用复选框呈现（1 对多 / 1 对 1 一致） -->
+        <div class="choices" id="choiceGroups"></div>
+
+        <section class="block">
+          <h3 class="field-label">你的原话</h3>
+          <p class="text-box" id="originalText"></p>
+        </section>
+
+        <section class="block">
+          <label class="field-label" for="replacementInput">替换后（可编辑）</label>
+          <textarea id="replacementInput" class="text-input" rows="4" spellcheck="false"></textarea>
+          <p class="field-note" id="editNote" hidden>已手动编辑；更改上方勾选会重新生成并覆盖当前内容。</p>
+          <p class="field-error" id="emptyError" role="alert" hidden>替换后的内容不能为空</p>
+        </section>
+      </div>
+
+      <footer class="dialog__footer">
+        <span class="footer-reason" id="footerReason">未勾选任何选项时，将按原话发送</span>
+        <button class="btn btn--secondary" type="button" id="keepOriginalBtn">按原话继续</button>
+        <button class="btn btn--primary" type="button" id="useReplacementBtn">使用替换后的表述</button>
+      </footer>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script>
+    const ORIGINAL = '帮我看下供应商信息的物料库存，再核对供应商的应付账款和供应商的发票';
+
+    // 模拟后端按最长优先匹配返回的结果；options 为按 `；` 拆分后的候选值
+    // 1 对多与 1 对 1 都走同一个复选框组
+    const MATCH_SPECS = [
+      { term: '供应商信息', options: ['供应商', '供应商编号'] },
+      { term: '物料', options: ['原材料'] },
+      { term: '供应商', options: ['供应商', '供应商档案'] },
+    ];
+
+    const state = {
+      selections: new Map(), // groupKey -> 选中的候选值（未选则不存）
+      manualEdited: false,
+    };
+
+    let groups = [];
+    let allMatches = [];
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeRegExp(text) {
+      return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function buildMatches() {
+      const pattern = new RegExp(
+        MATCH_SPECS.map((m) => escapeRegExp(m.term)).sort((a, b) => b.length - a.length).join('|'),
+        'g',
+      );
+      const specOf = new Map(MATCH_SPECS.map((m) => [m.term, m]));
+      allMatches = [];
+      let match;
+      while ((match = pattern.exec(ORIGINAL)) !== null) {
+        const spec = specOf.get(match[0]);
+        allMatches.push({
+          term: match[0],
+          start: match.index,
+          end: match.index + match[0].length,
+          options: spec.options,
+        });
+      }
+
+      const map = new Map();
+      for (const m of allMatches) {
+        const key = `${m.term}\u0000${m.options.join('\u0001')}`;
+        let group = map.get(key);
+        if (!group) {
+          group = { key, term: m.term, options: m.options, occurrences: [] };
+          map.set(key, group);
+        }
+        group.occurrences.push(m);
+      }
+      groups = [...map.values()];
+    }
+
+    function selectionOf(group) {
+      return state.selections.get(group.key);
+    }
+
+    function buildReplacementText() {
+      let out = '';
+      let cursor = 0;
+      for (const m of allMatches) {
+        out += ORIGINAL.slice(cursor, m.start);
+        const key = `${m.term}\u0000${m.options.join('\u0001')}`;
+        const group = groups.find((g) => g.key === key);
+        out += selectionOf(group) ?? m.term;
+        cursor = m.end;
+      }
+      out += ORIGINAL.slice(cursor);
+      return out;
+    }
+
+    function renderGroups() {
+      const container = $('choiceGroups');
+      container.innerHTML = '';
+      groups.forEach((group, index) => {
+        const fieldset = document.createElement('fieldset');
+        fieldset.className = 'choice-group';
+        fieldset.dataset.groupKey = group.key;
+
+        const legend = document.createElement('legend');
+        legend.className = 'choice-group__legend';
+        const termSpan = document.createElement('span');
+        termSpan.className = 'choice-group__term';
+        termSpan.textContent = group.term;
+        legend.appendChild(termSpan);
+
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = '最多选 1 项';
+        badge.dataset.badge = 'rule';
+        legend.appendChild(badge);
+
+        if (group.occurrences.length > 1) {
+          const count = document.createElement('span');
+          count.className = 'badge';
+          count.textContent = `出现 ${group.occurrences.length} 次`;
+          legend.appendChild(count);
+        }
+        fieldset.appendChild(legend);
+
+        const optionsEl = document.createElement('div');
+        optionsEl.className = 'choice-group__options';
+
+        group.options.forEach((value) => {
+          const label = document.createElement('label');
+          label.className = 'choice-option';
+
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.name = `term-choice-${index}`;
+          input.value = value;
+          input.checked = selectionOf(group) === value;
+          input.addEventListener('change', () => {
+            if (input.checked) {
+              // 复选框外观 + 单选语义：选中一项时取消同组其他项
+              state.selections.set(group.key, value);
+              optionsEl.querySelectorAll('input[type="checkbox"]').forEach((box) => {
+                if (box !== input) box.checked = false;
+              });
+            } else {
+              state.selections.delete(group.key);
+            }
+            state.manualEdited = false;
+            syncTextareaFromSelection();
+            renderState();
+          });
+
+          const box = document.createElement('span');
+          box.className = 'choice-option__box';
+          box.setAttribute('aria-hidden', 'true');
+          const text = document.createElement('span');
+          text.textContent = value;
+
+          label.append(input, box, text);
+          optionsEl.appendChild(label);
+        });
+
+        fieldset.appendChild(optionsEl);
+        container.appendChild(fieldset);
+      });
+    }
+
+    function syncTextareaFromSelection() {
+      const input = $('replacementInput');
+      input.value = buildReplacementText();
+      $('editNote').hidden = true;
+      updateTextareaMeta();
+    }
+
+    function updateTextareaMeta() {
+      const input = $('replacementInput');
+      const isEmpty = input.value.trim() === '';
+      input.classList.toggle('text-input--invalid', isEmpty);
+      input.setAttribute('aria-invalid', isEmpty ? 'true' : 'false');
+      $('emptyError').hidden = !isEmpty;
+    }
+
+    function renderState() {
+      const selectedCount = groups.filter((g) => selectionOf(g)).length;
+      $('summary').textContent =
+        `共识别到 ${allMatches.length} 处术语（${groups.length} 组）。` +
+        `已勾选 ${selectedCount} 组；未勾选的术语保持原词。`;
+
+      // 更新每组图例上的选中状态
+      document.querySelectorAll('.choice-group').forEach((fieldset) => {
+        const group = groups.find((g) => g.key === fieldset.dataset.groupKey);
+        const legend = fieldset.querySelector('.choice-group__legend');
+        const ruleBadge = legend.querySelector('[data-badge="rule"]');
+        if (!group) return;
+        const selected = selectionOf(group);
+        ruleBadge.className = selected ? 'badge badge--selected' : 'badge';
+        ruleBadge.textContent = selected ? `已选：${selected}` : '最多选 1 项';
+      });
+
+      const input = $('replacementInput');
+      const empty = input.value.trim() === '';
+      $('useReplacementBtn').disabled = empty;
+      $('footerReason').textContent = empty
+        ? '替换后的内容不能为空'
+        : selectedCount === 0
+          ? '未勾选任何选项时，将按原话发送'
+          : `将发送 ${selectedCount} 组术语替换后的表述`;
+    }
+
+    function resetDialog() {
+      state.selections.clear();
+      state.manualEdited = false;
+      buildMatches();
+      $('originalText').textContent = ORIGINAL;
+      renderGroups();
+      syncTextareaFromSelection();
+      renderState();
+    }
+
+    function showToast(message) {
+      const toast = $('toast');
+      toast.textContent = message;
+      toast.hidden = false;
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        toast.hidden = true;
+      }, 2600);
+    }
+
+    function closeDialog() {
+      $('dialogBackdrop').hidden = true;
+      $('reopenBtn').hidden = false;
+    }
+
+    function sendFromDialog(text, label) {
+      $('latestUserBubble').textContent = text;
+      $('latestUserBubble').hidden = false;
+      $('chatInput').value = text;
+      $('chatBody').scrollTop = $('chatBody').scrollHeight;
+      closeDialog();
+      showToast(`${label}：已发送「${text}」`);
+    }
+
+    // 初始化
+    $('originalText').textContent = ORIGINAL;
+    resetDialog();
+    $('reopenBtn').hidden = true;
+
+    $('replacementInput').addEventListener('input', () => {
+      state.manualEdited = true;
+      $('editNote').hidden = false;
+      updateTextareaMeta();
+      renderState();
+    });
+
+    $('useReplacementBtn').addEventListener('click', () => {
+      if ($('useReplacementBtn').disabled) return;
+      sendFromDialog($('replacementInput').value.trim(), '使用当前文本');
+    });
+
+    $('keepOriginalBtn').addEventListener('click', () => {
+      sendFromDialog(ORIGINAL, '按原话继续');
+    });
+
+    $('closeBtn').addEventListener('click', () => {
+      sendFromDialog(ORIGINAL, '已关闭弹窗，按原话继续');
+    });
+
+    $('dialogBackdrop').addEventListener('click', (event) => {
+      if (event.target === $('dialogBackdrop')) {
+        sendFromDialog(ORIGINAL, '点击遮罩，按原话继续');
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !$('dialogBackdrop').hidden) {
+        sendFromDialog(ORIGINAL, '按 Esc，按原话继续');
+      }
+    });
+
+    $('reopenBtn').addEventListener('click', () => {
+      $('dialogBackdrop').hidden = false;
+      $('reopenBtn').hidden = true;
+      resetDialog();
+    });
+  </script>
+</body>
+</html>

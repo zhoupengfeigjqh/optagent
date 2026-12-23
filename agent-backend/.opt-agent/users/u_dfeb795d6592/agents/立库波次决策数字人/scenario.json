@@ -1,0 +1,11 @@
+{
+  "scenario": "立库波次决策",
+  "data_prep_dirs": [
+    "波次数据"
+  ],
+  "data_prep_uploads": {
+    "波次数据": [
+      ".xlsx"
+    ]
+  }
+}

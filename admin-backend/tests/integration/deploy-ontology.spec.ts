@@ -119,14 +119,19 @@ describe('POST /api/admin/deploy —— 本体物化', () => {
       ONTO_SCENARIO,
       ONTO_NAME,
     );
-    expect(fs.readdirSync(dir).sort()).toEqual([
-      'ontology.yaml',
-      'securities.yaml',
-      'term_mapping.json',
-    ]);
+    expect(fs.readdirSync(dir).sort()).toEqual(['ontology.yaml', 'securities.yaml']);
     expect(fs.readFileSync(path.join(dir, 'ontology.yaml'), 'utf8')).toBe(ONTO_YAML);
     expect(fs.readFileSync(path.join(dir, 'securities.yaml'), 'utf8')).toBe(ONTO_SECURITIES);
-    expect(fs.readFileSync(path.join(dir, 'term_mapping.json'), 'utf8')).toBe('{}\n');
+    const merged = path.join(
+      fx.optAgentRoot,
+      'users',
+      'admin',
+      'agents',
+      'onto',
+      'ontology',
+      'term_mapping.json',
+    );
+    expect(fs.readFileSync(merged, 'utf8')).toBe('{}\n');
     expect(fs.readdirSync(path.join(fx.optAgentRoot, 'users', 'admin', 'agents', 'onto')).sort()).toEqual([
       'MCP.json',
       'SOUL.md',

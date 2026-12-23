@@ -33,14 +33,14 @@ function soulOf(focus: boolean, term: boolean): string {
 }
 
 const TABLE = {
-  供应商信息: '供应商或供应商编号',
+  供应商信息: '供应方；供应商；供应商编号',
   物料: '原材料',
 };
 
 function writeAgent(root: string, name: string, options: {
   focus: boolean;
   term?: boolean;
-  tables?: Record<string, Record<string, string>>;
+  table?: Record<string, string>;
   broken?: boolean;
 }): void {
   const dir = agentDir(root, USER, name);
@@ -52,12 +52,12 @@ function writeAgent(root: string, name: string, options: {
   );
   fs.writeFileSync(path.join(dir, 'TOOL.json'), JSON.stringify({ enabled: [] }), 'utf8');
   fs.writeFileSync(path.join(dir, 'MCP.json'), JSON.stringify({ servers: [] }), 'utf8');
-  for (const [ref, table] of Object.entries(options.tables ?? {})) {
-    const target = path.join(dir, 'ontology', ...ref.split('/'));
+  if (options.table) {
+    const target = path.join(dir, 'ontology');
     fs.mkdirSync(target, { recursive: true });
     fs.writeFileSync(
       path.join(target, 'term_mapping.json'),
-      options.broken ? '{ not json' : `${JSON.stringify(table, null, 2)}\n`,
+      options.broken ? '{ not json' : `${JSON.stringify(options.table, null, 2)}\n`,
       'utf8',
     );
   }
@@ -79,32 +79,22 @@ describe('POST /api/term-normalize', () => {
       }),
     });
 
-    writeAgent(root, AGENT, {
-      focus: true,
-      tables: {
-        '生产调度/原材料采购和库存': TABLE,
-        '生产调度/供应商档案': { 供应商信息: '供应方' },
-      },
-    });
+    writeAgent(root, AGENT, { focus: true, table: TABLE });
     // 开关关：有一模一样的字典，但不得被读取
-    writeAgent(root, 'off', { focus: false, tables: { '生产调度/供应商档案': TABLE } });
+    writeAgent(root, 'off', { focus: false, table: TABLE });
     writeAgent(root, 'empty', { focus: true });
     // 坏 JSON：降级为未替换 + warning
-    writeAgent(root, 'broken', {
-      focus: true,
-      tables: { '生产调度/供应商档案': { 供应商信息: '供应方' } },
-      broken: true,
-    });
+    writeAgent(root, 'broken', { focus: true, table: { 供应商信息: '供应方' }, broken: true });
     writeAgent(root, 'focus-only', {
       focus: true,
       term: false,
-      tables: { '生产调度/供应商档案': { 供应商信息: '供应方' } },
+      table: { 供应商信息: '供应方' },
       broken: true,
     });
     writeAgent(root, 'term-only', {
       focus: false,
       term: true,
-      tables: { '生产调度/供应商档案': { 供应商信息: '供应方' } },
+      table: { 供应商信息: '供应方' },
       broken: true,
     });
   });
@@ -128,44 +118,42 @@ describe('POST /api/term-normalize', () => {
     expect((res.json() as { error: { code: string } }).error.code).toBe('AGENT_NOT_SELECTED');
   });
 
-  it('开关开：按最长优先替换，跨本体同名 key 的 value 用「或」合并', async () => {
+  it('开关开：按最长优先返回候选值，读取部署期已合并的术语表', async () => {
     await select(AGENT);
     const res = await normalize('帮我看下供应商信息的物料库存');
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
       applied: true,
       original: '帮我看下供应商信息的物料库存',
-      normalized: '帮我看下供应方或供应商或供应商编号的原材料库存',
       matches: [
-        { term: '供应商信息', value: '供应方或供应商或供应商编号', start: 4, end: 9 },
-        { term: '物料', value: '原材料', start: 10, end: 12 },
+        { term: '供应商信息', options: ['供应方', '供应商', '供应商编号'], start: 4, end: 9 },
+        { term: '物料', options: ['原材料'], start: 10, end: 12 },
       ],
     });
   });
 
-  it('无命中 / 命中即同值 → applied:false，原文逐字返回', async () => {
+  it('无命中 / 命中即同值 → applied:false，匹配为空', async () => {
     await select(AGENT);
     const res = await normalize('今天天气怎么样');
     expect(res.json()).toEqual({
       applied: false,
       original: '今天天气怎么样',
-      normalized: '今天天气怎么样',
       matches: [],
     });
   });
 
-  it('意图聚焦关闭 → 不读字典，直接原文返回', async () => {
+  it('意图聚焦关闭 → 不读字典，直接返回未替换', async () => {
     await select('off');
     const res = await normalize('帮我看下供应商信息的物料');
-    expect(res.json()).toMatchObject({ applied: false, normalized: '帮我看下供应商信息的物料' });
+    expect(res.json()).toMatchObject({ applied: false, original: '帮我看下供应商信息的物料' });
   });
 
-  it('027：意图聚焦开、术语替换关 → 原文返回，且**不读字典**（坏字典也不告警）', async () => {
+  it('027：意图聚焦开、术语替换关 → 不替换，且**不读字典**（坏字典也不告警）', async () => {
     await select('focus-only');
     const warn = vi.spyOn((app as unknown as { ctx: AppContext }).ctx.loggers.logger, 'warn');
     try {
       const res = await normalize('帮我看下供应商信息');
-      expect(res.json()).toMatchObject({ applied: false, normalized: '帮我看下供应商信息' });
+      expect(res.json()).toMatchObject({ applied: false, original: '帮我看下供应商信息' });
       expect(warn).not.toHaveBeenCalledWith(
         expect.objectContaining({ event: 'term_normalize.degraded' }),
         expect.any(String),
@@ -180,7 +168,7 @@ describe('POST /api/term-normalize', () => {
     const warn = vi.spyOn((app as unknown as { ctx: AppContext }).ctx.loggers.logger, 'warn');
     try {
       const res = await normalize('帮我看下供应商信息');
-      expect(res.json()).toMatchObject({ applied: false, normalized: '帮我看下供应商信息' });
+      expect(res.json()).toMatchObject({ applied: false, original: '帮我看下供应商信息' });
       expect(warn).not.toHaveBeenCalledWith(
         expect.objectContaining({ event: 'term_normalize.degraded' }),
         expect.any(String),
@@ -264,23 +252,23 @@ describe('RunManager × original_content：模型看替换文、历史留原话'
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   }
 
-  it('userMessage=替换文、displayContent=原话：模型收替换文，落盘是原话', async () => {
+  it('userMessage=确认稿、displayContent=原话：模型收确认稿，落盘是原话', async () => {
     const seen: string[] = [];
     const manager = new RunManager({ history, usage });
     const run = manager.startRun({
       userId: USER,
       threadId: 'th_term',
       agent: stubAgent(seen),
-      userMessage: '帮我看下供应商或供应商编号的原材料库存',
+      userMessage: '帮我看下供应商编号的原材料库存',
       displayContent: '帮我看下供应商信息的物料库存',
       thinking: false,
     });
     await run.settled;
 
-    expect(seen).toEqual(['帮我看下供应商或供应商编号的原材料库存']);
+    expect(seen).toEqual(['帮我看下供应商编号的原材料库存']);
     const text = historyText('th_term');
     expect(text).toContain('帮我看下供应商信息的物料库存');
-    expect(text).not.toContain('供应商或供应商编号的原材料库存');
+    expect(text).not.toContain('供应商编号的原材料库存');
   });
 
   it('缺省 displayContent → 两者同一文本（未替换轮次行为不变）', async () => {

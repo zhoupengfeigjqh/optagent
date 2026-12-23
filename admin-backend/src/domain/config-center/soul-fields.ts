@@ -47,6 +47,26 @@ export function readFocusDepth(raw: unknown): number {
   return raw;
 }
 
+/** 意图聚焦模式（039）：设计态 `soul.intent_focus_mode`、SOUL frontmatter 与运行端同名同义 */
+export type IntentFocusMode = 'non_llm' | 'llm';
+
+export const INTENT_FOCUS_MODE_DEFAULT: IntentFocusMode = 'non_llm';
+
+/**
+ * 保存期读取意图聚焦模式（**拒绝式**）。
+ *
+ * 缺键 → `'non_llm'`（039 之前的存档照常保存）；`null` / 非枚举字符串 / 数字 /
+ * 布尔 / 对象 / 数组一律拒绝，不隐式转换。
+ */
+export function readIntentFocusMode(raw: unknown): IntentFocusMode {
+  if (raw === undefined) return INTENT_FOCUS_MODE_DEFAULT;
+  if (raw === 'non_llm' || raw === 'llm') return raw;
+  throw new ApiError(
+    ERROR_CODES.VALIDATION_FAILED,
+    `意图聚焦模式须为 non_llm 或 llm（当前：${JSON.stringify(raw)}）`,
+  );
+}
+
 export function readOptionalText(raw: unknown, label: string, max: number): string {
   if (raw === undefined || raw === null) return '';
   if (typeof raw !== 'string') {

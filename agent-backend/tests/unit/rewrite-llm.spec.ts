@@ -62,6 +62,29 @@ describe('createRewriteLlm —— 正常路径', () => {
 
     await expect(llm.complete(REQ)).resolves.toBe('');
   });
+
+  it('done 事件把 usage 交给 onUsage 回调（供本轮 token 合计）', async () => {
+    const { provider } = scripted([
+      { type: 'content_delta', delta: '改写结果' },
+      { type: 'done', usage: { inputTokens: 9, outputTokens: 4 } },
+    ]);
+    const llm = createRewriteLlm({ llm: () => provider });
+    const usages: Array<{ inputTokens: number; outputTokens: number }> = [];
+
+    await llm.complete({ ...REQ, onUsage: (usage) => usages.push(usage) });
+
+    expect(usages).toEqual([{ inputTokens: 9, outputTokens: 4 }]);
+  });
+
+  it('无 done 事件（错误）不上报 usage', async () => {
+    const { provider } = scripted([{ type: 'error', code: 'LLM_ERROR', message: '上游 503' }]);
+    const llm = createRewriteLlm({ llm: () => provider });
+    const onUsage = vi.fn();
+
+    await expect(llm.complete({ ...REQ, onUsage })).rejects.toThrow();
+
+    expect(onUsage).not.toHaveBeenCalled();
+  });
 });
 
 describe('createRewriteLlm —— 失败与中止', () => {

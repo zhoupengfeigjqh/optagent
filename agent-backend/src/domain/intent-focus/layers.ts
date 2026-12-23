@@ -21,6 +21,10 @@ export interface FocusLayersInput {
   conceptQueries: readonly ConceptQueryDecision[];
   /** 本体定义；用于取本体名（提示里的「本体 Y」与留档同源） */
   ontologies: readonly OntologyDefinition[];
+  /** 039：直接聚焦概念（LLM 模式）；先登记对象并映射到领域 */
+  conceptSeeds?: readonly { ontologyId: string; name: string }[];
+  /** 039：对象过滤集合（键 `${ontologyId}\u0000${concept}`）；存在时 addObject 与对象名只取集合内概念 */
+  objectFilter?: ReadonlySet<string>;
 }
 
 /**
@@ -35,7 +39,12 @@ export function buildFocusLayers(input: FocusLayersInput): FocusLayers {
   const domainKeyByOntology = ontologyDomainKeys(domains);
   const objects: FocusObject[] = [];
   const capabilities: FocusCapability[] = [];
-  const addObject = makeObjectAdder(objects, view, domainKeyByOntology);
+  const addObject = makeObjectAdder(objects, view, domainKeyByOntology, input.objectFilter);
+
+  // 039：直接聚焦概念先登记对象（保证概念本身出现在对象层，哪怕没有关联能力）
+  for (const seed of input.conceptSeeds ?? []) {
+    addObject(seed.ontologyId, seed.name);
+  }
 
   input.behaviors.forEach((behavior) => {
     const domainKey = domainKeyByOntology.get(behavior.ontologyId);
@@ -111,10 +120,12 @@ function makeObjectAdder(
   objects: FocusObject[],
   view: OntologyIndexView,
   domainKeyByOntology: ReadonlyMap<string, string>,
+  objectFilter?: ReadonlySet<string>,
 ): (ontologyId: string, concept: string) => FocusObject | null {
   const index = new Map<string, FocusObject>();
   return (ontologyId, concept) => {
     const key = `${ontologyId}\u0000${concept}`;
+    if (objectFilter && !objectFilter.has(key)) return null;
     const existing = index.get(key);
     if (existing) return existing;
     const domainKey = domainKeyByOntology.get(ontologyId);

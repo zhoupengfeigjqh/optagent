@@ -5,86 +5,76 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   TERM_MAPPING_FILE,
+  clearTermTableCache,
   loadTermTable,
-  mergeTermTables,
-  mergeTermValues,
 } from '../../src/domain/term-normalize/tables.js';
 
 let root: string;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'optagent-terms-'));
+  clearTermTableCache();
 });
 
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
+  clearTermTableCache();
 });
 
-function writeTable(scenario: string, ontology: string, content: string): void {
-  const dir = path.join(root, 'ontology', scenario, ontology);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, TERM_MAPPING_FILE), content, 'utf8');
+function tablePath(): string {
+  return path.join(root, 'ontology', TERM_MAPPING_FILE);
 }
 
-describe('mergeTermValues / mergeTermTables', () => {
-  it('合并时去重并保持首次出现顺序', () => {
-    expect(mergeTermValues('供应商或供应商编号', '供应方或供应商')).toBe(
-      '供应商或供应商编号或供应方',
-    );
-  });
-
-  it('多表合并：同名 key 汇总，异名 key 各自保留', () => {
-    expect(
-      mergeTermTables([
-        { 供应商信息: '供应方' },
-        { 供应商信息: '供应商或供应商编号', 物料: '原材料' },
-      ]),
-    ).toEqual({ 供应商信息: '供应方或供应商或供应商编号', 物料: '原材料' });
-  });
-
-  it('空 term / 空 value 的不进入合并结果', () => {
-    expect(mergeTermTables([{ '': '原材料', 物料: '' }])).toEqual({});
-  });
-});
+function writeTable(content: string): void {
+  const dir = path.join(root, 'ontology');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(tablePath(), content, 'utf8');
+}
 
 describe('loadTermTable', () => {
-  it('读全部本体并合并；目录名排序保证确定性', () => {
-    writeTable('生产调度', '原材料采购和库存', JSON.stringify({ 供应商信息: '供应商' }));
-    writeTable('生产调度', '供应商档案', JSON.stringify({ 供应商信息: '供应方', 物料: '原材料' }));
+  it('读部署期生成的合并术语表 ontology/term_mapping.json', () => {
+    writeTable(
+      JSON.stringify({ 供应商信息: '供应方；供应商', 物料: '原材料' }),
+    );
 
     const result = loadTermTable(root);
 
-    expect(result.files).toBe(2);
+    expect(result.files).toBe(1);
     expect(result.warnings).toEqual([]);
     expect(result.table).toEqual({
-      供应商信息: '供应方或供应商',
+      供应商信息: '供应方；供应商',
       物料: '原材料',
     });
   });
 
-  it('缺 term_mapping.json 的本体跳过，不算降级', () => {
-    writeTable('生产调度', '原材料采购和库存', JSON.stringify({ 物料: '原材料' }));
-    fs.mkdirSync(path.join(root, 'ontology', '生产调度', '无字典本体'), { recursive: true });
+  it('不读单本体目录下的 term_mapping.json（部署产物已不再生成）', () => {
+    const dir = path.join(root, 'ontology', '生产调度', '原材料采购和库存');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, TERM_MAPPING_FILE), JSON.stringify({ 物料: '原材料' }), 'utf8');
 
     const result = loadTermTable(root);
 
-    expect(result.files).toBe(1);
+    expect(result.files).toBe(0);
+    expect(result.table).toEqual({});
     expect(result.warnings).toEqual([]);
   });
 
-  it('坏 JSON 跳过并记 warning，其余本体照常可用', () => {
-    writeTable('生产调度', 'a_broken', '{ not json');
-    writeTable('生产调度', 'b_ok', JSON.stringify({ 物料: '原材料' }));
+  it('缺合并术语表 → 空表（不影响发送）', () => {
+    expect(loadTermTable(root)).toEqual({ table: {}, warnings: [], files: 0 });
+  });
+
+  it('坏 JSON 降级为空表并记 warning', () => {
+    writeTable('{ not json');
 
     const result = loadTermTable(root);
 
-    expect(result.files).toBe(1);
-    expect(result.table).toEqual({ 物料: '原材料' });
+    expect(result.files).toBe(0);
+    expect(result.table).toEqual({});
     expect(result.warnings[0]).toContain('不是合法 JSON');
   });
 
-  it('内容不是对象（数组 / 标量）→ 跳过并告警', () => {
-    writeTable('生产调度', 'a_array', '["物料"]');
+  it('内容不是对象（数组 / 标量）→ 降级并告警', () => {
+    writeTable('["物料"]');
 
     const result = loadTermTable(root);
 
@@ -93,7 +83,50 @@ describe('loadTermTable', () => {
     expect(result.warnings[0]).toContain('不是对象');
   });
 
-  it('没有 ontology 目录 → 空表（不影响发送）', () => {
-    expect(loadTermTable(root)).toEqual({ table: {}, warnings: [], files: 0 });
+  it('空对象字典 → 文件存在但无条目', () => {
+    writeTable('{}\n');
+
+    const result = loadTermTable(root);
+
+    expect(result.files).toBe(1);
+    expect(result.table).toEqual({});
+    expect(result.warnings).toEqual([]);
+  });
+});
+
+describe('loadTermTable · mtime 缓存', () => {
+  it('文件内容变化（mtime 变化）后缓存失效并读到新表', () => {
+    writeTable(JSON.stringify({ 物料: '原材料' }));
+    expect(loadTermTable(root).table).toEqual({ 物料: '原材料' });
+
+    // 同长度不同内容，确保即使 size 相同也能靠 mtimeNs/ino 失效
+    fs.writeFileSync(tablePath(), JSON.stringify({ 物料: '供应方' }), 'utf8');
+    const future = new Date(Date.now() + 5000);
+    fs.utimesSync(tablePath(), future, future);
+
+    expect(loadTermTable(root).table).toEqual({ 物料: '供应方' });
+  });
+
+  it('缓存命中返回上次结果；文件被删除后返回空表并清缓存', () => {
+    writeTable(JSON.stringify({ 物料: '原材料' }));
+    expect(loadTermTable(root).files).toBe(1);
+
+    fs.rmSync(tablePath());
+
+    const afterDelete = loadTermTable(root);
+    expect(afterDelete).toEqual({ table: {}, warnings: [], files: 0 });
+  });
+
+  it('坏文件被缓存，修复后重新读取并覆盖缓存（不再告警）', () => {
+    writeTable('{ not json');
+    expect(loadTermTable(root).warnings[0]).toContain('不是合法 JSON');
+
+    writeTable(JSON.stringify({ 物料: '原材料' }));
+    const future = new Date(Date.now() + 5000);
+    fs.utimesSync(tablePath(), future, future);
+
+    const fixed = loadTermTable(root);
+    expect(fixed.warnings).toEqual([]);
+    expect(fixed.table).toEqual({ 物料: '原材料' });
   });
 });

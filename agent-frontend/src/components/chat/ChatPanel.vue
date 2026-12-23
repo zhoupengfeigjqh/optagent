@@ -524,7 +524,6 @@ function onAgentPanelMcp(agentName: string, server: Parameters<typeof openMcpFro
         v-if="pendingTerm"
         :open="true"
         :original="pendingTerm?.original ?? ''"
-        :normalized="pendingTerm?.normalized ?? ''"
         :matches="pendingTerm?.matches ?? []"
         :busy="termSending"
         @use-replacement="onUseReplacement"

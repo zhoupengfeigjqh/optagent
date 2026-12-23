@@ -10,7 +10,7 @@
 | # | 不变量 |
 |---|---|
 | **DM-1** | 技能判定只使用 `SKILL.md` 头部（`name`、`description`、`metadata`），不读正文。 |
-| **DM-2** | 本体判定只使用 `ontology.yaml` 的 `metadata`、`behaviors` 与 `functions`（函数只取 `name` / `title` / `description` / `related_concepts`，2026-11-20）；不读 `rules` / `functions[].params` / `functions[].response` / 参数正文 / 代码文件；`concepts` / `relations` 仅阶数 > 0 时读取。 |
+| **DM-2** | 本体判定只使用 `ontology.yaml` 的 `metadata`、`behaviors` 与 `functions`（函数只取 `name` / `title` / `description` / `related_concepts`，2026-11-20）；不读 `rules` / `functions[].params` / `functions[].response` / 参数正文 / 代码文件；`concepts` / `relations` 仅阶数 > 0 时读取（**039 修订**：LLM 模式在 0 阶也读取 `concepts[]` 的 `name` / `title` / `description` 作为 step2 候选概念；非 LLM 模式保持既有行为；`relations` 仍仅在发散阶数 > 0 时使用）。 |
 | **DM-3** | 非本体技能只产生技能决策；不产生本体文件、行为决策。 |
 | **DM-4** | 未匹配到任何 `ontology.yaml` 的本体技能不产生技能候选（按需求第 3 条不选中）。 |
 | **DM-5** | 技能、行为、函数判定均为 `noul`；入选条件为 `score > threshold`（行为与函数各自阈值），等于阈值即丢弃。 |
@@ -66,6 +66,8 @@
 - `behaviors[].name` 空白 → 该条目丢弃并记录。
 - `functions[].name` 空白 → 该条目丢弃并记录（不告警）。
 - `title` 非字符串或空白 → 视为缺失；`title ?? name`。
+- `concepts[].description`（**039**）：`normalizeText(record.description) ?? ''`；缺失/非字符串按空串处理，概念仍为候选。
+- `behaviors[].concept`（**039**）：兼容读取 `concept` 与 `related_concept` 两种字段写法，取二者中可用的非空值（`concept ?? related_concept`）；均缺失为 `null`。
 - `functions[].related_concepts` 非数组 / 元素非字符串 → 按空数组处理（不告警）。
 - `rules` 出现时**忽略**：不解析、不告警、不进入任何下游结构。
 

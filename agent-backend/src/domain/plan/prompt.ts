@@ -1,7 +1,6 @@
 import type { OntologyDefinition, OntologyIndex } from '../intent-focus/types.js';
-import { matchKeys } from '../ontology-doc.js';
 import type { BehaviorLookup } from '../rule-gate/types.js';
-import { isBuiltinTool } from './batch.js';
+import { isBuiltinTool, isForbiddenBuiltinCoreAction } from './batch.js';
 import { charLength } from './check.js';
 import { HISTORY_TURNS } from './types.js';
 
@@ -21,8 +20,9 @@ export const ROLE_PROMPT = `你是任务分解器。根据给定上下文把用�
 【必须遵守】
 1. 优先从下方「意图聚焦结果」给出的技能、关键行为、本体函数与图路径出发；聚焦结果已覆盖的能力不得另辟路径。
 2. 每一步的 coreAction 都必须在下方可用工具清单（本体行为、本体函数、非本体函数）中有唯一对应，且必须使用清单里的裸名。
-3. 不得绕开可用工具清单自行规划行为：清单里没有的能力、服务或接口，一律不得出现在计划里。
-4. 涉及计算统计的步骤（求和、分组聚合、最大、最小、过滤筛选等），优先考虑使用可用工具清单中的函数工具来完成，不要规划为多次查询后自行汇总，也不要自行计算汇总。`;
+3. 除 read_skill、write_file 外，不得将任何内置工具作为 coreAction；内置工具不推荐作为 coreAction。
+4. 不得绕开可用工具清单自行规划行为：清单里没有的能力、服务或接口，一律不得出现在计划里。
+5. 涉及计算统计的步骤（求和、分组聚合、最大、最小、过滤筛选等），优先考虑使用可用工具清单中的函数工具来完成，不要规划为多次查询后自行汇总，也不要自行计算汇总。`;
 
 export const OUTPUT_FORMAT_PROMPT = `［输出格式］
 只输出一个 JSON 数组。不要输出解释、标题、前后缀文字，不要包 Markdown 代码围栏。
@@ -31,7 +31,7 @@ export const OUTPUT_FORMAT_PROMPT = `［输出格式］
 - seqId：整数，从 1 开始
 - taskName：≤20 字，动宾短语
 - content：≤300 字，写清这一步做什么、用哪个工具、产出什么
-- coreAction：工具裸名（不带服务前缀），必须来自上面的可用工具清单（本体行为或可用函数）
+- coreAction：工具裸名（不带服务前缀），必须来自上面的可用工具清单（本体行为或可用函数；除 read_skill、write_file 外不得使用内置工具）
 - type：command（写入）| query（查询）| function（函数处理）
 
 若本次无需任何工具（或已无剩余步骤），输出空数组 []。
@@ -43,6 +43,7 @@ export const OUTPUT_FORMAT_PROMPT = `［输出格式］
 - 同一个 command 安排成两步（同一 command 只占一步）
 - 把多个彼此独立的对象（即使动作相同）合并到同一步：一个对象占一步
 - 使用上面未出现的 coreAction
+- 把除 read_skill、write_file 外的内置工具作为 coreAction
 - 规划可用工具清单之外的行为、服务或接口
 - 输出 JSON 之外的任何文字`;
 
@@ -111,50 +112,43 @@ function renderFocus(focusPrompt: string): string {
 function renderOntology(input: PlanPromptInput): string {
   const blocks: string[] = ['［本体关系｜按本体分段］'];
   for (const definition of input.ontology.all) {
-    blocks.push(renderOntologyBlock(definition, input));
+    blocks.push(renderOntologyBlock(definition));
   }
   if (blocks.length === 1) blocks.push('（本轮无可用的本体定义。）');
   return blocks.join('\n\n');
 }
 
-function renderOntologyBlock(definition: OntologyDefinition, input: PlanPromptInput): string {
+const EMPTY_BEHAVIOR_PLACEHOLDER = '-';
+
+function renderOntologyBlock(definition: OntologyDefinition): string {
   const title = definition.ontologyName ?? '(未命名本体)';
   const lines: string[] = [`■ ${title}（ontology_id=${definition.ontologyId}）`];
 
-  if (definition.relations.length > 0) {
-    lines.push('关系：');
-    for (const relation of definition.relations) {
-      lines.push(`- ${relation.source} —${relation.name}→ ${relation.target}`);
-    }
+  const behaviorsByConcept = new Map<string, string[]>();
+  for (const behavior of definition.behaviors) {
+    if (behavior.concept === null) continue;
+    const list = behaviorsByConcept.get(behavior.concept) ?? [];
+    list.push(behavior.name);
+    behaviorsByConcept.set(behavior.concept, list);
   }
 
-  lines.push('概念与可执行行为：');
-  if (definition.concepts.length === 0) {
-    lines.push('- （本本体未声明概念）');
+  if (definition.relations.length === 0) {
+    lines.push('- （本本体未声明关系）');
     return lines.join('\n');
   }
 
-  for (const concept of definition.concepts) {
-    const name = concept.title === '' ? concept.name : `${concept.name}（${concept.title}）`;
-    lines.push(`- ${name}`);
-    const queries: string[] = [];
-    const writes: string[] = [];
-    for (const behavior of definition.behaviors) {
-      if (behavior.concept !== concept.name) continue;
-      const resolved = resolveDisplayName(behavior.name, input.nameIndex);
-      const mounted = resolved !== null;
-      const full = resolved ?? behavior.name;
-      const lookup = mounted ? input.behaviorOf(full) : null;
-      const isCommand = mounted
-        ? lookup?.command === true
-        : (behavior.opType ?? '').trim().toLowerCase() === 'command';
-      const label = mounted ? behavior.name : `${behavior.name}（未挂载）`;
-      if (isCommand) writes.push(label);
-      else queries.push(label);
+  for (const relation of definition.relations) {
+    const left = behaviorsByConcept.get(relation.source);
+    const right = behaviorsByConcept.get(relation.target);
+    const leftBehaviors = left !== undefined && left.length > 0 ? left : [EMPTY_BEHAVIOR_PLACEHOLDER];
+    const rightBehaviors = right !== undefined && right.length > 0 ? right : [EMPTY_BEHAVIOR_PLACEHOLDER];
+    for (const leftBehavior of leftBehaviors) {
+      for (const rightBehavior of rightBehaviors) {
+        lines.push(
+          `${leftBehavior} @${relation.source} —〔${relation.name}〕→ ${relation.target} → ${rightBehavior}`,
+        );
+      }
     }
-    if (queries.length > 0) lines.push(`    query：${queries.join('、')}`);
-    if (writes.length > 0) lines.push(`    command：${writes.join('、')}`);
-    if (queries.length === 0 && writes.length === 0) lines.push('    （无可用行为）');
   }
 
   return lines.join('\n');
@@ -182,6 +176,7 @@ function renderFunctions(input: PlanPromptInput): string {
   for (const toolName of input.toolNames) {
     const key = normalizeKey(toolName);
     if (ontologyFunctionNames.has(key) || behaviorNames.has(key)) continue;
+    if (isForbiddenBuiltinCoreAction(toolName)) continue;
     const source = isBuiltinTool(toolName) ? '内置' : '外部';
     others.push(`- ${stripPrefix(toolName)}｜${source}`);
   }
@@ -249,14 +244,6 @@ export function renderRetryFeedback(failures: ReadonlyArray<{ code: string; seqI
     lines.push(`- ${where}${field}（${failure.code}）：${failure.detail}`);
   }
   return lines.join('\n');
-}
-
-function resolveDisplayName(name: string, nameIndex: ReadonlyMap<string, readonly string[]>): string | null {
-  const found = new Set<string>();
-  for (const key of matchKeys(name)) {
-    for (const candidate of nameIndex.get(key) ?? []) found.add(candidate);
-  }
-  return found.size === 1 ? ([...found][0] as string) : null;
 }
 
 function stripPrefix(toolName: string): string {

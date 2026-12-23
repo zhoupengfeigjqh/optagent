@@ -16,8 +16,7 @@
         "QueryParameter",
         "QueryFaultPhenomenon",
         "QueryFaultCause",
-        "QueryFaultEvent",
-        "CreateFaultEvent"
+        "QueryFaultEvent"
       ]
     },
     {
@@ -30,11 +29,7 @@
         "X-MCP-Token": "B9xC-55gSycaEuElL2YKi7bX_dV-uRjG"
       },
       "allowed_tools": [
-        "judgeParameterExceed",
-        "matchTriggeredPhenomenon",
-        "checkPhenomenonComponentConsistency",
-        "checkDuplicateFaultEvent",
-        "checkDeviceStatusAllowed"
+        "checkDuplicateFaultEvent"
       ]
     },
     {

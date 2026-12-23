@@ -1,4 +1,5 @@
 import type { AgentScenario, SoulDesign } from '../api/types'
+import { INTENT_FOCUS_MODE_DEFAULT } from '../api/soul'
 
 export const NEW_AGENT_SENTINEL = '__new__'
 
@@ -105,6 +106,8 @@ export function emptySoulDesign(): SoulDesign {
     // 013：同上，必须显式——与后端 `emptySoulDesign()` 同形，脏检查才不会一进页面就报"有修改"
     intent_focus: false,
     intent_focus_depth: SOUL_LIMITS.focusDepthDefault,
+    // 039：意图聚焦模式缺省 non_llm（与后端 `emptySoulDesign()` 同形）
+    intent_focus_mode: INTENT_FOCUS_MODE_DEFAULT,
     input_rewrite: false,
     term_normalize: false,
     task_planning: false,

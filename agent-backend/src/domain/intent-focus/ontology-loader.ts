@@ -66,7 +66,7 @@ function loadOntologyFile(file: string, warnings: string[]): OntologyDefinition 
     behaviors: parseBehaviors(record.behaviors, warnings, file),
     functions: parseFunctions(record.functions, warnings, file),
     concepts: parseConcepts(record.concepts, warnings, file),
-    relations: parseRelations(record.relations, warnings, file),
+    relations: parseRelations(record.object_relations, warnings, file),
   };
 }
 
@@ -106,13 +106,14 @@ function parseBehaviors(value: unknown, warnings: string[], file: string): Ontol
       title: normalizeText(record.title) ?? name,
       description: normalizeText(record.description) ?? '',
       opType: normalizeText(record.op_type),
-      concept: normalizeText(record.concept),
+      // 039：兼容 `concept` 与 `related_concept` 两种字段写法
+      concept: normalizeText(record.concept) ?? normalizeText(record.related_concept),
     });
   }
   return result;
 }
 
-/** 概念：只取 name/title（title 缺失以 name 兜底，展示不留空） */
+/** 概念：取 name/title/description（title 缺失以 name 兜底，描述缺失为空串） */
 function parseConcepts(value: unknown, warnings: string[], file: string): OntologyConcept[] {
   const result: OntologyConcept[] = [];
   if (value !== undefined && !Array.isArray(value)) warnings.push(`${file}:concepts_not_array`);
@@ -123,14 +124,20 @@ function parseConcepts(value: unknown, warnings: string[], file: string): Ontolo
       warnings.push(`${file}:concept_missing_name`);
       continue;
     }
-    result.push({ name, title: normalizeText(record.title) ?? name });
+    result.push({
+      name,
+      title: normalizeText(record.title) ?? name,
+      description: normalizeText(record.description) ?? '',
+    });
   }
   return result;
 }
 
 function parseRelations(value: unknown, warnings: string[], file: string): OntologyRelation[] {
   const result: OntologyRelation[] = [];
-  if (value !== undefined && !Array.isArray(value)) warnings.push(`${file}:relations_not_array`);
+  if (value !== undefined && !Array.isArray(value)) {
+    warnings.push(`${file}:object_relations_not_array`);
+  }
   for (const item of asArray(value)) {
     const record = (item ?? {}) as Record<string, unknown>;
     const name = normalizeText(record.name) ?? '';

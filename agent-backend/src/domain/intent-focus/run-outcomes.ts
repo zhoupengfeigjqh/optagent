@@ -4,6 +4,7 @@
  * runner 只负责"怎么判定"，这里负责"怎么把结论写成一条记录并留下日志"。
  */
 import { decideDisposition, type IntentFocusDisposition } from './state.js';
+import type { IntentFocusMode } from '../focus-mode.js';
 import type { ClarificationRecordInput } from './record.js';
 import type {
   ClarificationLogEvent,
@@ -37,6 +38,8 @@ export const EMPTY_SELECTION: CapabilitySelection = {
 export interface FocusOutcome {
   disposition: IntentFocusDisposition;
   reason?: string | null;
+  /** 039：本轮真实意图聚焦模式（缺省 non_llm） */
+  intentFocusMode?: IntentFocusMode;
   model?: string | null;
   roundMs?: number | null;
   candidateCount?: number;
@@ -86,10 +89,17 @@ export class FocusOutcomeWriter {
     target: RecordTarget,
     state: string,
     inputTruncated: boolean,
-    options: { reason: string; message: string; model: string | null; roundMs: number },
+    options: {
+      reason: string;
+      message: string;
+      model: string | null;
+      roundMs: number;
+      intentFocusMode?: IntentFocusMode;
+    },
   ): Promise<void> {
     await this.write(target, state, inputTruncated, {
       ...decideDisposition({ kind: 'failed', reason: options.reason }),
+      ...(options.intentFocusMode ? { intentFocusMode: options.intentFocusMode } : {}),
       model: options.model,
       roundMs: options.roundMs,
       error: options.message,
@@ -100,6 +110,7 @@ export class FocusOutcomeWriter {
         alert: true,
         stage: 'run',
         reason: options.reason,
+        intent_focus_mode: options.intentFocusMode ?? 'non_llm',
         thread_id: target.threadId,
         agent_name: target.agentName,
         detail: options.message,
@@ -115,12 +126,14 @@ export class FocusOutcomeWriter {
     candidates: number,
     batches: number,
     roundMs: number,
+    intentFocusMode: IntentFocusMode = 'non_llm',
   ): void {
     this.deps.logger?.info(
       {
         event: 'intent-focus.done',
         thread_id: target.threadId,
         agent_name: target.agentName,
+        intent_focus_mode: intentFocusMode,
         stage,
         reason,
         candidates,
@@ -129,6 +142,37 @@ export class FocusOutcomeWriter {
       },
       reason === null ? '意图聚焦完成' : `意图聚焦：${reason}`,
     );
+  }
+
+  /**
+   * 039：LLM 模式单步日志（step1 / step2）。
+   *
+   * 不含用户输入原文、提示词、模型原始响应；`status` 取值 done/empty/failed。
+   */
+  llmStep(
+    target: RecordTarget,
+    fields: {
+      step: 'skill' | 'concept';
+      status: 'done' | 'empty' | 'failed';
+      duration_ms: number;
+      candidate_count: number;
+      selected_count: number;
+    },
+  ): void {
+    const payload = {
+      event: 'intent-focus.llm.step',
+      thread_id: target.threadId,
+      agent_name: target.agentName,
+      message_id: target.messageId,
+      intent_focus_mode: 'llm' as const,
+      ...fields,
+    };
+    const msg = `意图聚焦 LLM 步骤（${fields.step}）：${fields.status}`;
+    if (fields.status === 'failed') {
+      this.deps.logger?.warn({ ...payload, alert: false }, msg);
+      return;
+    }
+    this.deps.logger?.info(payload, msg);
   }
 
   /**
@@ -186,19 +230,21 @@ export class FocusOutcomeWriter {
     stage: string,
     reason: string,
     failures: readonly string[],
-  ): void {    this.deps.logger?.warn(
-      {
-        event: 'intent-focus.degraded',
-        alert: true,
-        stage,
-        reason,
-        thread_id: target.threadId,
-        agent_name: target.agentName,
-        failed: failures.length,
-        detail: failures.join('; '),
-      },
-      `意图聚焦（${stage}）失败，本轮按不聚焦处理`,
-    );
+    intentFocusMode: IntentFocusMode = 'non_llm',
+    alert = true,
+  ): void {
+    const payload = {
+      event: 'intent-focus.degraded',
+      alert,
+      stage,
+      reason,
+      intent_focus_mode: intentFocusMode,
+      thread_id: target.threadId,
+      agent_name: target.agentName,
+      failed: failures.length,
+      detail: failures.join('; '),
+    };
+    this.deps.logger?.warn(payload, `意图聚焦（${stage}）失败，本轮按不聚焦处理`);
   }
 }
 
@@ -206,6 +252,7 @@ function toRecordFields(outcome: FocusOutcome): RecordFields {
   return {
     disposition: outcome.disposition,
     reason: outcome.reason ?? null,
+    ...(outcome.intentFocusMode ? { intentFocusMode: outcome.intentFocusMode } : {}),
     model: outcome.model ?? null,
     roundMs: outcome.roundMs ?? null,
     candidateCount: outcome.candidateCount ?? 0,

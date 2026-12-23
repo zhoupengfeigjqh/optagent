@@ -261,6 +261,34 @@ describe('buildAgentArtifact —— 落盘格式与运行环境读取口径一�
     expect(md).not.toContain('term_normalize');
   });
 
+  it('039：意图聚焦模式——仅「开启且 llm」在 SOUL.md 写 intent_focus_mode: llm', () => {
+    const soulOf = (artifact: ReturnType<typeof buildAgentArtifact>) =>
+      String(artifact.files.find((f) => f.relPath === 'SOUL.md')?.content);
+    const build = (extra: Parameters<typeof soulDesign>[1]) =>
+      buildAgentArtifact(design({ soul: soulDesign('你是助手', extra) }), {
+        mcpConfigs,
+        skills,
+        ontologies,
+      });
+
+    const onLlm = soulOf(build({ intent_focus: true, intent_focus_mode: 'llm' }));
+    expect(onLlm).toContain('intent_focus: true');
+    expect(onLlm).toContain('intent_focus_mode: llm');
+
+    const onNonLlm = soulOf(build({ intent_focus: true, intent_focus_mode: 'non_llm' }));
+    expect(onNonLlm).toContain('intent_focus: true');
+    expect(onNonLlm).not.toContain('intent_focus_mode');
+
+    const onMissing = soulOf(
+      build({ intent_focus: true, intent_focus_mode: undefined as never }),
+    );
+    expect(onMissing).not.toContain('intent_focus_mode');
+
+    const offLlm = soulOf(build({ intent_focus: false, intent_focus_mode: 'llm' }));
+    expect(offLlm).not.toContain('intent_focus');
+    expect(offLlm).not.toContain('intent_focus_mode');
+  });
+
   it('未配置任何 MCP 服务时写空 servers 数组（MUST NOT 缺字段）', () => {
     const artifact = buildAgentArtifact(design(), { mcpConfigs, skills, ontologies });
     expect(JSON.parse(String(artifact.files.find((f) => f.relPath === 'MCP.json')?.content))).toEqual({
@@ -303,7 +331,9 @@ describe('buildAgentArtifact —— 落盘格式与运行环境读取口径一�
     const dir = 'ontology/生产调度/原材料采购和库存';
     expect(artifact.files.find((f) => f.relPath === `${dir}/ontology.yaml`)?.content).toBe(ONTO_YAML);
     expect(artifact.files.find((f) => f.relPath === `${dir}/securities.yaml`)?.content).toBe(ONTO_SECURITIES);
-    expect(artifact.files.find((f) => f.relPath === `${dir}/term_mapping.json`)?.content).toBe('{}\n');
+    expect(artifact.files.find((f) => f.relPath === 'ontology/term_mapping.json')?.content).toBe(
+      '{}\n',
+    );
   });
 
   it('形状非法的存量引用被跳过：不拼出三段路径，也不凭空造目录', () => {

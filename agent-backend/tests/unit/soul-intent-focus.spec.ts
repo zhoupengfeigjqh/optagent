@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { agentDir } from '../../src/domain/dirs.js';
 import {
   intentFocusDepth,
+  intentFocusMode,
   isIntentFocusEnabled,
   parseSoulMeta,
   stripFrontmatter,
@@ -102,5 +103,39 @@ describe('isIntentFocusEnabled：读盘口径', () => {
     writeSoul('---\nintent_focus: [未闭合\n---\n正文');
     expect(isIntentFocusEnabled(root, UID, AGENT, { warn: (m) => warnings.push(m) })).toBe(false);
     expect(warnings).toHaveLength(0);
+  });
+});
+
+describe('parseSoulMeta：intent_focus_mode（039）', () => {
+  it('llm 原样保留；缺键 / non_llm / 非法值一律 non_llm', () => {
+    expect(parseSoulMeta('---\nintent_focus: true\nintent_focus_mode: llm\n---\n正文').intentFocusMode).toBe('llm');
+    expect(parseSoulMeta('---\nintent_focus: true\n---\n正文').intentFocusMode).toBe('non_llm');
+    expect(parseSoulMeta('---\nintent_focus: true\nintent_focus_mode: non_llm\n---\n正文').intentFocusMode).toBe('non_llm');
+    for (const raw of ['LLM', 'true', '1', 'null', '{}']) {
+      expect(parseSoulMeta(`---\nintent_focus_mode: ${raw}\n---\n正文`).intentFocusMode).toBe('non_llm');
+    }
+  });
+
+  it('模式不进 System Prompt 正文', () => {
+    const raw = '---\nintent_focus: true\nintent_focus_mode: llm\n---\n你是交付助理';
+    expect(stripFrontmatter(raw)).toBe('你是交付助理');
+  });
+});
+
+describe('intentFocusMode：读盘口径（039）', () => {
+  it('合法 llm 返回 llm', () => {
+    writeSoul('---\nintent_focus: true\nintent_focus_mode: llm\n---\n正文');
+    expect(intentFocusMode(root, UID, AGENT)).toBe('llm');
+  });
+
+  it('缺键 / 非法值 / SOUL.md 缺失 → non_llm；读失败告警', () => {
+    writeSoul('---\nintent_focus: true\nintent_focus_mode: xxx\n---\n正文');
+    expect(intentFocusMode(root, UID, AGENT)).toBe('non_llm');
+
+    const warnings: string[] = [];
+    fs.unlinkSync(path.join(agentDir(root, UID, AGENT), 'SOUL.md'));
+    const v = intentFocusMode(root, UID, AGENT, { warn: (m) => warnings.push(m) });
+    expect(v).toBe('non_llm');
+    expect(warnings).toHaveLength(1);
   });
 });

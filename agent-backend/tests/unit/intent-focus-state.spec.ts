@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EMPTY_REASON,
+  LLM_DEGRADED_REASONS,
+  LLM_EMPTY_REASONS,
   MAX_STATE_CHARS,
   decideDisposition,
   prepareState,
@@ -89,5 +92,38 @@ describe('decideDisposition', () => {
     expect(
       decideDisposition({ kind: 'ok', skillCount: 2, focusableCount: 2, selectedCount: 1 }),
     ).toEqual({ disposition: 'focused', reason: null });
+  });
+});
+
+describe('039：LLM 模式原因码与结局映射', () => {
+  it('LLM 空结果 / 降级原因码常量与集合', () => {
+    expect(EMPTY_REASON.llmNoSkill).toBe('llm_no_skill');
+    expect(EMPTY_REASON.llmNoConceptCandidates).toBe('llm_no_concept_candidates');
+    expect(EMPTY_REASON.llmNoConcept).toBe('llm_no_concept');
+    expect(EMPTY_REASON.llmNoCapability).toBe('llm_no_capability');
+    expect([...LLM_EMPTY_REASONS].sort()).toEqual([
+      'llm_no_capability',
+      'llm_no_concept',
+      'llm_no_concept_candidates',
+      'llm_no_skill',
+    ]);
+    expect([...LLM_DEGRADED_REASONS].sort()).toEqual([
+      'llm_aborted',
+      'llm_bad_json',
+      'llm_budget_exhausted',
+      'llm_concept_failed',
+      'llm_skill_failed',
+    ]);
+  });
+
+  it('empty / degraded 直接映射到对应 disposition', () => {
+    expect(decideDisposition({ kind: 'empty', reason: 'llm_no_skill' })).toEqual({
+      disposition: 'empty',
+      reason: 'llm_no_skill',
+    });
+    expect(decideDisposition({ kind: 'degraded', reason: 'llm_bad_json' })).toEqual({
+      disposition: 'degraded',
+      reason: 'llm_bad_json',
+    });
   });
 });

@@ -160,9 +160,10 @@ export const PLAN_LIMITS_BOUNDS = {
 
 const intentFocusYamlSchema = z
   .object({
-    base_url: z.unknown(),
+    // 039：纯 LLM 部署可不配 Laya `base_url` / `api_key`（缺省 → 空串，`non_llm` 模式按 unconfigured 降级）
+    base_url: z.unknown().optional(),
     model: z.unknown().optional(),
-    api_key: z.unknown(),
+    api_key: z.unknown().optional(),
     timeout_ms: z.unknown().optional(),
     skill_threshold: z.unknown().optional(),
     ontology_behavior_threshold: z.unknown().optional(),
@@ -526,28 +527,13 @@ function resolveIntentFocus(
 
   // 2026-11-26：`base_url` 同样允许 `$VAR` 引用——本地是 127.0.0.1:8103，容器内是 laya:8000，
   // 两形态共用同一份 config.yaml，地址只能由 env 提供，否则容器内永远打到自己。
-  const baseUrl = resolveEnvRef(
-    readRequiredText(entry.base_url, 'intent_focus.base_url'),
-    env,
-    'intent_focus.base_url',
-  ).replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(baseUrl)) {
-    throw new ConfigError(
-      `intent_focus.base_url 必须以 http:// 或 https:// 开头（当前 "${baseUrl}"）`,
-    );
-  }
-  if (new URL(baseUrl).pathname !== '/') {
-    throw new ConfigError(
-      `intent_focus.base_url 只填到主机端口，不要带路径（请求路径由客户端拼 /v1/systemone；当前 "${baseUrl}"）`,
-    );
-  }
-
+  // 039：整块缺失时 `resolveIntentFocus` 返回 undefined；块存在但 `base_url` 缺省 = 纯 LLM 部署，
+  // 返回 `baseUrl: ''`（不建 Laya client；`non_llm` 模式按 unconfigured 降级，`llm` 模式不受影响）。
+  const baseUrl = resolveLayaBaseUrl(entry.base_url, env);
   const model = readOptionalText(entry.model, 'intent_focus.model', INTENT_FOCUS_DEFAULTS.model);
-  const apiKey = resolveEnvRef(
-    readRequiredText(entry.api_key, 'intent_focus.api_key'),
-    env,
-    'intent_focus.api_key',
-  );
+  // 039：`base_url` 缺省时 `api_key` 不再必填（纯 LLM 部署可能完全没有 Laya 凭据）；
+  // 配了 `base_url` 却缺 `api_key` 仍拒绝启动（与改造前一致）。
+  const apiKey = resolveLayaApiKey(entry.api_key, env, baseUrl !== '');
   const timeoutMs = readIntInRange(
     entry.timeout_ms,
     'intent_focus.timeout_ms',
@@ -627,6 +613,38 @@ function resolveIntentFocus(
     rewriteKeywords,
     rewriteTimeoutMs,
   });
+}
+
+function resolveLayaBaseUrl(value: unknown, env: EnvSource): string {
+  if (value === undefined) return '';
+  const baseUrl = resolveEnvRef(
+    readRequiredText(value, 'intent_focus.base_url'),
+    env,
+    'intent_focus.base_url',
+  ).replace(/\/+$/, '');
+  if (!/^https?:\/\//.test(baseUrl)) {
+    throw new ConfigError(
+      `intent_focus.base_url 必须以 http:// 或 https:// 开头（当前 "${baseUrl}"）`,
+    );
+  }
+  if (new URL(baseUrl).pathname !== '/') {
+    throw new ConfigError(
+      `intent_focus.base_url 只填到主机端口，不要带路径（请求路径由客户端拼 /v1/systemone；当前 "${baseUrl}"）`,
+    );
+  }
+  return baseUrl;
+}
+
+function resolveLayaApiKey(value: unknown, env: EnvSource, required: boolean): string {
+  if (value === undefined) {
+    if (!required) return '';
+    throw new ConfigError(`intent_focus.api_key 必填且不能为空（当前：未填写）`);
+  }
+  return resolveEnvRef(
+    readRequiredText(value, 'intent_focus.api_key'),
+    env,
+    'intent_focus.api_key',
+  );
 }
 
 export interface LoadConfigOptions {

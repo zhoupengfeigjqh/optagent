@@ -1,5 +1,5 @@
 import type { IntentFocusConfig } from '../../config.js';
-import type { ModelSelection } from '../../types.js';
+import type { ModelSelection, UsageInfo } from '../../types.js';
 import type { RewriteFocusRecord } from './store.js';
 import {
   REWRITE_SYSTEM_PROMPT,
@@ -28,6 +28,8 @@ export interface RewriteLlmRequest {
   model?: ModelSelection;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** token 用量回调（上游返回 done.usage 时触发；缺省不统计） */
+  onUsage?: (usage: UsageInfo) => void;
 }
 
 export interface RewriteLlm {
@@ -95,6 +97,8 @@ export interface RewriteStageInput {
   deadline: number;
   model?: ModelSelection;
   signal?: AbortSignal;
+  /** token 用量回调（透传给改写 LLM 请求） */
+  onUsage?: (usage: UsageInfo) => void;
 }
 
 export async function runRewriteStage(
@@ -183,6 +187,7 @@ export async function runRewriteStage(
       ...(input.model ? { model: input.model } : {}),
       timeoutMs,
       ...(input.signal ? { signal: input.signal } : {}),
+      ...(input.onUsage ? { onUsage: input.onUsage } : {}),
     });
   } catch (err) {
     const ms = now() - startedAt;

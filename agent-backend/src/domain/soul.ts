@@ -2,6 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { agentDir } from './dirs.js';
+import {
+  DEFAULT_INTENT_FOCUS_MODE,
+  normalizeIntentFocusMode,
+  type IntentFocusMode,
+} from './focus-mode.js';
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
@@ -36,6 +41,12 @@ export interface SoulMeta {
   intentFocus: boolean;
   intentFocusDepth: number;
   /**
+   * 039：意图聚焦模式（frontmatter `intent_focus_mode`）。
+   *
+   * 仅 `isIntentFocusEnabled === true` 时生效；缺键 / 非法值按 `'non_llm'`（fail-safe）。
+   */
+  intentFocusMode: IntentFocusMode;
+  /**
    * 027：是否开启「输入重写」（frontmatter `input_rewrite`）。
    *
    * 与 `intentFocus` 是**逻辑与**关系：平台仅在两个开关皆真时才写该键，
@@ -63,6 +74,7 @@ export function emptySoulMeta(): SoulMeta {
     nextActionHintsCount: NEXT_ACTION_HINTS_DEFAULT,
     intentFocus: false,
     intentFocusDepth: INTENT_FOCUS_DEPTH_DEFAULT,
+    intentFocusMode: DEFAULT_INTENT_FOCUS_MODE,
     inputRewrite: false,
     termNormalize: false,
     taskPlanning: false,
@@ -97,6 +109,7 @@ export function parseSoulMeta(raw: string): SoulMeta {
     nextActionHintsCount: readHintCount(record.next_action_hints_count),
     intentFocus: record.intent_focus === true,
     intentFocusDepth: readDepth(record.intent_focus_depth),
+    intentFocusMode: normalizeIntentFocusMode(record.intent_focus_mode),
     inputRewrite: record.input_rewrite === true,
     termNormalize: record.term_normalize === true,
     taskPlanning: record.task_planning === true,
@@ -244,6 +257,29 @@ export function intentFocusDepth(
     (meta) => meta.intentFocusDepth,
     INTENT_FOCUS_DEPTH_DEFAULT,
     `读取聚焦阶数失败按缺省 ${INTENT_FOCUS_DEPTH_DEFAULT} 处理`,
+    logger,
+  );
+}
+
+/**
+ * 039：读取某数字人的意图聚焦模式（frontmatter `intent_focus_mode`）。
+ *
+ * 复用 SOUL 文件签名缓存；读失败 / 缺键 / 非法值一律按 `'non_llm'`，
+ * 读失败走限流告警（由调用方注入的 logger 负责限流）。
+ */
+export function intentFocusMode(
+  optAgentRoot: string,
+  userId: string,
+  agentName: string,
+  logger?: { warn(msg: string): void },
+): IntentFocusMode {
+  return readSoulField(
+    optAgentRoot,
+    userId,
+    agentName,
+    (meta) => meta.intentFocusMode,
+    DEFAULT_INTENT_FOCUS_MODE,
+    `读取意图聚焦模式失败按 ${DEFAULT_INTENT_FOCUS_MODE} 处理`,
     logger,
   );
 }

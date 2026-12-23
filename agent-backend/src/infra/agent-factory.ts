@@ -528,7 +528,7 @@ export class AgentInstanceFactory {
           facts: loader.get(),
           behaviorOf: (name) => ruleGate.lookupBehavior(name),
           ...(isStaleProbe !== undefined ? { isStale: isStaleProbe } : {}),
-          plan: createPlanLlm(llm),
+          plan: createPlanLlm(llm, req.onUsage),
           signal: req.signal,
           logger: {
             info: (fields, message) => logger.info(fields, message),

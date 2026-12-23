@@ -6,6 +6,7 @@ import type {
   ModelSelection,
   PoolKey,
   RunRuntime,
+  UsageInfo,
   UsageStore,
 } from '../types.js';
 import type { HistoryStore } from './history.js';
@@ -65,6 +66,13 @@ export interface AgentRunRequest {
    * 缺席 = 允许（未接入该判据的调用方沿用原行为）。
    */
   planEligible?: boolean;
+  /**
+   * token 用量回调：本轮内辅助 LLM 调用（如规划）每次拿到上游 usage 时上报。
+   *
+   * 主对话循环的 usage 仍随 `done` / `error` 事件回传；本回调只补记事件之外的部分，
+   * 由调用方（`consumeTurn`）合并后统一入账。
+   */
+  onUsage?: (usage: UsageInfo) => void;
 }
 
 export interface RunAgentLike {

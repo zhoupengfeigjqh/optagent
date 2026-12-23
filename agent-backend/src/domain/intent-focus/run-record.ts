@@ -7,6 +7,7 @@
  * 写入失败只告警，绝不影响对话（FR-054）；store 内部已有兜底，这里是第二道防线。
  */
 import type { IntentFocusDisposition } from './state.js';
+import type { IntentFocusMode } from '../focus-mode.js';
 import type { IntentFocusRecordDraft, RewriteFocusRecord } from './store.js';
 import { buildRecordDraft, type ClarificationRecordInput, type ConceptEntry } from './record.js';
 import type {
@@ -20,6 +21,8 @@ import type {
 export interface RecordFields {
   disposition: IntentFocusDisposition;
   reason: string | null;
+  /** 039：本轮真实模式（缺省由 buildRecordDraft 兜底 non_llm） */
+  intentFocusMode?: IntentFocusMode;
   model: string | null;
   roundMs: number | null;
   candidateCount: number;
@@ -88,6 +91,7 @@ export class FocusRecordWriter {
       inputTruncated,
       disposition: fields.disposition,
       reason: fields.reason,
+      ...(fields.intentFocusMode ? { intentFocusMode: fields.intentFocusMode } : {}),
       model: fields.model,
       roundMs: fields.roundMs,
       candidateCount: fields.candidateCount,

@@ -2,15 +2,20 @@ import { stringify as stringifyYaml } from 'yaml';
 import { ApiError } from '../api-error.js';
 import { ERROR_CODES } from '../error-codes.js';
 import {
+  INTENT_FOCUS_MODE_DEFAULT,
   readBool,
   readFocusDepth,
+  readIntentFocusMode,
   readOptionalText,
   readPositiveInt,
   readRequiredText,
   readTextList,
   truncate,
+  type IntentFocusMode,
 } from './soul-fields.js';
 import { SOUL_LIMITS } from './soul-limits.js';
+
+export type { IntentFocusMode } from './soul-fields.js';
 
 export interface SoulStarterTool {
   kind: 'builtin' | 'mcp';
@@ -36,6 +41,8 @@ export interface SoulDesign {
   next_action_hints_count?: number;
   intent_focus?: boolean;
   intent_focus_depth?: number;
+  /** 039：意图聚焦模式（`'non_llm' | 'llm'`，缺省 `'non_llm'`）；仅 intent_focus=true 时对运行期有意义 */
+  intent_focus_mode?: IntentFocusMode;
   input_rewrite?: boolean;
   /**
    * 术语替换开关（027，2026-11-19）：意图聚焦配置区内的独立开关。
@@ -65,6 +72,7 @@ export function emptySoulDesign(): SoulDesign {
     next_action_hints_count: SOUL_LIMITS.nextActionHintsDefault,
     intent_focus: false,
     intent_focus_depth: SOUL_LIMITS.focusDepthDefault,
+    intent_focus_mode: INTENT_FOCUS_MODE_DEFAULT,
     input_rewrite: false,
     term_normalize: false,
     task_planning: false,
@@ -127,6 +135,7 @@ export function normalizeSoulDesign(raw: unknown, options: SoulNormalizeOptions)
     next_action_hints_count: readPositiveInt(record.next_action_hints_count),
     intent_focus: intentFocus,
     intent_focus_depth: readFocusDepth(record.intent_focus_depth),
+    intent_focus_mode: readIntentFocusMode(record.intent_focus_mode),
     input_rewrite: readBool(record.input_rewrite, '输入重写开关'),
     term_normalize: readBool(record.term_normalize, '术语替换开关'),
     task_planning: taskPlanning,
@@ -141,6 +150,10 @@ export function renderSoulMd(soul: SoulDesign): string {
   const depth = soul.intent_focus_depth ?? SOUL_LIMITS.focusDepthDefault;
   if (soul.intent_focus === true && depth > 0) {
     frontmatter.intent_focus_depth = depth;
+  }
+  // 039：仅 intent_focus=true 且模式为 llm 时物化；non_llm / 缺省 / 非法归一不写键（存量产物字节不变）
+  if (soul.intent_focus === true && readStoredIntentFocusMode(soul.intent_focus_mode) === 'llm') {
+    frontmatter.intent_focus_mode = 'llm';
   }
   if (soul.intent_focus === true && soul.input_rewrite === true) {
     frontmatter.input_rewrite = true;
@@ -202,6 +215,15 @@ export function readStoredHintCount(raw: unknown): number {
 export function readStoredFocusDepth(raw: unknown): number {
   const { focusDepthMin: min, focusDepthMax: max, focusDepthDefault: fallback } = SOUL_LIMITS;
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= min && raw <= max ? raw : fallback;
+}
+
+/**
+ * **读取期容错**取意图聚焦模式（039）：缺键 / 非法值 / 手改坏值一律收敛为 `'non_llm'`。
+ *
+ * 与保存期的 `readIntentFocusMode`（拒绝式）刻意不同；读取不回写磁盘。
+ */
+export function readStoredIntentFocusMode(raw: unknown): IntentFocusMode {
+  return raw === 'llm' ? 'llm' : INTENT_FOCUS_MODE_DEFAULT;
 }
 
 export function describeSoul(soul: SoulDesign): string {

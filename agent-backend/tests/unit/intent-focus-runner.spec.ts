@@ -14,6 +14,7 @@ import type {
   ClarificationOutcome,
   ClarificationRequestInput,
 } from '../../src/domain/interaction-gate.js';
+import type { UsageInfo } from '../../src/types.js';
 
 const USER = 'u1';
 const AGENT = '生产计划助手';
@@ -93,11 +94,11 @@ const OBJECT_ONTOLOGY_YAML = [
   '  - name: B1',
   '    title: 创建采购单',
   '    op_type: command',
-  '    concept: PurchaseRecord',
+  '    related_concept: PurchaseRecord',
   '  - name: Q1',
   '    title: 查询采购记录',
   '    op_type: query',
-  '    concept: PurchaseRecord',
+  '    related_concept: PurchaseRecord',
 ].join('\n');
 
 function makeSkill(name: string, description: string, ontologyId?: string): string {
@@ -233,8 +234,9 @@ function harness(root: string, options: HarnessOptions = {}) {
       ? {
           readHistory: () => options.rewrite!.history ?? [],
           rewriteLlm: {
-            complete: async () => {
+            complete: async (req: { onUsage?: (usage: UsageInfo) => void }) => {
               if (options.rewrite!.fail) throw new Error('改写模型不可用');
+              req.onUsage?.({ inputTokens: 11, outputTokens: 3 });
               return options.rewrite!.text ?? '改写后的意图';
             },
           },
@@ -434,7 +436,7 @@ const FOCUS_ONTOLOGY_YAML = [
   '    title: 原材料库存',
   '  - name: PurchaseRecord',
   '    title: 原材料采购记录',
-  'relations:',
+  'object_relations:',
   '  - name: HasRawInventory',
   '    source: RawMaterial',
   '    target: RawMaterialInventory',
@@ -449,15 +451,15 @@ const FOCUS_ONTOLOGY_YAML = [
   '  - name: QueryInventory',
   '    title: 查询原材料库存信息',
   '    op_type: query',
-  '    concept: RawMaterialInventory',
+  '    related_concept: RawMaterialInventory',
   '  - name: QueryRawMaterials',
   '    title: 查询原材料基本信息',
   '    op_type: query',
-  '    concept: RawMaterial',
+  '    related_concept: RawMaterial',
   '  - name: CreatePurchaseRecord',
   '    title: 创建原材料采购单',
   '    op_type: command',
-  '    concept: PurchaseRecord',
+  '    related_concept: PurchaseRecord',
 ].join('\n');
 
 const FOCUS_PREFIX = '［聚焦参考］以下为背景知识，不是工具清单；工具调用仍以工具清单为准。';
@@ -585,7 +587,7 @@ describe('取数行为作为发散起点（031 FR-034）', () => {
     '    title: 原材料采购记录',
     '  - name: RawMaterial',
     '    title: 原材料',
-    'relations:',
+    'object_relations:',
     '  - name: RecordsRawMaterial',
     '    source: PurchaseRecord',
     '    target: RawMaterial',
@@ -599,11 +601,11 @@ describe('取数行为作为发散起点（031 FR-034）', () => {
     '  - name: QueryPurchaseRecords',
     '    title: 查询原材料采购记录',
     '    op_type: query',
-    '    concept: PurchaseRecord',
+    '    related_concept: PurchaseRecord',
     '  - name: QueryRawMaterials',
     '    title: 查询原材料基本信息',
     '    op_type: query',
-    '    concept: RawMaterial',
+    '    related_concept: RawMaterial',
   ].join('\n');
 
   /** 只命中函数：派生出的取数行为是唯一的发散起点 */
@@ -930,6 +932,19 @@ describe('027 指代改写接入', () => {
       rewrite_query: '',
       rewrite_reason: 'llm_failed',
     });
+  });
+
+  it('改写 LLM 的 token 用量经 onUsage 上报（供本轮合计）', async () => {
+    const { root } = fixture();
+    const usages: UsageInfo[] = [];
+    const { runner } = harness(root, {
+      rewrite: { enabled: true, text: '分析上批原材料采购单的到货延迟', history: ONE_TURN },
+      decide: decideWithRewrite,
+    });
+
+    await runner.judge(input({ userInput: KEYWORD_INPUT, onUsage: (usage) => usages.push(usage) }));
+
+    expect(usages).toEqual([{ inputTokens: 11, outputTokens: 3 }]);
   });
 });
 
@@ -1373,4 +1388,46 @@ describe('系统侧聚焦耗时（031 性能口径）', () => {
     // 两侧都在 1~2ms 量级时，20% 的比例判据低于计时器分辨率，故留 1ms 绝对下限
     expect(delta).toBeLessThanOrEqual(Math.max(baseMedian * 0.2, 1));
   }, 60_000);
+});
+
+describe('039：非 LLM 模式记录与日志携带 intent_focus_mode=non_llm', () => {
+  it('跳过 / 未配置 / 空结果 / 成功记录均写 non_llm，且完成日志带模式', async () => {
+    const { root } = fixture();
+    const infos: Array<Record<string, unknown>> = [];
+    const logger = {
+      info: (obj: Record<string, unknown>) => infos.push(obj),
+      warn: () => undefined,
+    };
+
+    const skipped = harness(root, { logger });
+    await skipped.runner.judge(input({ skip: true }));
+
+    const unconfigured = harness(root, { configured: false, logger });
+    await unconfigured.runner.judge(input());
+
+    const empty = harness(root, {
+      logger,
+      decide: async (_state, questions) => ({
+        ok: true,
+        model: 'm',
+        scores: Object.fromEntries(Object.keys(questions).map((qid) => [qid, 0.1])),
+      }),
+    });
+    await empty.runner.judge(input());
+
+    const focused = harness(root, { logger });
+    await focused.runner.judge(input());
+
+    const all = [...skipped.records, ...unconfigured.records, ...empty.records, ...focused.records];
+    expect(all.length).toBe(4);
+    expect(all.map((record) => record.intent_focus_mode)).toEqual([
+      'non_llm',
+      'non_llm',
+      'non_llm',
+      'non_llm',
+    ]);
+    const doneEvents = infos.filter((event) => event.event === 'intent-focus.done');
+    expect(doneEvents.length).toBeGreaterThan(0);
+    expect(doneEvents.every((event) => event.intent_focus_mode === 'non_llm')).toBe(true);
+  });
 });

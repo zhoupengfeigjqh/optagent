@@ -31,6 +31,7 @@ const SOUL = {
   next_action_hints_count: 3,
   intent_focus: false,
   intent_focus_depth: 0,
+  intent_focus_mode: 'non_llm',
   input_rewrite: false,
   term_normalize: false,
   task_planning: false,
@@ -75,6 +76,7 @@ describe('emptyDraft', () => {
         next_action_hints_count: 3,
         intent_focus: false,
         intent_focus_depth: 0,
+        intent_focus_mode: 'non_llm',
         input_rewrite: false,
         term_normalize: false,
         task_planning: false,
@@ -202,6 +204,38 @@ describe('useAgentDesign', () => {
     expect(updateAgent).toHaveBeenCalledWith('demo', expect.objectContaining({ revision: 3 }))
     expect(editor.revision.value).toBe(4)
     expect(editor.draft.value.soul.mission).toBe('改后')
+  })
+
+  it('039：保存 payload 原样包含 intent_focus_mode，且模式变更计入脏检查', async () => {
+    updateAgent.mockResolvedValue({
+      ...DESIGN,
+      soul: { ...SOUL, intent_focus: true, intent_focus_mode: 'llm' },
+      revision: 4,
+    })
+    const editor = useAgentDesign()
+    await editor.load('demo')
+    editor.draft.value.soul = { ...editor.draft.value.soul, intent_focus: true, intent_focus_mode: 'llm' }
+    expect(editor.dirty.value).toBe(true)
+
+    await editor.save()
+
+    expect(updateAgent).toHaveBeenCalledWith(
+      'demo',
+      expect.objectContaining({
+        soul: expect.objectContaining({ intent_focus_mode: 'llm' }),
+      }),
+    )
+    expect(editor.draft.value.soul.intent_focus_mode).toBe('llm')
+  })
+
+  it('039：load 遇到旧响应缺 intent_focus_mode → 草稿回退 non_llm', async () => {
+    const legacy = { ...SOUL } as Partial<typeof SOUL>
+    delete legacy.intent_focus_mode
+    getAgent.mockResolvedValue({ ...DESIGN, soul: legacy })
+    const editor = useAgentDesign()
+    await editor.load('demo')
+
+    expect(editor.draft.value.soul.intent_focus_mode).toBe('non_llm')
   })
 
   it('save 失败：返回 null、错误按码可读、revision 不变（不误以为已保存）', async () => {
@@ -414,6 +448,23 @@ describe('resetToCopy —— 「新建数字人」弹窗的预填（FR-015，202
 
     expect(legacyEditor.draft.value.soul.input_rewrite).toBe(false)
     expect(legacyEditor.draft.value.soul.term_normalize).toBe(false)
+  })
+
+  it('039：复制源带意图聚焦模式 llm → 一并带走；老存档缺该键 → 归一为 non_llm', async () => {
+    getAgent.mockResolvedValue({
+      ...DESIGN,
+      soul: { ...SOUL, intent_focus: true, intent_focus_mode: 'llm' },
+    })
+    const editor = useAgentDesign()
+    await editor.resetToCopy('副本', 'demo')
+    expect(editor.draft.value.soul.intent_focus_mode).toBe('llm')
+
+    const legacy = { ...SOUL } as Partial<typeof SOUL>
+    delete legacy.intent_focus_mode
+    getAgent.mockResolvedValue({ ...DESIGN, soul: legacy })
+    const legacyEditor = useAgentDesign()
+    await legacyEditor.resetToCopy('副本', 'demo')
+    expect(legacyEditor.draft.value.soul.intent_focus_mode).toBe('non_llm')
   })
 
   it('问题实例（starters）逐层深拷贝：改草稿的提示文本与关联工具都不污染源', async () => {

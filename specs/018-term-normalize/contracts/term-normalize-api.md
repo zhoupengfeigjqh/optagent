@@ -27,26 +27,28 @@
 {
   "applied": true,
   "original": "帮我看下供应商信息的物料库存",
-  "normalized": "帮我看下供应商或供应商编号的原材料库存",
   "matches": [
-    { "term": "供应商信息", "value": "供应商或供应商编号", "start": 4, "end": 9 },
-    { "term": "物料", "value": "原材料", "start": 10, "end": 12 }
+    { "term": "供应商信息", "options": ["供应商", "供应商编号"], "start": 4, "end": 9 },
+    { "term": "物料", "options": ["原材料"], "start": 10, "end": 12 }
   ]
 }
 ```
 
 | 字段 | 说明 |
 |---|---|
-| `applied` | 是否真的发生替换（`value === term` 不算） |
+| `applied` | 是否存在命中项（唯一候选与术语本身相同的不算；`false` 时 `matches` 为空） |
 | `original` | 原样回显请求的 `content` |
-| `normalized` | 替换后文本；`applied:false` 时与 `original` 相等 |
-| `matches[]` | 命中明细；`start`/`end` 是原话的 **UTF-16 下标**（开区间），供前端高亮 |
+| `matches[]` | 命中明细；`options` 为按 `；` 拆分、去空白、去重后的候选值（保持原序）；`start`/`end` 是原话的 **UTF-16 下标**（开区间），前端据此替换原话中的术语 |
+
+**不再返回 `normalized`**：最终文本由前端按用户勾选（每组复选框最多选 1 项、可不选；不选保留原词；1 对 1 同样用复选框）与可编辑文本域生成，服务端不做隐式替换。
 
 ### 行为口径
 
 - **闸门（2026-11-19 起，027）**：「意图聚焦」与「术语替换」（SOUL `term_normalize`）**同时开启**才执行；任一关闭 → **不读任何字典**，直接返回 `applied:false`，前端不弹确认。
+- 多值拆分：术语值按 `；` 拆成 `options[]`；前端弹窗标题固定为「业务术语对齐」，全部术语以复选框呈现，组内最多勾选 1 项，不勾选保留原词。
 - 无字典文件 → `applied:false`（不是错误；界面固定说明"拥有本体术语映射集才生效"即为此情形）。
-- 部分字典损坏 → 跳过该本体 + `warn`（`event: term_normalize.degraded`），其余照常。
+- 合并术语表损坏 → 空表 + `warn`（`event: term_normalize.degraded`），返回 `applied:false`。
+- 术语表按文件 stat（`dev`/`ino`/`mtimeNs`/`size`）缓存；部署替换文件后自动失效重读，未变化不重复读盘解析。
 - 开关读取失败 → `warn`（`event: term_normalize.gate`），按关闭处理（fail-closed）。
 
 ### 错误
@@ -67,7 +69,7 @@
 
 ```json
 {
-  "content": "帮我看下供应商或供应商编号的原材料库存"
+  "content": "帮我看下供应商；供应商编号的原材料库存"
 }
 ```
 
@@ -88,4 +90,4 @@
 
 - 新端点独立，旧客户端不调用即完全无感。
 - `original_content` 是增量可选字段且**已停用**：服务端保留接受能力，新客户端不再产生，无迁移成本。
-- 术语字典（`term_mapping.json`）仍由 017 在部署期生成，本特性只读。
+- 合并术语表（`ontology/term_mapping.json`）由 017 在部署期生成，本特性只读。

@@ -311,3 +311,88 @@ describe('SoulEditor —— 意图聚焦开关（013）', () => {
     expect(checkbox(wrapper).element.checked).toBe(false)
   })
 })
+
+describe('SoulEditor —— 意图聚焦模式（039）', () => {
+  function modeRadio(wrapper: ReturnType<typeof mountEditor>, mode: string) {
+    return wrapper.find<HTMLInputElement>(`[data-test="intent-focus-mode-${mode}"]`)
+  }
+
+  it('配置区始终渲染模式单选，缺省选中 non_llm', () => {
+    const wrapper = mountEditor()
+
+    expect(wrapper.find('[data-test="intent-focus-mode-group"]').exists()).toBe(true)
+    expect(modeRadio(wrapper, 'non_llm').element.checked).toBe(true)
+    expect(modeRadio(wrapper, 'llm').element.checked).toBe(false)
+    expect(wrapper.find('[data-test="intent-focus-mode-group"]').text()).toContain('意图聚焦模式')
+    expect(wrapper.find('[data-test="intent-focus-group-hint"]').text()).toContain('模式')
+  })
+
+  it('意图聚焦关闭时可见但置灰；开启后可选', () => {
+    const off = mountEditor()
+    expect(modeRadio(off, 'non_llm').element.disabled).toBe(true)
+    expect(modeRadio(off, 'llm').element.disabled).toBe(true)
+    expect(off.find('[data-test="intent-focus-mode-group"]').classes()).toContain(
+      'intent-focus-mode--off',
+    )
+
+    const on = mountEditor({ ...emptySoulDesign(), intent_focus: true })
+    expect(modeRadio(on, 'llm').element.disabled).toBe(false)
+  })
+
+  it('选择 llm → update:modelValue 携带 intent_focus_mode: "llm" 且不影响其它字段', async () => {
+    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true })
+
+    await modeRadio(wrapper, 'llm').setValue(true)
+
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
+    expect(emitted.intent_focus_mode).toBe('llm')
+    expect(emitted.intent_focus).toBe(true)
+    expect(emitted.mission).toBe('')
+  })
+
+  it('关闭意图聚焦置灰并保留已选 llm；重新开启恢复可编辑且保持原值', async () => {
+    const wrapper = mountEditor({
+      ...emptySoulDesign(),
+      intent_focus: false,
+      intent_focus_mode: 'llm',
+    })
+
+    expect(modeRadio(wrapper, 'llm').element.checked).toBe(true)
+    expect(modeRadio(wrapper, 'llm').element.disabled).toBe(true)
+
+    await wrapper.find<HTMLInputElement>('[data-test="intent-focus"]').setValue(true)
+
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
+    expect(emitted.intent_focus).toBe(true)
+    expect(emitted.intent_focus_mode).toBe('llm')
+
+    // 重新开启后的设计态：模式可编辑且保持 llm
+    const reopened = mountEditor({
+      ...emptySoulDesign(),
+      intent_focus: true,
+      intent_focus_mode: 'llm',
+    })
+    expect(modeRadio(reopened, 'llm').element.disabled).toBe(false)
+    expect(modeRadio(reopened, 'llm').element.checked).toBe(true)
+  })
+
+  it('关闭意图聚焦动作不清空模式值', async () => {
+    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, intent_focus_mode: 'llm' })
+
+    await wrapper.find<HTMLInputElement>('[data-test="intent-focus"]').setValue(false)
+
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
+    expect(emitted.intent_focus).toBe(false)
+    expect(emitted.intent_focus_mode).toBe('llm')
+  })
+
+  it('旧响应缺 intent_focus_mode → 回退 non_llm，不报错', () => {
+    const legacy = { ...emptySoulDesign() } as Partial<SoulDesign>
+    delete legacy.intent_focus_mode
+
+    const wrapper = mountEditor(legacy as SoulDesign)
+
+    expect(modeRadio(wrapper, 'non_llm').element.checked).toBe(true)
+    expect(modeRadio(wrapper, 'llm').element.checked).toBe(false)
+  })
+})

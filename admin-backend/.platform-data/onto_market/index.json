@@ -23,10 +23,10 @@
         "ontology_name": "设备维护",
         "ontology_id": "5"
       },
-      "ontology_hash": "193b06167eb847da9fb03c6a6441221a1228acae931f05ca206d15d1812d0d2d",
+      "ontology_hash": "5db5b2fdab8298e34f2e4eed8e6eab89a78b304e0ea3ed1afcb7df79a22c9895",
       "securities_hash": "c1f12cf0ce4d585cd5e766a60de6c0a0e318593813479f7b22888e7834438e29",
       "installed_at": "2026-12-20T07:47:38.603Z",
-      "updated_at": "2026-12-20T07:47:38.603Z"
+      "updated_at": "2026-12-22T04:23:10.681Z"
     }
   ]
 }

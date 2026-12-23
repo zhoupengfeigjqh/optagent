@@ -5,9 +5,11 @@
  * `runner.ts` 重导出这些类型，导入方零改动。
  */
 import type { IntentFocusConfig } from '../../config.js';
-import type { ModelSelection } from '../../types.js';
+import type { ModelSelection, UsageInfo } from '../../types.js';
+import type { IntentFocusMode } from '../focus-mode.js';
 import type { DecideClient } from './batch-decider.js';
 import type { ClarificationOutcome, ClarificationRequestInput } from '../interaction-gate.js';
+import type { FocusLlm } from './llm-focus/types.js';
 import type { ReadHistory, RewriteLlm } from './rewrite.js';
 import type { IntentFocusRecordDraft } from './store.js';
 import type { FocusToolTip } from './types.js';
@@ -33,6 +35,8 @@ export interface IntentFocusInput {
   skip: boolean;
   model?: ModelSelection;
   signal?: AbortSignal;
+  /** token 用量回调（改写 / LLM 聚焦每次调用的 done.usage）；缺省不统计 */
+  onUsage?: (usage: UsageInfo) => void;
 }
 
 export interface IntentFocusPort {
@@ -71,6 +75,12 @@ export interface IntentFocusRunnerDeps {
   isEnabled: (userId: string, agentName: string) => boolean;
   getDepth?: (userId: string, agentName: string) => number;
   /**
+   * 039：意图聚焦模式（逐次现读）；缺省 = `non_llm`（既有 Laya 链路）。
+   *
+   * 仅 `isEnabled` 为真时读取；读失败/非法值应在注入侧归一为 `'non_llm'`。
+   */
+  getMode?: (userId: string, agentName: string) => IntentFocusMode;
+  /**
    * 027：输入改写开关（逐次现读）；缺省 = 改写不可用。
    *
    * 调用方（`server-attachments`）已保证"意图聚焦关闭则本开关不生效"，
@@ -80,6 +90,8 @@ export interface IntentFocusRunnerDeps {
   readHistory?: ReadHistory;
   /** 027：一次性文本生成端口；缺省 = 改写不可用（本轮按原文聚焦） */
   rewriteLlm?: RewriteLlm;
+  /** 039：LLM 聚焦端口；缺省 = LLM 模式不可用（LLM 模式降级早退） */
+  focusLlm?: FocusLlm;
   logger?: IntentFocusRunnerLogger;
   now?: () => number;
 }

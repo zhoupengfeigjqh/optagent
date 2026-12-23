@@ -9,6 +9,7 @@ import type {
   SoulDesign,
 } from '../api/types'
 import { createAgent, getAgent, updateAgent } from '../api/agents'
+import { normalizeIntentFocusMode } from '../api/soul'
 import {
   KNOWLEDGE_BASES_MAX,
   KNOWLEDGE_MODE_DEFAULT,
@@ -79,6 +80,8 @@ function cloneSoul(soul: SoulDesign): SoulDesign {
     task_planning: soul.task_planning === true,
     // 019：阶数显式兜底（接口恒有该键，旧存档万一没有也不至于把控件搞成未选中）
     intent_focus_depth: soul.intent_focus_depth ?? SOUL_LIMITS.focusDepthDefault,
+    // 039：模式显式复制并兜底（旧响应缺字段 / 非法值 → non_llm）
+    intent_focus_mode: normalizeIntentFocusMode(soul.intent_focus_mode),
     capability_tags: [...soul.capability_tags],
     forbidden: [...soul.forbidden],
     starters: soul.starters.map((starter) => ({

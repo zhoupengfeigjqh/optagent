@@ -61,11 +61,6 @@ services:
     hostname: optagent-backend
     # 应用内 15s 优雅关闭，Docker 默认 10s 会提前 SIGKILL
     stop_grace_period: 25s
-    # 2026-11-26: single source -- container-form values (incl. PUBLIC_BASE_URL,
-    # ADMIN_BACKEND_URL, INTENT_FOCUS_BASE_URL) all live in agent-backend/.env.
-    # No `environment:` overrides any more: one parameter, one owner.
-    # 2026-12-03: AUTH_SECRET 是"两侧 MUST 同值"的部署点共享密钥，唯一位于仓库根 .env；
-    # 先加载根文件、再加载服务文件（后者覆盖前者），服务文件不再各存一份。
     env_file:
       - ./.env
       - ./agent-backend/.env
@@ -128,6 +123,50 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  # 齐套理货 MCP（3.1.0）：独立 compose 保留作本地验收；整栈部署走这里。
+  kitting:
+    build: ./kitting-service
+    image: kitting-mcp:3.1.0
+    container_name: optagent-kitting
+    ports:
+      - "8201:8000"
+    env_file:
+      - path: ./kitting-service/.env
+        required: false
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 2.0
+    pids_limit: 96
+    restart: unless-stopped
+    logging: *default-logging
+
+  # 智能波次决策 MCP（streamable-http）：输入 Excel 直链 → 同步计算 → Excel 回写 resultUrl
+  wave:
+    build: ./wave_decision
+    container_name: optagent-wave
+    ports:
+      - "8106:8000"
+    env_file:
+      - path: ./wave_decision/.env
+        required: false
+    # 下载/计算只用临时目录，不写仓库 data 目录；只读 + tmpfs 与 kitting 同口径
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    restart: unless-stopped
+    logging: *default-logging
+
   # 可选推理服务：不加入 agent-backend 的 depends_on，缺失时后端按未配置降级
   laya:
     build:
@@ -137,10 +176,6 @@ services:
     container_name: optagent-laya
     ports:
       - "8103:8000"
-    # 2026-12-03: DECIS_API_KEY 是 agent-backend ↔ laya 的跨服务同值密钥，值在仓库根 .env。
-    # 这里用 environment 白名单逐键注入，而不是 env_file 整份灌入——后者会把 AUTH_SECRET
-    # 一并带进推理容器，等于给不需要它的服务发登录签发密钥。
-    # 用 `${VAR:-}` 而非 `${VAR:?}`：未部署 laya 的机器不应在 compose 解析期就失败。
     environment:
       - DECIS_API_KEY=${DECIS_API_KEY:-}
       - DECIS_SHUTDOWN_GRACE_MS=25000
@@ -149,11 +184,6 @@ services:
     logging: *default-logging
 
   # 账号域数据库（028/029）。仅 compose 内网可达：不发布端口，宿主机连不上（有意为之）。
-  # 参数只在一个地方：./admin-backend/.env 的 MYSQL_DATABASE / MYSQL_USER /
-  # MYSQL_PASSWORD / MYSQL_ROOT_PASSWORD（该文件同时注入 admin-backend，避免两处抄同一口令）。
-  # 注意 AUTH_SECRET 不在该文件（2026-12-03 起移到仓库根 .env），故 mysql 容器拿不到它。
-  # 首次启动（数据卷为空）自动执行 schema.sql 建表与种子；之后的 DDL 变更按该文件头部的
-  # 升级说明手工应用。备份走 mysqldump（见 specs/029-account-mysql-alignment/quickstart.md §7）。
   mysql:
     image: mysql:8.0
     container_name: optagent-mysql
@@ -187,8 +217,6 @@ services:
     logging: *default-logging
 
   # ===== 知识库向量服务（2026-12-17：Milvus 2.6.27 + knowledge-service / BGE-M3）=====
-  # 轻量部署（只把知识库服务放到局域网另一台机器）：用 knowledge-service/docker-compose.yml，
-  # 镜像/参数与下面四个服务保持一致（改一处请同步另一处）。
   etcd:
     container_name: milvus-etcd
     image: quay.io/coreos/etcd:v3.5.25

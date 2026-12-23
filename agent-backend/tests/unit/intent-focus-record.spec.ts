@@ -492,3 +492,46 @@ describe('留档扩展（031）', () => {
     expect(draft.prompt).toBe(BASE.prompt);
   });
 });
+
+describe('039：intent_focus_mode 与可空 score', () => {
+  it('缺省写入 non_llm；显式传入原样保留', () => {
+    const base = { ...BASE, skills: [skill(true)], capabilities: selection() };
+    expect(buildRecordDraft(base).intent_focus_mode).toBe('non_llm');
+    expect(buildRecordDraft({ ...base, intentFocusMode: 'llm' }).intent_focus_mode).toBe('llm');
+  });
+
+  it('LLM 模式函数 / 行为 score 为 null 时原样留档', () => {
+    const draft = buildRecordDraft({
+      ...BASE,
+      skills: [skill(true)],
+      intentFocusMode: 'llm',
+      capabilities: selection({
+        behaviors: [
+          {
+            name: 'CreateOrder',
+            title: '创建订单',
+            ontologyId: 'ont-1',
+            ontologyName: '销售',
+            concept: 'Order',
+            score: null,
+            index: 0,
+          },
+        ],
+        functions: [
+          {
+            name: 'queryOrder',
+            title: '查询订单',
+            ontologyId: 'ont-1',
+            ontologyName: '销售',
+            score: null,
+            relatedConcepts: ['Order'],
+            index: 1,
+          },
+        ],
+      }),
+    });
+
+    expect(draft.behaviors[0]!.score).toBeNull();
+    expect(draft.functions[0]!.score).toBeNull();
+  });
+});

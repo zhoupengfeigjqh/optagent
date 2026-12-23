@@ -21,6 +21,7 @@ import {
   normalizeSoulDesign,
   readStoredFocusDepth,
   readStoredHintCount,
+  readStoredIntentFocusMode,
   type SoulDesign,
 } from './soul-design.js';
 
@@ -274,6 +275,8 @@ export class AgentDesignService {
     const count = readStoredHintCount(soul.next_action_hints_count);
     const focus = typeof soul.intent_focus === 'boolean' ? soul.intent_focus : false;
     const depth = readStoredFocusDepth(soul.intent_focus_depth);
+    // 039：读取期归一（缺键 / 非法值 → non_llm）；不回写磁盘
+    const mode = readStoredIntentFocusMode(soul.intent_focus_mode);
     const inputRewrite = typeof soul.input_rewrite === 'boolean' ? soul.input_rewrite : false;
     const termNormalize = typeof soul.term_normalize === 'boolean' ? soul.term_normalize : false;
     const planning = typeof soul.task_planning === 'boolean' ? soul.task_planning : false;
@@ -285,6 +288,7 @@ export class AgentDesignService {
       count === soul.next_action_hints_count &&
       focus === soul.intent_focus &&
       depth === soul.intent_focus_depth &&
+      mode === soul.intent_focus_mode &&
       inputRewrite === soul.input_rewrite &&
       termNormalize === soul.term_normalize &&
       planning === soul.task_planning
@@ -299,6 +303,7 @@ export class AgentDesignService {
         next_action_hints_count: count,
         intent_focus: focus,
         intent_focus_depth: depth,
+        intent_focus_mode: mode,
         input_rewrite: inputRewrite,
         term_normalize: termNormalize,
         task_planning: planning,

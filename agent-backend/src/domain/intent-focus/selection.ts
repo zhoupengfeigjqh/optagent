@@ -89,7 +89,9 @@ function dedupe<T extends { ontologyId: string; name: string }>(items: readonly 
   return result;
 }
 
-function byScoreThenIndex<T extends { score: number; index: number }>(a: T, b: T): number {
-  if (a.score !== b.score) return b.score - a.score;
+function byScoreThenIndex<T extends { score: number | null; index: number }>(a: T, b: T): number {
+  const scoreA = a.score ?? Number.NEGATIVE_INFINITY;
+  const scoreB = b.score ?? Number.NEGATIVE_INFINITY;
+  if (scoreA !== scoreB) return scoreB - scoreA;
   return a.index - b.index;
 }

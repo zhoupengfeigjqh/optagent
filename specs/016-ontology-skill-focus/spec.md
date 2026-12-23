@@ -706,3 +706,10 @@ A 与 B 入选时，提示中 A 只有技能条目、B 有技能说明与本体�
     + `tests/unit/intent-focus-candidates.spec.ts`（含 title/description 互换的兜底用例）。
   - 不做项：阈值（`ontology_behavior_threshold` / `ontology_function_threshold`）与批次上限不变；
     本机实测 title 变体分数整体偏低，若后续出现函数漏选，再单独校准阈值。
+- 2026-12-22（**039 口径同步**：意图聚焦 LLM 模式）：
+  - 本体解析补充 `concepts[].description`（缺失为空串；概念仍为候选）；行为概念字段兼容 `concept` 与
+    `related_concept` 两种写法（`concept ?? related_concept`）。
+  - 读取时机澄清：LLM 模式在 0 阶也读取 `concepts[]` 作为 step2 候选概念；关系仍在发散阶数 > 0 时使用；
+    非 LLM 模式保持既有行为不变。
+  - 记录新增顶层 `intent_focus_mode`（`non_llm` / `llm`；旧行缺键按 `non_llm`）；LLM 模式函数 `score` 可空。
+  - 详见 `specs/039-intent-focus-llm-mode/spec.md`、`data-model.md` §4 与 `contracts/agent-intent-focus-llm.md`。

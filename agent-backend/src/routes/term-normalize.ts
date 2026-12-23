@@ -32,7 +32,6 @@ function assertStrictBody(body: unknown): void {
 export interface TermNormalizeResponse {
   applied: boolean;
   original: string;
-  normalized: string;
   matches: TermMatch[];
 }
 
@@ -53,7 +52,6 @@ export function registerTermNormalizeRoutes(app: FastifyInstance, ctx: AppContex
       const unchanged: TermNormalizeResponse = {
         applied: false,
         original: content,
-        normalized: content,
         matches: [],
       };
 
@@ -78,7 +76,7 @@ export function registerTermNormalizeRoutes(app: FastifyInstance, ctx: AppContex
             agent_name: agentName,
             warnings: loaded.warnings,
           },
-          '部分术语表不可用，按可用部分替换',
+          '术语表不可用，按原文继续',
         );
       }
       if (loaded.files === 0) return unchanged;
@@ -87,7 +85,6 @@ export function registerTermNormalizeRoutes(app: FastifyInstance, ctx: AppContex
       return {
         applied: result.applied,
         original: content,
-        normalized: result.normalized,
         matches: result.matches,
       };
     },
