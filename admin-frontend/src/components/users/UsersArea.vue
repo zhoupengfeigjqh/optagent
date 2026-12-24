@@ -458,20 +458,20 @@ onMounted(() => {
   flex-wrap: wrap;
   margin-bottom: var(--space-3);
   padding: 8px 12px;
-  border: 1px solid #d8e5fd;
+  border: 1px solid var(--color-primary-soft-border);
   border-radius: var(--radius-sm);
   background: var(--color-primary-subtle);
-  color: #33507e;
+  color: var(--color-primary-ink);
   font-size: var(--font-size-sm);
 }
 
 .users-area__hint {
   margin: var(--space-4) 0 0;
   padding: var(--space-3);
-  border: 1px solid #d8e5fd;
+  border: 1px solid var(--color-primary-soft-border);
   border-radius: var(--radius-sm);
   background: var(--color-primary-subtle);
-  color: #33507e;
+  color: var(--color-primary-ink);
   font-size: var(--font-size-xs);
   line-height: 1.7;
 }

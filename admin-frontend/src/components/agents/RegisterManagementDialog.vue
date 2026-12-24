@@ -330,10 +330,10 @@ watch(listOpen, (open, previous) => {
 
 .register-mgmt__notice {
   padding: var(--space-3);
-  border: 1px solid #d8e5fd;
+  border: 1px solid var(--color-primary-soft-border);
   border-radius: var(--radius-md);
   background: var(--color-primary-subtle);
-  color: #33507e;
+  color: var(--color-primary-ink);
   font-size: var(--font-size-sm);
 }
 
@@ -363,7 +363,7 @@ watch(listOpen, (open, previous) => {
 .register-mgmt__manual {
   margin-top: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid #f3ddb0;
+  border: 1px solid var(--color-status-warning-border);
   border-radius: var(--radius-md);
   background: var(--color-status-warning-bg);
   color: var(--color-status-warning);
@@ -381,10 +381,10 @@ watch(listOpen, (open, previous) => {
 .register-mgmt__hint {
   margin-top: var(--space-4);
   padding: var(--space-3);
-  border: 1px solid #d8e5fd;
+  border: 1px solid var(--color-primary-soft-border);
   border-radius: var(--radius-md);
   background: var(--color-primary-subtle);
-  color: #33507e;
+  color: var(--color-primary-ink);
   font-size: var(--font-size-xs);
   line-height: 1.7;
 }

@@ -34,14 +34,14 @@ const emit = defineEmits<{
 .primary-nav {
   margin: 0 calc(-1 * var(--space-5));
   padding: 0 var(--space-5);
-  background: #f2f3f5;
-  border-bottom: 1px solid #e8e9eb;
+  background: transparent;
+  border-bottom: 1px solid var(--color-border);
   overflow-x: auto;
 }
 
 .primary-nav__list {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -52,14 +52,20 @@ const emit = defineEmits<{
   padding: 14px 18px;
   border: none;
   border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: 15px;
   cursor: pointer;
+  transition:
+    color var(--motion-duration-fast) var(--motion-easing-standard),
+    background-color var(--motion-duration-fast) var(--motion-easing-standard),
+    border-color var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 .primary-nav__item:hover {
   color: var(--color-text);
+  background: color-mix(in oklab, var(--color-primary) 6%, transparent);
 }
 
 .primary-nav__item--active {

@@ -378,22 +378,22 @@ function onIntentFocusModeChange(mode: IntentFocusMode): void {
   font-size: var(--font-size-xs, 12px);
   font-weight: 400;
   color: var(--color-text-secondary);
-  background: var(--color-surface-muted, #f2f4f8);
+  background: var(--color-surface-muted);
 }
 
 .soul-editor__scope--prompt {
-  color: var(--color-primary, #2f6fed);
-  background: var(--color-primary-subtle, #eaf1ff);
+  color: var(--color-primary);
+  background: var(--color-primary-subtle);
 }
 
 .soul-editor__quick-start {
-  border: 1px solid var(--color-border, #dfe3ea);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-3);
 }
 
 .soul-editor__intent-focus {
-  border: 1px solid var(--color-border, #dfe3ea);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-3);
 }
@@ -422,7 +422,7 @@ function onIntentFocusModeChange(mode: IntentFocusMode): void {
    行内文字与手型一并弱化——让"这个数字当前不生效"一眼可见 */
 .soul-editor__count input:disabled {
   color: var(--color-text-muted);
-  background: var(--color-bg-muted, #f2f4f8);
+  background: var(--color-bg-muted);
   cursor: not-allowed;
 }
 

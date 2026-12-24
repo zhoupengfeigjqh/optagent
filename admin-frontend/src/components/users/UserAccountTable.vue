@@ -222,7 +222,7 @@ function sourceLabel(user: UserListItem): string {
 }
 
 .account-table__table th {
-  background: #fafbfc;
+  background: var(--color-surface-2);
   color: var(--color-text-secondary);
   font-weight: 600;
   white-space: nowrap;
@@ -233,7 +233,7 @@ function sourceLabel(user: UserListItem): string {
 }
 
 .account-table__table tbody tr:hover {
-  background: #fafcff;
+  background: color-mix(in oklab, var(--color-primary) 4%, white);
 }
 
 .account-table__name {
@@ -254,7 +254,7 @@ function sourceLabel(user: UserListItem): string {
   display: inline-block;
   border-radius: var(--radius-sm);
   padding: 1px 7px;
-  background: #f2f3f5;
+  background: var(--color-bg-muted);
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: 400;

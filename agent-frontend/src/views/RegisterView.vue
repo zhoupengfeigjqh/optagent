@@ -154,45 +154,45 @@ function goWorkbench(): void {
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+  <main class="flex min-h-screen items-center justify-center bg-[var(--color-bg-page)] p-4">
     <section
-      class="w-full max-w-md rounded-xl bg-white p-8 shadow-sm ring-1 ring-slate-200"
+      class="w-full max-w-md rounded-xl bg-[var(--color-surface)] p-8 shadow-[var(--shadow-2)] ring-1 ring-[var(--color-border)]"
       aria-label="普通用户注册或登录"
     >
-      <p v-if="phase === 'loading'" class="text-center text-sm text-slate-500" role="status">
+      <p v-if="phase === 'loading'" class="text-center text-sm text-[var(--color-text-muted)]" role="status">
         正在校验注册链接…
       </p>
 
       <!-- 链接失效只挡"注册"，不挡"登录"：token 是注册授权凭据，与登录无关 -->
       <template v-else-if="phase === 'invalid'">
         <div
-          class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200"
+          class="rounded-md bg-[var(--color-status-error-bg)] px-3 py-2 text-sm text-[var(--color-status-error)] ring-1 ring-[var(--color-status-error-border)]"
           role="alert"
         >
           {{ lookupMessage }}
         </div>
-        <p class="mb-4 mt-4 text-sm text-slate-600">
+        <p class="mb-4 mt-4 text-sm text-[var(--color-text-secondary)]">
           注册链接不可用不影响登录：已注册的账号仍可从这里进入工作台。
         </p>
         <LoginForm @success="goWorkbench" />
       </template>
 
       <template v-else>
-        <div class="mb-6 flex items-center gap-3 border-b border-slate-200 pb-5">
+        <div class="mb-6 flex items-center gap-3 border-b border-[var(--color-border)] pb-5">
           <div
-            class="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white"
+            class="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[var(--color-primary)] text-sm font-semibold text-[var(--color-text-inverse)]"
             aria-hidden="true"
           >
             {{ avatarChar }}
           </div>
           <div>
-            <p class="text-base font-semibold text-slate-800">{{ agent?.name }}</p>
-            <p class="text-xs text-slate-500">专属注册链接 · {{ agent?.code }}</p>
+            <p class="text-base font-semibold text-[var(--color-text)]">{{ agent?.name }}</p>
+            <p class="text-xs text-[var(--color-text-muted)]">专属注册链接 · {{ agent?.code }}</p>
           </div>
         </div>
 
         <div
-          class="mb-5 flex gap-1 rounded-lg bg-slate-100 p-1"
+          class="mb-5 flex gap-1 rounded-lg bg-[var(--color-bg-muted)] p-1"
           role="tablist"
           aria-label="注册或登录"
         >
@@ -200,8 +200,12 @@ function goWorkbench(): void {
             type="button"
             role="tab"
             :aria-selected="mode === 'register'"
-            class="flex-1 rounded-md py-2 text-sm text-slate-600"
-            :class="mode === 'register' ? 'bg-white font-semibold text-blue-600 shadow-sm' : ''"
+            class="flex-1 rounded-md py-2 text-sm text-[var(--color-text-secondary)]"
+            :class="
+              mode === 'register'
+                ? 'bg-[var(--color-surface)] font-semibold text-[var(--color-primary)] shadow-[var(--shadow-1)]'
+                : ''
+            "
             @click="switchMode('register')"
           >
             注册
@@ -210,8 +214,12 @@ function goWorkbench(): void {
             type="button"
             role="tab"
             :aria-selected="mode === 'login'"
-            class="flex-1 rounded-md py-2 text-sm text-slate-600"
-            :class="mode === 'login' ? 'bg-white font-semibold text-blue-600 shadow-sm' : ''"
+            class="flex-1 rounded-md py-2 text-sm text-[var(--color-text-secondary)]"
+            :class="
+              mode === 'login'
+                ? 'bg-[var(--color-surface)] font-semibold text-[var(--color-primary)] shadow-[var(--shadow-1)]'
+                : ''
+            "
             @click="switchMode('login')"
           >
             登录
@@ -220,21 +228,21 @@ function goWorkbench(): void {
 
         <div
           v-if="existAlert"
-          class="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200"
+          class="mb-4 rounded-md bg-[var(--color-status-error-bg)] px-3 py-2 text-sm text-[var(--color-status-error)] ring-1 ring-[var(--color-status-error-border)]"
           role="alert"
         >
           <span>该手机号已注册，无需重复注册。设置过密码可直接登录。</span>
           <span class="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              class="rounded-md bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700"
+              class="rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-xs text-[var(--color-text-inverse)] hover:bg-[var(--color-primary-hover)]"
               @click="gotoLogin"
             >
               直接登录
             </button>
             <button
               type="button"
-              class="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50"
+              class="rounded-md border border-[var(--color-border-strong)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)]"
               @click="changePhone"
             >
               换个手机号
@@ -243,14 +251,14 @@ function goWorkbench(): void {
         </div>
         <div
           v-if="okMessage"
-          class="mb-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700 ring-1 ring-emerald-200"
+          class="mb-4 rounded-md bg-[var(--color-status-success-bg)] px-3 py-2 text-sm text-[var(--color-status-success)] ring-1 ring-[var(--color-status-success-border)]"
           role="status"
         >
           {{ okMessage }}
         </div>
         <div
           v-if="formMessage"
-          class="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200"
+          class="mb-4 rounded-md bg-[var(--color-status-error-bg)] px-3 py-2 text-sm text-[var(--color-status-error)] ring-1 ring-[var(--color-status-error-border)]"
           role="alert"
         >
           {{ formMessage }}
@@ -258,15 +266,15 @@ function goWorkbench(): void {
 
         <form v-if="mode === 'register'" novalidate @submit.prevent="submitRegister">
           <label class="mb-4 block">
-            <span class="mb-1 block text-sm text-slate-600">手机号</span>
+            <span class="mb-1 block text-sm text-[var(--color-text-secondary)]">手机号</span>
             <input
               id="register-phone"
               v-model="rPhone"
-              class="w-full rounded-md border px-3 py-2 focus:outline-none"
+              class="w-full rounded-md border px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring-soft)]"
               :class="
                 rPhoneErr !== ''
-                  ? 'border-red-400 bg-red-50'
-                  : 'border-slate-300 focus:border-blue-500'
+                  ? 'border-[var(--color-status-error)] bg-[var(--color-status-error-bg)]'
+                  : 'border-[var(--color-border-strong)] focus:border-[var(--color-primary)]'
               "
               type="tel"
               inputmode="numeric"
@@ -274,37 +282,41 @@ function goWorkbench(): void {
               autocomplete="tel"
               placeholder="请输入 11 位手机号"
             />
-            <span class="mt-1 block text-xs text-red-600" aria-live="polite">{{ rPhoneErr }}</span>
+            <span class="mt-1 block text-xs text-[var(--color-status-error)]" aria-live="polite">
+              {{ rPhoneErr }}
+            </span>
           </label>
           <label class="mb-4 block">
-            <span class="mb-1 block text-sm text-slate-600">用户名</span>
+            <span class="mb-1 block text-sm text-[var(--color-text-secondary)]">用户名</span>
             <input
               id="register-name"
               v-model="rName"
-              class="w-full rounded-md border px-3 py-2 focus:outline-none"
+              class="w-full rounded-md border px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring-soft)]"
               :class="
                 rNameErr !== ''
-                  ? 'border-red-400 bg-red-50'
-                  : 'border-slate-300 focus:border-blue-500'
+                  ? 'border-[var(--color-status-error)] bg-[var(--color-status-error-bg)]'
+                  : 'border-[var(--color-border-strong)] focus:border-[var(--color-primary)]'
               "
               type="text"
               maxlength="20"
               autocomplete="nickname"
               placeholder="请输入用户名，2-20 个字符"
             />
-            <span class="mt-1 block text-xs text-red-600" aria-live="polite">{{ rNameErr }}</span>
+            <span class="mt-1 block text-xs text-[var(--color-status-error)]" aria-live="polite">
+              {{ rNameErr }}
+            </span>
           </label>
           <label class="mb-4 block">
-            <span class="mb-1 block text-sm text-slate-600">密码</span>
+            <span class="mb-1 block text-sm text-[var(--color-text-secondary)]">密码</span>
             <span class="relative block">
               <input
                 id="register-password"
                 v-model="rPwd"
-                class="w-full rounded-md border px-3 py-2 pr-11 focus:outline-none"
+                class="w-full rounded-md border px-3 py-2 pr-11 focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring-soft)]"
                 :class="
                   rPwdErr !== ''
-                    ? 'border-red-400 bg-red-50'
-                    : 'border-slate-300 focus:border-blue-500'
+                    ? 'border-[var(--color-status-error)] bg-[var(--color-status-error-bg)]'
+                    : 'border-[var(--color-border-strong)] focus:border-[var(--color-primary)]'
                 "
                 :type="rShowPwd ? 'text' : 'password'"
                 maxlength="128"
@@ -313,7 +325,7 @@ function goWorkbench(): void {
               />
               <button
                 type="button"
-                class="register-view__eye absolute right-1 top-1/2 flex h-8 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                class="register-view__eye absolute right-1 top-1/2 flex h-8 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-secondary)]"
                 :aria-label="rShowPwd ? '隐藏密码' : '显示密码'"
                 :title="rShowPwd ? '隐藏密码' : '显示密码'"
                 @click="rShowPwd = !rShowPwd"
@@ -322,11 +334,13 @@ function goWorkbench(): void {
                 <EyeOutlined v-else />
               </button>
             </span>
-            <span class="mt-1 block text-xs text-red-600" aria-live="polite">{{ rPwdErr }}</span>
+            <span class="mt-1 block text-xs text-[var(--color-status-error)]" aria-live="polite">
+              {{ rPwdErr }}
+            </span>
           </label>
           <button
             type="submit"
-            class="w-full rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-60"
+            class="w-full rounded-md bg-[var(--color-primary)] px-4 py-2 text-[var(--color-text-inverse)] hover:bg-[var(--color-primary-hover)] disabled:opacity-60"
             :disabled="submitting"
           >
             {{ submitting ? '注册中…' : '注册' }}
@@ -337,7 +351,7 @@ function goWorkbench(): void {
         <LoginForm v-else :default-account="loginAccount" @success="goWorkbench" />
 
         <div
-          class="mt-5 border-t border-dashed border-slate-200 pt-4 text-xs leading-relaxed text-slate-500"
+          class="mt-5 border-t border-dashed border-[var(--color-border)] pt-4 text-xs leading-relaxed text-[var(--color-text-muted)]"
         >
           通过本链接注册成功后，自动获得该数字人权限，无需后台审批；登录后直接进入对话窗口。
         </div>

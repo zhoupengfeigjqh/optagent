@@ -26,9 +26,9 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border, #dfe3ea);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface, #fff);
+  background: var(--color-surface);
   color: inherit;
   font: inherit;
   font-size: var(--font-size-sm, 13px);
@@ -41,7 +41,7 @@ const emit = defineEmits<{
 }
 
 .suggestion-card:hover:not(:disabled) {
-  border-color: var(--color-primary, #2f6fed);
+  border-color: var(--color-primary);
 }
 
 .suggestion-card:disabled {

@@ -1,0 +1,38 @@
+{
+  "devices": [
+    {
+      "device_id": "CJ-01",
+      "hi": 44.5,
+      "level": "三级严重",
+      "rul": {
+        "low_days": 7.0,
+        "high_days": 17.0,
+        "point_days": 12.0,
+        "confidence": "低"
+      },
+      "primary_fault": "轴承外圈磨损",
+      "advice": "建议在第4至6天之间的生产低峰期更换轴承并补充润滑脂"
+    },
+    {
+      "device_id": "CJ-02",
+      "hi": 95.0,
+      "level": "正常",
+      "rul": {
+        "low_days": 365.0,
+        "high_days": 365.0,
+        "point_days": 365.0,
+        "confidence": "中"
+      },
+      "primary_fault": "无明显故障特征",
+      "advice": "设备健康状态正常，持续监测并按计划点检"
+    }
+  ],
+  "metrics": {
+    "设备数": 2,
+    "振动窗口数": 60,
+    "评估总天数": 60,
+    "告警设备数": 1,
+    "最高预警等级": "三级严重",
+    "最短RUL区间": "7~17"
+  }
+}

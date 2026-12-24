@@ -10,7 +10,7 @@
 <template>
   <!-- 页面级滚动容器：全局 body 为 overflow:hidden（工作台固定视口布局），
        本页内容超出视口时由根节点自身滚动 -->
-  <div class="h-full overflow-x-hidden overflow-y-auto bg-[#f5f6fa] p-4">
+  <div class="h-full overflow-x-hidden overflow-y-auto bg-[var(--color-bg-page)] p-4">
     <!-- 1. 标题栏：标题 + 排产时间范围 + 任务概览 -->
     <header class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-white px-5 py-4">
       <h1 class="m-0 text-lg font-bold">排产任务结果</h1>

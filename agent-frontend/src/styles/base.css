@@ -93,6 +93,36 @@ textarea {
   border: 0;
 }
 
+::selection {
+  background: var(--color-primary-subtle);
+  color: var(--color-text);
+}
+
+/* ---------- 骨架屏（纯 CSS，transform 驱动；减少动效时由下方媒体查询降级） ---------- */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-muted);
+  color: transparent;
+  pointer-events: none;
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 60%), transparent);
+  animation: skeleton-sheen 1.2s var(--motion-easing-linear) infinite;
+}
+
+@keyframes skeleton-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
 /* 无障碍降级：用户开启"减少动态效果"时关闭非必要动效（D11、quickstart S14） */
 @media (prefers-reduced-motion: reduce) {
   *,

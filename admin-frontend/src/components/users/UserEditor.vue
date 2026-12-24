@@ -111,7 +111,7 @@ function submit(): void {
           用户标识<span class="field__required" aria-hidden="true">*</span>
         </span>
         <input id="user-id" v-model="userId" type="text" placeholder="例如：admin" data-autofocus />
-        <span v-if="userIdError" class="field__hint" role="alert" style="color: #c00">
+        <span v-if="userIdError" class="field__hint field__hint--error" role="alert">
           {{ userIdError }}
         </span>
         <span v-else class="field__hint">对应运行环境的 users/ 目录名，不得含路径分隔符或 “..”。</span>
@@ -129,7 +129,7 @@ function submit(): void {
           placeholder="至少 6 个字符"
         />
         <span class="field__hint">用户用它登录聊天前台；仅在新建时设置。</span>
-        <span v-if="passwordError" class="field__hint" role="alert" style="color: #c00">
+        <span v-if="passwordError" class="field__hint field__hint--error" role="alert">
           {{ passwordError }}
         </span>
       </label>
@@ -138,7 +138,7 @@ function submit(): void {
         <span class="field__label">手机号（可选）</span>
         <input id="user-phone" v-model="phone" type="tel" placeholder="13800000000" />
         <span class="field__hint">设置后可用手机号代替用户标识登录。</span>
-        <span v-if="phoneError" class="field__hint" role="alert" style="color: #c00">
+        <span v-if="phoneError" class="field__hint field__hint--error" role="alert">
           {{ phoneError }}
         </span>
       </label>

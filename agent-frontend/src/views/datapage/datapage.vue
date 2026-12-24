@@ -26,7 +26,7 @@
       </template>
     </a-table>
     <div class="mt-3 flex items-center justify-between">
-      <div class="text-xs text-[#7c8981]">
+      <div class="text-xs text-[var(--color-text-muted)]">
         第 {{ pageState.pageNum }} / {{ total }} 页，共 {{ total }} 条
       </div>
       <a-pagination

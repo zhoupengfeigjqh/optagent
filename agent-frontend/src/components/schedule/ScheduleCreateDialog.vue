@@ -385,7 +385,7 @@ const deadlineHint = computed(() => {
 .schedule-form__button--primary {
   border-color: transparent;
   background: var(--color-primary);
-  color: var(--color-on-primary, #fff);
+  color: var(--color-on-primary);
 }
 
 .schedule-form__button:disabled {

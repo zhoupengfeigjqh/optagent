@@ -167,6 +167,28 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  # 预测性维护分析 MCP（streamable-http）：输入 Excel 直链 → 同步计算 → Excel 回写 resultUrl
+  predictive-maintenance:
+    build: ./predictive-maintenance-service
+    container_name: optagent-predictive-maintenance
+    ports:
+      - "8107:8000"
+    env_file:
+      - path: ./predictive-maintenance-service/.env
+        required: false
+    # 下载/计算只用临时目录，不写仓库 data 目录；只读 + tmpfs 与 wave 同口径
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 2.0
+    pids_limit: 96
+    restart: unless-stopped
+    logging: *default-logging
+
   # 可选推理服务：不加入 agent-backend 的 depends_on，缺失时后端按未配置降级
   laya:
     build:

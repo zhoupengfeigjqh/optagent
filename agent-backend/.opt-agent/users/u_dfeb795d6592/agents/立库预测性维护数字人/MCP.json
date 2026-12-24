@@ -1,0 +1,22 @@
+{
+  "servers": [
+    {
+      "name": "predictive-maintenance",
+      "transport": "http",
+      "title": "预测性维护分析",
+      "description": "基于多源传感器时序数据与工况标签，融合健康指数并预测剩余使用寿命（RUL），输出维护建议与时间窗口",
+      "url": "http://localhost:8107/mcp",
+      "file_args": {
+        "predictive_maintenance": {
+          "excel_url": "url"
+        }
+      },
+      "allowed_tools": [
+        "predictive_maintenance"
+      ],
+      "tool_labels": {
+        "predictive_maintenance": "预测性维护分析"
+      }
+    }
+  ]
+}
