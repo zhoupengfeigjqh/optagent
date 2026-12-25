@@ -10,6 +10,7 @@ const BUILTIN_TOOLS: BuiltinTool[] = [
 const MCP_SERVICES: McpServiceListItem[] = [
   {
     name: 'erp',
+    title: '',
     description: '订单系统',
     transport: 'http',
     url: 'https://erp.example.com',

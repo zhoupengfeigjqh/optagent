@@ -435,8 +435,10 @@ describe('留档回调 record', () => {
       {
         seq_id: 1,
         task_name: '查询库存',
+        content: '查询库存',
         type: 'query',
         core_action: 'rawmcp__QueryInventory',
+        depend_tools: [],
         status: 'done',
         attempts: 1,
       },

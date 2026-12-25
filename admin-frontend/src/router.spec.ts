@@ -30,12 +30,22 @@ describe('parseLocation', () => {
     expect(r.tab).toBeNull()
   })
 
-  it('解析五个功能区（含本体管理与用户管理）', () => {
+  it('解析六个功能区（含本体管理、用户管理与知识库管理）', () => {
     for (const name of ROUTE_NAMES) {
       expect(parseLocation(`/admin/${name}`, '/admin').name).toBe(name)
     }
     expect(parseLocation('/admin/ontology', '/admin').name).toBe('ontology')
     expect(parseLocation('/admin/users', '/admin')).toMatchObject({ name: 'users' })
+    expect(parseLocation('/admin/knowledge', '/admin')).toMatchObject({
+      name: 'knowledge',
+      detail: null,
+    })
+  })
+
+  it('知识库详情：单段名称并做 URL 解码', () => {
+    const r = parseLocation(`/admin/knowledge/${encodeURIComponent('制度库')}`, '/admin')
+    expect(r.name).toBe('knowledge')
+    expect(r.detail).toBe('制度库')
   })
 
   it('保留伪路由：管理员登录页', () => {

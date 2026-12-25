@@ -26,4 +26,12 @@ export const STATUS_PRESETS: Readonly<Record<string, StatusPreset>> = {
   unavailable: { label: '不可用', tone: 'error', icon: '✕' },
   written: { label: '已写入', tone: 'success', icon: '✓' },
   removed: { label: '已移除', tone: 'neutral', icon: '−' },
+
+  /* ---- 知识库 POC（文件切片状态 / 任务状态） ---- */
+  uploaded: { label: '未切片', tone: 'neutral', icon: '○' },
+  queued: { label: '排队中', tone: 'warning', icon: '◔' },
+  processing: { label: '切片中', tone: 'warning', icon: '◐' },
+  ready: { label: '已切片', tone: 'success', icon: '✓' },
+  parse_required: { label: '待解析', tone: 'warning', icon: '!' },
+  done: { label: '已完成', tone: 'success', icon: '✓' },
 }

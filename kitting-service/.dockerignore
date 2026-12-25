@@ -1,0 +1,11 @@
+*
+!requirements.txt
+!app/
+!app/**
+!examples/
+!examples/**
+examples/result.*
+examples/structuredContent.json
+**/__pycache__/
+**/*.pyc
+**/~$*

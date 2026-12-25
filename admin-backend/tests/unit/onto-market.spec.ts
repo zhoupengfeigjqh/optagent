@@ -23,6 +23,24 @@ function writeSkill(scenario: string, ontology: string, skill: string, files: Re
   }
 }
 
+/** 按 optonto 新布局写技能：本体根目录只留 meta.json，技能在 versions/<版本>/skills/ 下 */
+function writeVersionedSkill(
+  scenario: string,
+  ontology: string,
+  skill: string,
+  version: string,
+  files: Record<string, string>,
+): void {
+  const base = path.join(root, scenario, ontology);
+  const dir = path.join(base, 'versions', version, 'skills', skill);
+  for (const [rel, content] of Object.entries(files)) {
+    const abs = path.join(dir, ...rel.split('/'));
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content);
+  }
+  fs.writeFileSync(path.join(base, 'meta.json'), JSON.stringify({ active_version: version }));
+}
+
 function libraryOf(
   records: Array<{ name: string; origin?: { kind: string; hash: string } }>,
 ): SkillLibraryService {
@@ -332,6 +350,46 @@ describe('市场更新（§4.8 updateOntoMarketSkill）', () => {
       updateOntoMarketSkill(null, updatableLibrary(null, MARKET_FILES, []), REF, {
         confirmModified: false,
       });
+    } catch (err) {
+      caught = err;
+    }
+    expect((caught as ApiError).code).toBe(ERROR_CODES.VALIDATION_FAILED);
+  });
+});
+
+describe('optonto 版本化市场布局', () => {
+  const REF = {
+    scenario: '生产调度',
+    ontology: '原材料采购和库存',
+    skill: 'raw-material-inventory',
+  };
+
+  it('技能从 active_version 目录读取，忽略根层遗留 skills', () => {
+    const versioned = SKILL_MD.replace('原材料与库存本体技能', '版本化技能');
+    writeVersionedSkill('生产调度', '原材料采购和库存', 'raw-material-inventory', 'v1.1', {
+      'SKILL.md': versioned,
+    });
+
+    const listing = listOntoMarket(root, libraryOf([]));
+    expect(listing.items).toHaveLength(1);
+    expect(listing.items[0]).toMatchObject({
+      name: 'raw-material-inventory',
+      description: '版本化技能',
+      status: 'new',
+    });
+    expect(readMarketSkillPackage(root, REF).files.get('SKILL.md')?.toString('utf8')).toBe(versioned);
+  });
+
+  it('生效版本不可用 → 该本体不产生技能条目，读取时 VALIDATION_FAILED', () => {
+    fs.writeFileSync(
+      path.join(root, '生产调度', '原材料采购和库存', 'meta.json'),
+      JSON.stringify({ active_version: null }),
+    );
+    expect(listOntoMarket(root, libraryOf([])).items).toEqual([]);
+
+    let caught: unknown;
+    try {
+      readMarketSkillPackage(root, REF);
     } catch (err) {
       caught = err;
     }

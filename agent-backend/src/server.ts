@@ -25,6 +25,7 @@ import { cleanupAllAgentTmpDirs } from './domain/tmp-cleanup.js';
 import { ToolEventStore } from './domain/tool-events.js';
 import { gracefulShutdown } from './graceful-shutdown.js';
 import { AgentInstanceFactory, type ChatAgent } from './infra/agent-factory.js';
+import { KnowledgeClient } from './infra/knowledge-client.js';
 import type { LlmProvider } from './infra/llm/llm-provider.js';
 import { PiAiLlmProvider } from './infra/llm/pi-ai-provider.js';
 import { createAuthHook, createIntrospector } from './infra/auth.js';
@@ -166,6 +167,11 @@ export async function buildServer(options: BuildServerOptions = {}) {
     fileSignSecret: config.fileSignSecret,
     onMcpStatus: (key) => mcpEvents.emitChanged(key.userId),
     onMcpCall: (event) => usageDb.recordMcpCall(event),
+    knowledgeClient: new KnowledgeClient({
+      adminBackendUrl: config.adminBackendUrl,
+      ...(config.authSecret ? { authSecret: config.authSecret } : {}),
+      logger: loggers.logger,
+    }),
   });
 
   // 后台调度（T040）：每小时清理 tmp/ 下 30 天未访问的临时产出

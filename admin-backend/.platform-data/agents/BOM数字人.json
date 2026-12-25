@@ -24,14 +24,20 @@
     "term_normalize": false,
     "task_planning": false
   },
-  "enabled_tools": [
-    "list_dir"
-  ],
   "mcp_services": [
     "bom-service"
   ],
   "skills": [],
   "ontologies": [],
+  "knowledge_bases": [
+    "test"
+  ],
+  "knowledge_search": {
+    "mode": "vector",
+    "top_k": 5,
+    "summary_threshold": 0.5,
+    "text_threshold": 0.5
+  },
   "scenario": {
     "scenario": "柯昆BOM合成",
     "data_prep_dirs": [
@@ -55,5 +61,5 @@
     }
   },
   "code": "DH-D6G83",
-  "updated_at": "2026-12-02T08:58:42.303Z"
+  "updated_at": "2026-12-19T16:30:39.818Z"
 }

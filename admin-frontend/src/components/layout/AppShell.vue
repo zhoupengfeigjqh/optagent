@@ -77,7 +77,7 @@ function confirmLogout(): void {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--color-bg);
+  background: var(--color-bg-page);
 }
 
 .app-shell__wrap {
@@ -117,7 +117,7 @@ function confirmLogout(): void {
 }
 
 .app-shell__logout {
-  height: 28px;
+  height: var(--control-height-sm);
   padding: 0 var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
@@ -125,6 +125,10 @@ function confirmLogout(): void {
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   cursor: pointer;
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    color var(--motion-duration-fast) var(--motion-easing-standard),
+    background-color var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 .app-shell__logout:hover {

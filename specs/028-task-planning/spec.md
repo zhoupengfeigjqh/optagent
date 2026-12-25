@@ -315,7 +315,7 @@ type       string  command | query | function（仅作比对，后端重算）
 - **FR-035（进度条文案口径，待确认）**：文案 MUST 为「第 N 步 · <步骤名>」，**默认不带总步数**——总步数会被滚动规划与失败重规划改写，"共 3 步"变"共 4 步"会让用户认为系统失信。若产品要求显示总数，则 MUST 在数字跳变时给出一次可感知提示（进度条闪烁），且 MUST NOT 使用百分比进度（同上理由）。
 - **FR-036（计划留档，2026-11-26）**：每轮**真的产出过步骤**的计划 MUST 追加一条过程事实到 `user-data/{数字人}/threads/{thread_id}/plan.jsonl`（与 `intent-focus.jsonl` 同层）。
   - **只记录、不参与上下文组装**：运行期 MUST NOT 有任何读取方，`readAll` 只服务事后分析与测试；MUST NOT 写入 `history.jsonl`（计划与快照绝不进历史，避免被「读历史即装配上下文」带回模型）。
-  - 记录字段：`at` / `thread_id` / `agent_name` / `goal` / `reason` / `total_steps` / `rolls` / `replans` / `duration_ms` / `done_summary` / `steps[]`（`seq_id` / `task_name` / `type` / `core_action` / `status` / `attempts`）。MUST NOT 记录工具结果正文（与 FR-031 同口径）。
+  - 记录字段：`at` / `thread_id` / `agent_name` / `goal` / `reason` / `total_steps` / `rolls` / `replans` / `duration_ms` / `done_summary` / `steps[]`（`seq_id` / `task_name` / `content` / `type` / `core_action` / `depend_tools` / `status` / `attempts`）。MUST NOT 记录工具结果正文（与 FR-031 同口径）；`content` 为规划模型生成的步骤说明（≤300 字），`depend_tools` 为归一化推导出的依赖工具名数组，二者均不含工具结果正文。
   - 发点唯一：`terminate()` 内、软收尾之前，一轮最多一条。跳过规划、首轮 `[]`、装配失败等**空轮 MUST NOT 写入**。
   - **有界**：单线程保留最近 **100** 条，超限即重写（临时文件 + 原子改名）；同线程写入 MUST 串行，避免交错。
   - 写入失败 MUST 只告警（`plan.record.failed`），MUST NOT 抛出、MUST NOT 影响本轮对话。
@@ -402,6 +402,7 @@ type       string  command | query | function（仅作比对，后端重算）
 | 2026-11-29 | v0.26 | 段 1 新增「计算统计优先用函数工具」 | 用户要求：凡涉及计算相关的（求和、分组聚合、最大、最小、过滤等），规划时优先考虑使用相关函数工具。**段 1 由三条硬要求扩为四条**，新增第 ④ 条「涉及计算统计的步骤 MUST 优先选用可用工具清单中的函数工具，MUST NOT 规划为多次查询后自行汇总；清单里确无对应函数时才退化为查询步骤」——保留退化分支，避免无函数工具时虚构或空转（与第 ③ 条「不得规划清单外能力」一致）。本次只改规划提示词角色段，主对话系统提示词、第 3/4 段渲染逻辑均不变。测试：`plan-prompt.spec.ts` +1 例（段 1 第四条）。 |
 | 2026-11-30 | v0.27 | 与「下一步提示」互斥 | 用户要求：数字人管理平台上「下一步提示」与「任务规划」**要么都不选，要么只能二选一**。**新增 FR-038**：两者互斥——理由是产物互斥（规划按步收窄工具 / 收尾另给下一步建议），同开会给模型两套互斥指令。落点三侧：① `admin-frontend` `SoulEditor.vue` 勾选其一即自动关闭另一个 + 组说明与两处开关说明写明互斥（`SoulEditor.exclusive.spec.ts` +6 例）；② `admin-backend` `soul-design.ts` 保存期拒绝同开（`VALIDATION_FAILED`）、`renderSoulMd` 只写一个键、`agent-design.ts` 读路径把存量同真收敛为任务规划优先（新增 `soul-design-exclusive-switches.spec.ts` 12 例 + `agents.spec.ts` 端点 1 例）；③ `agent-backend` 新增 `domain/soul.ts` 的 `resolveNextActionsConfig`（单次读盘判两个开关），规划开启时下一步提示整体不生效——不追加收尾指令、不产卡片（新增 `soul-exclusive-switches.spec.ts` 8 例）。同时修正 `SoulEditor.spec.ts` 一条**存量红**（标签文案早已由「是否开启下一步动作提示」改为「下一步提示」，断言未同步）。任一功能单独开启时的行为不变（SC-006 口径不变）。 |
 | 2026-11-26 | v0.15 | 计划留档（`plan.jsonl`） | 新增 **FR-036**：每轮真正产出过步骤的计划追加一条过程事实到线程目录的 `plan.jsonl`，**只写不读、不参与上下文组装**、与 `history.jsonl` 物理分离；发点唯一（`terminate()`，软收尾之前），空轮不写；单线程保留最近 **100** 条（超限写临时文件 + 原子改名重写），同线程串行写；写入失败只告警（`plan.record.failed`），不影响对话。落点：新增 `src/domain/plan/store.ts`（`PlanStore`），`src/infra/plan-orchestrator.ts` 新增可选 `record` 回调，`src/infra/agent-factory.ts` 以工厂级 `PlanStore` 接线 |
+| 2026-12-21 | v0.28 | 计划留档补充步骤正文与依赖工具 | FR-036 的 `steps[]` 字段清单新增 `content`（规划步骤说明，≤300 字）与 `depend_tools`（归一化推导出的依赖工具完整名数组）；二者均不含工具结果正文，旧记录行不回溯重写。落点：`src/domain/plan/store.ts`（`PlanRecordStep`）、`src/infra/plan-orchestrator.ts`（`recordRun()` 映射）及对应单测 |
 
 ---
 

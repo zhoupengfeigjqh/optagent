@@ -38,6 +38,31 @@ describe('新建与删除（2026-09-27）', () => {
       allowed_tools: ['t1'],
     });
     expect(configs.read('svc').url).toBe('http://host:8000/mcp');
+    expect(configs.read('svc').title).toBe('');
+  });
+
+  it('create 可携带 title（中文名）并 trim 保存', () => {
+    configs.create({
+      name: 'svc',
+      title: ' 排产决策助手 ',
+      transport: 'http',
+      url: 'http://host:8000/mcp',
+      allowed_tools: ['t1'],
+    });
+    expect(configs.read('svc').title).toBe('排产决策助手');
+  });
+
+  it('validateForCreate 同样校验 title（非法即拒，不落盘）', () => {
+    expect(() =>
+      configs.validateForCreate({
+        name: 'svc',
+        title: '字'.repeat(41),
+        transport: 'http',
+        url: 'http://host:8000/mcp',
+        allowed_tools: ['t1'],
+      }),
+    ).toThrow(ApiError);
+    expect(configs.exists('svc')).toBe(false);
   });
 
   it('重名 → ADM_MCP_SERVICE_EXISTS（且不覆盖既有配置）', () => {

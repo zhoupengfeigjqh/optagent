@@ -19,4 +19,26 @@ describe('McpStatusItem —— 服务名 + 状态', () => {
     expect(wrapper.text()).toBe('svc未连接')
     expect(wrapper.html().toLowerCase()).not.toContain('http')
   })
+
+  it('根元素是可点击按钮：具备对话语义与可读名称，点击 emit open', async () => {
+    const wrapper = mount(McpStatusItem, {
+      props: { name: 'svc', status: 'connected', title: '排产决策助手' },
+    })
+
+    expect(wrapper.element.tagName).toBe('BUTTON')
+    expect(wrapper.attributes('type')).toBe('button')
+    expect(wrapper.attributes('aria-haspopup')).toBe('dialog')
+    expect(wrapper.attributes('aria-label')).toBe('查看 排产决策助手 的能力全景')
+
+    await wrapper.trigger('click')
+    expect(wrapper.emitted('open')).toHaveLength(1)
+  })
+
+  it('缺省中文名时回读英文服务名；未知状态值按 unknown 兜底', () => {
+    const wrapper = mount(McpStatusItem, {
+      props: { name: 'svc', status: 'weird' as never },
+    })
+    expect(wrapper.attributes('aria-label')).toBe('查看 svc 的能力全景')
+    expect(wrapper.text()).toBe('svc未连接')
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTermMapping } from '../../src/domain/ontology/term-mapping.js';
+import { buildTermMapping, mergeTermTables } from '../../src/domain/ontology/term-mapping.js';
 
 /** 最小本体：metadata 两个名字与库内路径必须一致（导入期强校验），这里只关心 concepts */
 function ontology(concepts: string, metadata = ''): string {
@@ -24,7 +24,7 @@ describe('buildTermMapping · 键值形态', () => {
     expect(JSON.parse(json)).toEqual({ 钢板: '原材料', 物料: '原材料' });
   });
 
-  it('同一 term 命中多个 concept：value 按 concepts 原序用「或」合并', () => {
+  it('同一 term 命中多个 concept：value 按 concepts 原序用「；」合并', () => {
     const { json } = buildTermMapping(
       ontology(`- name: Supplier
   title: 供应商
@@ -36,7 +36,7 @@ describe('buildTermMapping · 键值形态', () => {
     );
 
     expect(JSON.parse(json)).toEqual({
-      供应商信息: '供应商或供应商编号',
+      供应商信息: '供应商；供应商编号',
       供应商编码: '供应商编号',
     });
   });
@@ -112,6 +112,24 @@ describe('buildTermMapping · 跳过与降级', () => {
 
     expect(result.json).toBe('{}\n');
     expect(result.warnings[0]).toContain('不是合法 YAML');
+  });
+});
+
+describe('mergeTermTables · 跨本体合并', () => {
+  it('同名 term 多本体合并用「；」并按传入顺序去重', () => {
+    const merged = mergeTermTables([
+      { 供应商信息: '供应方', 物料: '原材料' },
+      { 供应商信息: '供应商；供应商编号', 供应商编码: '供应商编号' },
+    ]);
+    expect(merged).toEqual({
+      供应商信息: '供应方；供应商；供应商编号',
+      物料: '原材料',
+      供应商编码: '供应商编号',
+    });
+  });
+
+  it('空 term / 空 value 不进入合并结果', () => {
+    expect(mergeTermTables([{ '': '原材料', 物料: '' }])).toEqual({});
   });
 });
 

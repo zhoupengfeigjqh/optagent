@@ -244,6 +244,18 @@ describe('loadConfig - 013 意图聚焦判定模型', () => {
     expect(messageOf('  base_url: http://laya:8000\n')).toContain('intent_focus');
   });
 
+  it('039：intent_focus 块缺 base_url / api_key 时仍可解析（纯 LLM 部署）', () => {
+    const config = loadConfig({
+      env: okEnv,
+      configPath: writeConfig('  timeout_ms: 12000\n  rewrite_keywords: []\n'),
+    });
+
+    expect(config.intentFocus).toBeDefined();
+    expect(config.intentFocus?.baseUrl).toBe('');
+    expect(config.intentFocus?.apiKey).toBe('');
+    expect(config.intentFocus?.timeoutMs).toBe(12000);
+  });
+
   it('api_key 不回落 DEEPSEEK_API_KEY（落到主模型密钥只会表现为 401）', () => {
     const message = messageOf('  base_url: http://laya:8000\n  api_key: $DECIS_API_KEY\n', {
       ...okEnv,

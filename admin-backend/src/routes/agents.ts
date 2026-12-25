@@ -28,6 +28,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void
       mcp_services: mcpServices,
       skills,
       ontologies,
+      knowledge_bases: ctx.catalog.knowledgeList(),
     };
   });
 

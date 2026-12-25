@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
 }
 
 .quick-start__item {
-  border: 1px solid var(--color-border, #dfe3ea);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);

@@ -1,5 +1,6 @@
 import type { IntentFocusConfig } from '../../config.js';
 import { agentDir } from '../dirs.js';
+import type { IntentFocusMode } from '../focus-mode.js';
 import { buildFocusToolTips } from '../next-actions.js';
 import { loadSkillHeaders } from '../skill-header.js';
 import { BatchDecider } from './batch-decider.js';
@@ -13,15 +14,15 @@ import {
 } from './candidates.js';
 import { resolveConceptQueries } from './concept-queries.js';
 import { clampDepth } from './expansion.js';
-import { expansionStartBehaviors, runExpansionStage } from './expansion-stage.js';
-import { buildOntologyIndexView, directConceptEntries } from './ontology-index.js';
+import { buildOntologyIndexView } from './ontology-index.js';
 import { loadOntologyIndex } from './ontology-loader.js';
-import { composeFocusPrompt, maxPromptChars } from './prompt.js';
 import { buildFocusLayers, mergeClarified } from './layers.js';
+import { runLlmMode } from './llm-focus/runner-llm.js';
 import { buildClarificationCandidates } from './clarification.js';
 import { runClarificationStage } from './clarification-orchestrator.js';
-import { FocusRecordWriter } from './run-record.js';
+import { FocusRecordWriter, type RecordTarget } from './run-record.js';
 import { EMPTY_SELECTION, FocusOutcomeWriter } from './run-outcomes.js';
+import { runFocusTail } from './run-tail.js';
 import type {
   IntentFocusInput,
   IntentFocusPort,
@@ -82,12 +83,36 @@ export class IntentFocusRunner implements IntentFocusPort {
       messageId: input.messageId,
     };
 
+    // 039：模式在跳过判定之前读取，保证跳过 / 未配置 / 早退记录都带真实模式
+    const mode = this.deps.getMode?.(input.userId, input.agentName) ?? 'non_llm';
+
     if (input.skip) {
       await this.outcomes.write(target, prepared.state, prepared.truncated, {
         ...decideDisposition({ kind: 'skipped', reason: 'skip:preset_action' }),
+        intentFocusMode: mode,
       });
-      this.outcomes.log(target, 'skipped', 'skip:preset_action', 0, 0, this.now() - startedAt);
+      this.outcomes.log(
+        target,
+        'skipped',
+        'skip:preset_action',
+        0,
+        0,
+        this.now() - startedAt,
+        mode,
+      );
       return EMPTY_RESULT;
+    }
+
+    // 039：LLM 模式与 Laya 链路完全独立——不因缺少 Laya 配置 / client 判 unconfigured
+    if (mode === 'llm') {
+      return runLlmMode(
+        { deps: this.deps, outcomes: this.outcomes, now: this.now },
+        input,
+        prepared.state,
+        prepared.truncated,
+        startedAt,
+        target,
+      );
     }
 
     const config = this.deps.config;
@@ -95,10 +120,12 @@ export class IntentFocusRunner implements IntentFocusPort {
     if (!config || !client) {
       await this.outcomes.write(target, prepared.state, prepared.truncated, {
         ...decideDisposition({ kind: 'unconfigured', reason: 'no_config' }),
+        intentFocusMode: mode,
       });
       this.deps.logger?.warn(
         {
           event: 'intent-focus.unconfigured',
+          intent_focus_mode: mode,
           thread_id: input.threadId,
           agent_name: input.agentName,
           stage: 'config',
@@ -129,6 +156,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         deadline,
         startedAt,
         depth,
+        mode,
       );
     } catch (err) {
       // 兜底：目录不可读、YAML 结构异常等未预期错误一律降级（FR-054）
@@ -138,6 +166,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         message,
         model: config.model,
         roundMs: this.now() - startedAt,
+        intentFocusMode: mode,
       });
       return EMPTY_RESULT;
     }
@@ -153,10 +182,11 @@ export class IntentFocusRunner implements IntentFocusPort {
     deadline: number,
     startedAt: number,
     depth: number,
+    mode: IntentFocusMode,
   ): Promise<IntentFocusResult> {
     // 澄清挂起期间用户停留不计入聚焦预算：截止时间按停留时长顺延
     let focusDeadline = deadline;
-    const target = {
+    const target: RecordTarget = {
       userId: input.userId,
       agentName: input.agentName,
       threadId: input.threadId,
@@ -175,11 +205,12 @@ export class IntentFocusRunner implements IntentFocusPort {
           focusableCount: 0,
           selectedCount: 0,
         }),
+        intentFocusMode: mode,
         model: config.model,
         roundMs: 0,
         warnings,
       });
-      this.outcomes.log(target, 'done', EMPTY_REASON.noSkills, 0, 0, this.now() - startedAt);
+      this.outcomes.log(target, 'done', EMPTY_REASON.noSkills, 0, 0, this.now() - startedAt, mode);
       return EMPTY_RESULT;
     }
 
@@ -191,6 +222,7 @@ export class IntentFocusRunner implements IntentFocusPort {
           focusableCount: 0,
           selectedCount: 0,
         }),
+        intentFocusMode: mode,
         model: config.model,
         roundMs: 0,
         batches: 1,
@@ -198,7 +230,15 @@ export class IntentFocusRunner implements IntentFocusPort {
         skills: skillResult.excluded,
         warnings,
       });
-      this.outcomes.log(target, 'done', EMPTY_REASON.noFocusableSkills, 0, 0, this.now() - startedAt);
+      this.outcomes.log(
+        target,
+        'done',
+        EMPTY_REASON.noFocusableSkills,
+        0,
+        0,
+        this.now() - startedAt,
+        mode,
+      );
       return EMPTY_RESULT;
     }
 
@@ -219,6 +259,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         deadline,
         ...(input.model ? { model: input.model } : {}),
         ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.onUsage ? { onUsage: input.onUsage } : {}),
       },
     );
     const rewriteFields = toRewriteRecordFields(rewrite);
@@ -236,6 +277,7 @@ export class IntentFocusRunner implements IntentFocusPort {
       const reason = skillDecided.failureReason ?? 'all_batches_failed';
       await this.outcomes.write(target, state, inputTruncated, {
         ...decideDisposition({ kind: 'failed', reason }),
+        intentFocusMode: mode,
         model: config.model,
         roundMs: this.now() - startedAt,
         candidateCount: skillResult.candidates.length,
@@ -247,7 +289,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         // 走到这里必然是全批失败，失败清单不可能为空
         error: skillDecided.failures.join('; '),
       });
-      this.outcomes.degraded(target, 'skill', reason, skillDecided.failures);
+      this.outcomes.degraded(target, 'skill', reason, skillDecided.failures, mode);
       return EMPTY_RESULT;
     }
 
@@ -268,6 +310,7 @@ export class IntentFocusRunner implements IntentFocusPort {
           focusableCount: skillResult.candidates.length,
           selectedCount: 0,
         }),
+        intentFocusMode: mode,
         model: config.model,
         roundMs: this.now() - startedAt,
         candidateCount: skillResult.candidates.length,
@@ -285,6 +328,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         skillResult.candidates.length,
         skillBatches.length,
         this.now() - startedAt,
+        mode,
       );
       return EMPTY_RESULT;
     }
@@ -318,6 +362,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         const reason = capabilityDecided.failureReason ?? 'all_batches_failed';
         await this.outcomes.write(target, state, inputTruncated, {
           ...decideDisposition({ kind: 'failed', reason }),
+          intentFocusMode: mode,
           model: config.model,
           roundMs: this.now() - startedAt,
           candidateCount: skillResult.candidates.length + capabilityResult.candidates.length,
@@ -328,7 +373,7 @@ export class IntentFocusRunner implements IntentFocusPort {
           rewrite: rewriteFields,
           error: capabilityDecided.failures.join('; '),
         });
-        this.outcomes.degraded(target, 'capability', reason, capabilityDecided.failures);
+        this.outcomes.degraded(target, 'capability', reason, capabilityDecided.failures, mode);
         return EMPTY_RESULT;
       }
       const picked = selectCapabilities(capabilityResult.candidates, capabilityDecided.scores, {
@@ -367,7 +412,7 @@ export class IntentFocusRunner implements IntentFocusPort {
     focusDeadline += clarification.pausedMs;
     // 顺延后仍超预算：说明处理本身耗时过长（与用户停留无关），记一条降级
     if (this.now() > focusDeadline) {
-      this.outcomes.degraded(target, 'run', 'focus_budget_exhausted', []);
+      this.outcomes.degraded(target, 'run', 'focus_budget_exhausted', [], mode);
     }
     this.outcomes.clarificationRound(target, {
       triggered: clarification.triggered,
@@ -389,22 +434,16 @@ export class IntentFocusRunner implements IntentFocusPort {
         capabilities: [...layers.capabilities, ...merged.capabilities],
       };
     }
-    const directConcepts = directConceptEntries(capabilitySelection, ontologyView);
-    const directBehaviors = expansionStartBehaviors(capabilitySelection.behaviors, layers);
-    const { expansion, focusPaths } = runExpansionStage({
-      behaviors: directBehaviors,
-      ontologies: selectedOntologies,
+    const tail = runFocusTail({
+      layers,
+      selection: capabilitySelection,
+      selectedOntologies,
+      ontologyView,
       depth,
     });
-    const composed = composeFocusPrompt(layers, {
-      paths: focusPaths,
-      maxChars: maxPromptChars(depth),
-    });
+    const { directConcepts, expansion, focusPaths } = tail;
     const roundMs = this.now() - startedAt;
-    const allWarnings = [...warnings, ...expansion.warnings];
-
-    const hasOntologyDomain = layers.domains.some((domain) => domain.isOntology);
-    const planEligible = hasOntologyDomain && layers.capabilities.length > 0;
+    const allWarnings = [...warnings, ...tail.warnings];
 
     await this.outcomes.write(target, state, inputTruncated, {
       ...decideDisposition({
@@ -413,6 +452,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         focusableCount: skillResult.candidates.length,
         selectedCount: selectedCandidates.length,
       }),
+      intentFocusMode: mode,
       model: config.model,
       roundMs,
       candidateCount: skillResult.candidates.length + capabilityResult.candidates.length,
@@ -436,8 +476,8 @@ export class IntentFocusRunner implements IntentFocusPort {
       ],
       upstreamBehaviors: expansion.upstream.behaviors,
       downstreamBehaviors: expansion.downstream.behaviors,
-      prompt: composed.prompt,
-      promptTruncated: composed.truncated,
+      prompt: tail.prompt,
+      promptTruncated: tail.promptTruncated,
       warnings: allWarnings,
       rewrite: rewriteFields,
       error: [...skillDecided.failures, ...capabilityFailures].join('; ') || null,
@@ -460,6 +500,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         event: 'intent-focus.done',
         thread_id: input.threadId,
         agent_name: input.agentName,
+        intent_focus_mode: mode,
         stage: 'prompt',
         reason: null,
         depth,
@@ -471,7 +512,7 @@ export class IntentFocusRunner implements IntentFocusPort {
         focus_paths: focusPaths.length,
         upstream_behaviors: expansion.upstream.behaviors.length,
         downstream_behaviors: expansion.downstream.behaviors.length,
-        prompt_chars: composed.prompt.length,
+        prompt_chars: tail.prompt.length,
         round_ms: roundMs,
       },
       `意图聚焦：入选 ${selectedCandidates.length} 个技能、${capabilitySelection.behaviors.length} 个行为、` +
@@ -480,9 +521,9 @@ export class IntentFocusRunner implements IntentFocusPort {
     );
 
     return {
-      prompt: composed.prompt,
+      prompt: tail.prompt,
       toolTips: buildFocusToolTips(capabilitySelection, expansion.downstream.behaviors),
-      planEligible,
+      planEligible: tail.planEligible,
     };
   }
 

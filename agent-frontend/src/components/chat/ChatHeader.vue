@@ -33,6 +33,8 @@ const emit = defineEmits<{
   'toggle-workspace': []
   /** 账号菜单选择「切换数字人」：打开数字人面板（幂等打开，非开关） */
   'open-agent': []
+  /** 037：点击 MCP 服务状态项 → 打开能力全景弹窗 */
+  'select-mcp': [server: McpServiceStatus]
 }>()
 
 const agentName = computed(() => props.agent?.agent_name ?? null)
@@ -55,7 +57,7 @@ const visibleMcpServers = computed<McpServiceStatus[]>(() =>
         />
       </div>
 
-      <McpStatusList :servers="visibleMcpServers" />
+      <McpStatusList :servers="visibleMcpServers" @select="emit('select-mcp', $event)" />
     </div>
 
     <div v-if="!actionsDisabled" class="chat-header__actions">

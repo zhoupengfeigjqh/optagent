@@ -545,3 +545,41 @@ describe('McpManager —— 能力清单缓存与独立超时（032）', () => {
     await manager.closeAll();
   });
 });
+
+describe('McpManager.cachedTools —— 只读缓存窥视（037）', () => {
+  it('未发现前返回 undefined，且不触发任何客户端请求', async () => {
+    const listTools = vi.fn(async () => ({ tools: [{ name: 't1', description: '说明' }] }));
+    const manager = new McpManager({
+      timeoutMs: 1000,
+      createClient: async () => fakeClient({ listTools }),
+    });
+    await manager.connectAll([CFG]);
+    expect(manager.cachedTools('ocr')).toBeUndefined();
+    expect(listTools).toHaveBeenCalledTimes(0);
+    await manager.closeAll();
+    expect(manager.cachedTools('ocr')).toBeUndefined();
+  });
+
+  it('listTools 成功后缓存可重复读取且零额外请求；返回副本不被外部篡改', async () => {
+    const listTools = vi.fn(async () => ({ tools: [{ name: 't1', description: '说明' }] }));
+    const discovered: string[] = [];
+    const manager = new McpManager({
+      timeoutMs: 1000,
+      createClient: async () => fakeClient({ listTools }),
+      onToolsDiscovered: (server) => discovered.push(server),
+    });
+    await manager.connectAll([CFG]);
+    expect(manager.cachedTools('ocr')).toBeUndefined();
+    expect(listTools).toHaveBeenCalledTimes(0);
+
+    await manager.listTools('ocr');
+    await manager.listTools('ocr');
+    const first = manager.cachedTools('ocr');
+    expect(first).toEqual([{ name: 't1', description: '说明' }]);
+    first!.push({ name: 'tampered' });
+    expect(manager.cachedTools('ocr')).toEqual([{ name: 't1', description: '说明' }]);
+    expect(listTools).toHaveBeenCalledTimes(1);
+    expect(discovered).toEqual(['ocr']);
+    await manager.closeAll();
+  });
+});

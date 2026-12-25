@@ -258,9 +258,8 @@ describe('027 指代改写：采用口径与零回归', () => {
       'agents',
       AGENT,
       'ontology',
-      '生产调度',
-      '原材料采购和库存',
     );
+    fs.mkdirSync(tableDir, { recursive: true });
     fs.writeFileSync(
       path.join(tableDir, 'term_mapping.json'),
       JSON.stringify({ 采购单: '订单' }, null, 2),

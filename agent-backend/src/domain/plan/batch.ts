@@ -8,7 +8,13 @@
 import { matchKeys } from '../ontology-doc.js';
 import type { BehaviorLookup } from '../rule-gate/types.js';
 import { normalizePlan, type OntologyFacts, type ToolNameIndex } from './normalize.js';
-import { BUILTIN_TOOL_NAMES, type CheckFailure, type PlanStep, type RawStep } from './types.js';
+import {
+  ALLOWED_BUILTIN_CORE_ACTIONS,
+  BUILTIN_TOOL_NAMES,
+  type CheckFailure,
+  type PlanStep,
+  type RawStep,
+} from './types.js';
 
 export type PlanKind = 'initial' | 'roll' | 'failure';
 
@@ -108,10 +114,19 @@ export function collectAvailable(toolNames: readonly string[]): ReadonlySet<stri
 
 /** 内置工具原样可见（`read_file` 等裸名；兼容带服务前缀的形态） */
 export function isBuiltinTool(toolName: string): boolean {
-  if (BUILTIN_TOOL_NAMES.includes(toolName)) return true;
+  return resolveBuiltinBareName(toolName) !== null;
+}
+
+/** 是否属于「禁止作为 coreAction」的内置工具（仅 read_skill / write_file 例外） */
+export function isForbiddenBuiltinCoreAction(toolName: string): boolean {
+  const bare = resolveBuiltinBareName(toolName);
+  return bare !== null && !ALLOWED_BUILTIN_CORE_ACTIONS.includes(bare);
+}
+
+function resolveBuiltinBareName(toolName: string): string | null {
   const separator = toolName.indexOf('__');
-  const bare = separator >= 0 ? toolName.slice(separator + 1 + 1) : toolName;
-  return BUILTIN_TOOL_NAMES.includes(bare);
+  const bare = (separator >= 0 ? toolName.slice(separator + 2) : toolName).trim().toLowerCase();
+  return BUILTIN_TOOL_NAMES.includes(bare) ? bare : null;
 }
 
 /**

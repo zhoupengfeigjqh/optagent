@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>原型 · Agent 前端 MCP 服务能力全景弹窗</title>
+  <style>
+    :root {
+      --color-bg: #ffffff;
+      --color-bg-subtle: #f7f8fa;
+      --color-bg-muted: #eef0f4;
+      --color-surface: #ffffff;
+      --color-overlay: rgb(15 20 30 / 45%);
+      --color-border: #e3e6ec;
+      --color-border-strong: #c9cfda;
+      --color-text: #1f2430;
+      --color-text-secondary: #5a6474;
+      --color-text-muted: #8b93a3;
+      --color-primary: #2f6feb;
+      --color-primary-subtle: #e8f0fe;
+      --color-focus-ring: #2f6feb;
+      --color-status-success: #1f9d55;
+      --color-status-error: #d92d20;
+      --color-status-warning: #b54708;
+      --color-status-pending: #8b93a3;
+      --color-capability-accent-1: #2f6feb;
+      --color-capability-accent-2: #7c5cff;
+      --color-capability-accent-3: #d98a00;
+      --color-capability-accent-4: #0e8f8f;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 24px;
+      --space-6: 32px;
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-full: 999px;
+      --font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+        'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+      --font-family-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
+        'Liberation Mono', monospace;
+      --font-size-xs: 12px;
+      --font-size-sm: 13px;
+      --font-size-md: 14px;
+      --font-size-lg: 16px;
+      --font-size-xl: 20px;
+      --font-size-2xl: 28px;
+      --line-height-base: 1.6;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--color-bg-subtle);
+      color: var(--color-text);
+      font-family: var(--font-family-base);
+      line-height: var(--line-height-base);
+    }
+
+    .prototype {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: var(--space-6) var(--space-4);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
+    }
+
+    .prototype__title {
+      margin: 0;
+      font-size: var(--font-size-xl);
+    }
+
+    .prototype__hint {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-sm);
+    }
+
+    .mock-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      padding: var(--space-4);
+    }
+
+    .mock-card__label {
+      margin: 0 0 var(--space-3);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-secondary);
+    }
+
+    .mock-header {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .mock-agent-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: var(--font-size-md);
+      font-weight: 600;
+    }
+
+    .mock-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--color-primary-subtle);
+      color: var(--color-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--font-size-xs);
+    }
+
+    .mcp-status-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .mcp-status-item {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      padding: 2px 4px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-muted);
+      font: inherit;
+      font-size: var(--font-size-xs);
+      cursor: pointer;
+    }
+
+    .mcp-status-item:hover {
+      background: var(--color-bg-subtle);
+      color: var(--color-text);
+    }
+
+    .mcp-status-item:focus-visible,
+    .agent-panel__mcp-item:focus-visible,
+    .base-dialog__close:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
+
+    .mcp-status-item__dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--color-status-pending);
+    }
+
+    .mcp-status-item[data-status='connected'] .mcp-status-item__dot { background: var(--color-status-success); }
+    .mcp-status-item[data-status='failed'] .mcp-status-item__dot { background: var(--color-status-error); }
+    .mcp-status-item[data-status='connected'] .mcp-status-item__status { color: var(--color-status-success); }
+    .mcp-status-item[data-status='failed'] .mcp-status-item__status { color: var(--color-status-error); }
+
+    .agent-panel__list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+    }
+
+    .agent-panel__mcp-item {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-1) var(--space-2);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--color-text);
+      font: inherit;
+      font-size: var(--font-size-sm);
+      cursor: pointer;
+    }
+
+    .agent-panel__mcp-item:hover {
+      background: var(--color-bg-subtle);
+      border-color: var(--color-border-strong);
+    }
+
+    /* ---------------- 弹窗（对应 BaseDialog wide） ---------------- */
+    .base-dialog {
+      margin: auto;
+      width: min(900px, 94vw);
+      max-width: none;
+      padding: 0;
+      border: none;
+      border-radius: var(--radius-lg);
+      background: transparent;
+      color: var(--color-text);
+    }
+
+    .base-dialog::backdrop {
+      background: var(--color-overlay);
+    }
+
+    .base-dialog__panel {
+      display: flex;
+      flex-direction: column;
+      max-height: 80vh;
+      border-radius: var(--radius-lg);
+      background: var(--color-surface);
+      box-shadow: 0 16px 40px rgb(15 20 30 / 22%);
+      overflow: hidden;
+    }
+
+    .base-dialog__header {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      padding: var(--space-4);
+      border-bottom: 1px solid var(--color-border);
+      flex: none;
+    }
+
+    .base-dialog__title {
+      min-width: 0;
+      margin: 0;
+      font-size: var(--font-size-lg);
+      font-weight: 600;
+    }
+
+    .base-dialog__close {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-text-muted);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .base-dialog__close:hover {
+      background: var(--color-bg-subtle);
+      color: var(--color-text);
+    }
+
+    .base-dialog__body {
+      flex: 1;
+      padding: var(--space-4) var(--space-5) var(--space-5);
+      overflow-y: auto;
+    }
+
+    /* ---------------- 能力全景内容 ---------------- */
+    .mcp-cap__intro {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-md);
+    }
+
+    .mcp-cap__section-title {
+      margin: var(--space-5) 0 var(--space-3);
+      font-size: var(--font-size-lg);
+      font-weight: 600;
+    }
+
+    .mcp-cap__grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: var(--space-3);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .mcp-cap__card {
+      --accent: var(--color-capability-accent-1);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      padding: var(--space-4);
+      border: 1px solid var(--color-border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+    }
+
+    .mcp-cap__card[data-accent='2'] { --accent: var(--color-capability-accent-2); }
+    .mcp-cap__card[data-accent='3'] { --accent: var(--color-capability-accent-3); }
+    .mcp-cap__card[data-accent='4'] { --accent: var(--color-capability-accent-4); }
+
+    .mcp-cap__card-title {
+      margin: 0;
+      font-size: var(--font-size-md);
+      font-weight: 600;
+      color: var(--color-text);
+      word-break: break-word;
+    }
+
+    .mcp-cap__card-desc {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-sm);
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    .mcp-cap__empty {
+      margin: 0;
+      padding: var(--space-5) var(--space-4);
+      border: 1px dashed var(--color-border-strong);
+      border-radius: var(--radius-md);
+      color: var(--color-text-muted);
+      font-size: var(--font-size-sm);
+      text-align: center;
+    }
+
+    .mcp-cap__metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-3);
+      margin: var(--space-5) 0 0;
+      padding: 0;
+    }
+
+    .mcp-cap__metric {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      background: var(--color-bg-subtle);
+    }
+
+    .mcp-cap__metric dt {
+      margin: 0;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-xs);
+      order: 2;
+    }
+
+    .mcp-cap__metric dd {
+      margin: 0;
+      font-size: var(--font-size-xl);
+      font-weight: 700;
+      line-height: 1.3;
+      order: 1;
+    }
+
+    .mcp-cap__metric-hint {
+      margin: 0;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-xs);
+      order: 3;
+    }
+
+    .mcp-cap__status {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: var(--font-size-md);
+      font-weight: 600;
+    }
+
+    .mcp-cap__status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--color-status-pending);
+      flex: none;
+    }
+
+    .mcp-cap__status[data-tone='success'] .mcp-cap__status-dot { background: var(--color-status-success); }
+    .mcp-cap__status[data-tone='error'] .mcp-cap__status-dot { background: var(--color-status-error); }
+    .mcp-cap__status[data-tone='pending'] .mcp-cap__status-dot { background: var(--color-status-pending); }
+    .mcp-cap__status[data-tone='muted'] .mcp-cap__status-dot { background: var(--color-text-muted); }
+
+    .mcp-cap__footer {
+      margin: var(--space-4) 0 0;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-xs);
+      text-align: center;
+    }
+
+    @media (max-width: 640px) {
+      .mcp-cap__metrics { grid-template-columns: 1fr; }
+      .base-dialog__body { padding: var(--space-3); }
+    }
+  </style>
+</head>
+<body>
+  <main class="prototype">
+    <header>
+      <h1 class="prototype__title">原型：MCP 服务能力全景弹窗</h1>
+      <p class="prototype__hint">
+        静态原型，用于确认信息与版式；点击下方两处入口（模拟聊天头部状态项、模拟「数字人」弹窗 MCP 列表）打开弹窗。
+        支持 Esc / 点击遮罩 / 关闭按钮关闭并归还焦点。
+      </p>
+    </header>
+
+    <section class="mock-card mock-header" aria-label="聊天头部入口模拟">
+      <p class="mock-card__label">入口 1：聊天头部 MCP 状态行（模拟）</p>
+      <div class="mock-agent-row">
+        <span class="mock-avatar" aria-hidden="true">数</span>
+        <span>排产调度数字人</span>
+      </div>
+      <ul class="mcp-status-list" aria-label="MCP 服务状态（模拟）">
+        <li>
+          <button type="button" class="mcp-status-item" data-status="connected" data-scenario="normal"
+            aria-haspopup="dialog" aria-label="查看 排产决策助手 的能力全景">
+            <span class="mcp-status-item__dot" aria-hidden="true"></span>
+            <span class="mcp-status-item__name">jev_agent</span>
+            <span class="mcp-status-item__status">连接正常</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="mcp-status-item" data-status="connected" data-scenario="fallback"
+            aria-haspopup="dialog" aria-label="查看 bom_agent 的能力全景">
+            <span class="mcp-status-item__dot" aria-hidden="true"></span>
+            <span class="mcp-status-item__name">bom_agent</span>
+            <span class="mcp-status-item__status">连接正常</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="mcp-status-item" data-status="unknown" data-scenario="unknownCount"
+            aria-haspopup="dialog" aria-label="查看 知识库检索 的能力全景">
+            <span class="mcp-status-item__dot" aria-hidden="true"></span>
+            <span class="mcp-status-item__name">knowledge_search</span>
+            <span class="mcp-status-item__status">未连接</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="mcp-status-item" data-status="failed" data-scenario="zeroTools"
+            aria-haspopup="dialog" aria-label="查看 行情服务 的能力全景">
+            <span class="mcp-status-item__dot" aria-hidden="true"></span>
+            <span class="mcp-status-item__name">market_data</span>
+            <span class="mcp-status-item__status">连接失败</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <section class="mock-card" aria-label="数字人弹窗入口模拟">
+      <p class="mock-card__label">入口 2：「数字人」弹窗 → MCP 服务列表（模拟）</p>
+      <ul class="agent-panel__list">
+        <li>
+          <button type="button" class="agent-panel__mcp-item" data-scenario="normal" data-no-status="true"
+            aria-haspopup="dialog" aria-label="查看 排产决策助手 的能力全景">
+            jev_agent
+          </button>
+        </li>
+        <li>
+          <button type="button" class="agent-panel__mcp-item" data-scenario="nonCurrent"
+            aria-haspopup="dialog" aria-label="查看 BOM 校验服务 的能力全景">
+            bom_agent
+          </button>
+        </li>
+      </ul>
+    </section>
+  </main>
+
+  <!-- 对应 BaseDialog wide -->
+  <dialog id="mcp-dialog" class="base-dialog" aria-labelledby="mcp-dialog-title">
+    <div class="base-dialog__panel">
+      <header class="base-dialog__header">
+        <h2 id="mcp-dialog-title" class="base-dialog__title"></h2>
+        <button type="button" id="mcp-dialog-close" class="base-dialog__close" aria-label="关闭">✕</button>
+      </header>
+      <div class="base-dialog__body" id="mcp-dialog-body"></div>
+    </div>
+  </dialog>
+
+  <script>
+    const STATUS_TEXT = {
+      connected: { label: '连接正常', tone: 'success' },
+      failed: { label: '连接失败', tone: 'error' },
+      unknown: { label: '未连接', tone: 'pending' },
+      'no-snapshot': { label: '未知', tone: 'muted' },
+    }
+
+    const SCENARIOS = {
+      normal: {
+        name: 'jev_agent',
+        transport: 'http',
+        title: '排产决策助手',
+        description: '提供排产推演、结果查询与工艺校验能力，帮助调度员快速生成可执行排产方案。',
+        status: 'connected',
+        tool_count: 4,
+        tools: [
+          { name: 'run_pipeline', label: '启动推演', description: '按当前订单与资源约束启动一次完整排产推演。' },
+          { name: 'query_result', label: '查询结果', description: '查询指定推演任务的排产结果与明细。' },
+          { name: 'validate_process', label: '工艺校验', description: '校验工序路线、工艺参数与约束是否满足。' },
+          { name: 'optimize_schedule', label: '排产优化', description: '' },
+        ],
+      },
+      fallback: {
+        name: 'bom_agent',
+        transport: 'http',
+        title: '',
+        description: '',
+        status: 'connected',
+        tool_count: 2,
+        tools: [
+          { name: 'bom_validate', label: 'BOM 校验', description: '' },
+          { name: 'bom_merge', label: 'BOM 合并', description: '' },
+        ],
+      },
+      unknownCount: {
+        name: 'knowledge_search',
+        transport: 'http',
+        title: '知识库检索',
+        description: '面向企业知识库的检索服务。',
+        status: 'unknown',
+        tool_count: null,
+        tools: [],
+      },
+      zeroTools: {
+        name: 'market_data',
+        transport: 'stdio',
+        title: '行情服务',
+        description: '实时行情与资讯查询。',
+        status: 'failed',
+        tool_count: 0,
+        tools: [],
+      },
+      nonCurrent: {
+        name: 'bom_agent',
+        transport: 'http',
+        title: 'BOM 校验服务',
+        description: '提供 BOM 校验与合并能力。',
+        status: null, // 非当前数字人：无实时快照 → 未知
+        tool_count: 2,
+        tools: [
+          { name: 'bom_validate', label: 'BOM 校验', description: '' },
+          { name: 'bom_merge', label: 'BOM 合并', description: '' },
+        ],
+      },
+    }
+
+    const dialog = document.getElementById('mcp-dialog')
+    const titleEl = document.getElementById('mcp-dialog-title')
+    const bodyEl = document.getElementById('mcp-dialog-body')
+    const closeBtn = document.getElementById('mcp-dialog-close')
+    let lastTrigger = null
+
+    function esc(text) {
+      return String(text)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+    }
+
+    function render(server) {
+      const capTitle = (server.title || '').trim() || server.name
+      const intro = (server.description || '').trim()
+      const statusKey = server.status || 'no-snapshot'
+      const status = STATUS_TEXT[statusKey] || STATUS_TEXT['no-snapshot']
+      const countText = server.tool_count === null ? '—' : String(server.tool_count)
+      const countHint = server.tool_count === null ? '未配置工具白名单，连接后可查看' : ''
+      const tools = server.tools ?? []
+      const emptyText = server.tool_count === null
+        ? '未配置工具白名单，连接后可查看'
+        : tools.length === 0
+          ? '暂无可用工具'
+          : null
+      const transportText = server.transport === 'http' ? 'HTTP' : 'stdio'
+
+      titleEl.textContent = `${capTitle} 能力全景`
+
+      const cardsHtml = tools.map((tool, index) => {
+        const label = (tool.label || '').trim() || tool.name
+        const desc = (tool.description || '').trim()
+        return `
+          <li class="mcp-cap__card" data-accent="${(index % 4) + 1}">
+            <h4 class="mcp-cap__card-title">${esc(label)}</h4>
+            ${desc ? `<p class="mcp-cap__card-desc">${esc(desc)}</p>` : ''}
+          </li>`
+      }).join('')
+
+      const gridHtml = emptyText
+        ? `<p class="mcp-cap__empty">${esc(emptyText)}</p>`
+        : `<ul class="mcp-cap__grid" aria-label="工具能力清单">${cardsHtml}</ul>`
+
+      bodyEl.innerHTML = `
+        ${intro ? `<p class="mcp-cap__intro">${esc(intro)}</p>` : ''}
+
+        <h3 class="mcp-cap__section-title">工具服务</h3>
+        ${gridHtml}
+
+        <dl class="mcp-cap__metrics" aria-label="能力指标">
+          <div class="mcp-cap__metric">
+            <dt>工具数</dt>
+            <dd>${esc(countText)}</dd>
+            ${countHint ? `<p class="mcp-cap__metric-hint">${esc(countHint)}</p>` : ''}
+          </div>
+          <div class="mcp-cap__metric">
+            <dt>连接状态</dt>
+            <dd>
+              <span class="mcp-cap__status" data-tone="${status.tone}">
+                <span class="mcp-cap__status-dot" aria-hidden="true"></span>
+                ${esc(status.label)}
+              </span>
+            </dd>
+          </div>
+          <div class="mcp-cap__metric">
+            <dt>接入方式</dt>
+            <dd>${esc(transportText)}</dd>
+          </div>
+        </dl>
+
+        <p class="mcp-cap__footer">仅展示该服务已配置的工具能力</p>
+      `
+      bodyEl.scrollTop = 0
+    }
+
+    function openDialog(scenarioKey, trigger) {
+      const server = SCENARIOS[scenarioKey]
+      if (!server) return
+      lastTrigger = trigger || null
+      render(server)
+      if (typeof dialog.showModal === 'function') {
+        if (!dialog.open) dialog.showModal()
+      } else {
+        dialog.setAttribute('open', '')
+      }
+      requestAnimationFrame(() => closeBtn.focus())
+    }
+
+    function closeDialog() {
+      if (dialog.open && typeof dialog.close === 'function') {
+        dialog.close()
+      } else {
+        dialog.removeAttribute('open')
+      }
+      if (lastTrigger && document.contains(lastTrigger)) {
+        lastTrigger.focus()
+      }
+      lastTrigger = null
+    }
+
+    document.querySelectorAll('[data-scenario]').forEach((btn) => {
+      btn.addEventListener('click', () => openDialog(btn.dataset.scenario, btn))
+    })
+
+    closeBtn.addEventListener('click', closeDialog)
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault()
+      closeDialog()
+    })
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) closeDialog()
+    })
+    dialog.addEventListener('close', () => {
+      if (lastTrigger && document.contains(lastTrigger)) lastTrigger.focus()
+      lastTrigger = null
+    })
+  </script>
+</body>
+</html>

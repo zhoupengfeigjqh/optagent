@@ -1,0 +1,1372 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>原型 · 数字人 AI 生成（新建数字人 → 提示词 → 实时设计 → 预填设计器）</title>
+  <style>
+    :root {
+      --color-bg: #ffffff;
+      --color-bg-page: #f4f6fa;
+      --color-bg-subtle: #f7f8fa;
+      --color-bg-muted: #eef0f4;
+      --color-surface: #ffffff;
+      --color-overlay: rgb(15 20 30 / 45%);
+      --color-border: #e3e6ec;
+      --color-border-subtle: #edf0f5;
+      --color-border-strong: #c9cfda;
+      --color-text: #1f2430;
+      --color-text-secondary: #5a6474;
+      --color-text-muted: #8b93a3;
+      --color-text-inverse: #ffffff;
+      --color-primary: #2f6feb;
+      --color-primary-hover: color-mix(in oklab, var(--color-primary) 86%, black);
+      --color-primary-subtle: color-mix(in oklab, var(--color-primary) 10%, white);
+      --color-primary-soft-border: color-mix(in oklab, var(--color-primary) 28%, white);
+      --color-focus-ring: #2f6feb;
+      --color-status-success: #1f9d55;
+      --color-status-success-bg: #e8f6ee;
+      --color-status-error: #d92d20;
+      --color-status-error-bg: #fdecea;
+      --color-status-warning: #b54708;
+      --color-status-warning-bg: #fdf3e7;
+      --color-status-pending: #8b93a3;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 24px;
+      --space-6: 32px;
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-full: 999px;
+      --shadow-2: 0 4px 12px rgb(15 20 30 / 8%), 0 1px 2px rgb(15 20 30 / 4%);
+      --shadow-3: 0 12px 32px rgb(15 20 30 / 12%), 0 2px 6px rgb(15 20 30 / 6%);
+      --font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+        'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+      --font-family-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
+        'Liberation Mono', monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--color-bg-page);
+      color: var(--color-text);
+      font-family: var(--font-family-base);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    button, input, textarea, select { font: inherit; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
+
+    .app-header {
+      background: var(--color-surface);
+      border-bottom: 1px solid var(--color-border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .app-header__title { font-size: 16px; font-weight: 600; margin: 0; }
+    .app-header__crumb { color: var(--color-text-muted); font-size: 12px; }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 24px 48px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--color-border-strong);
+      background: var(--color-surface);
+      color: var(--color-text);
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--color-bg-muted); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn--primary {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: var(--color-text-inverse);
+    }
+    .btn--primary:hover:not(:disabled) { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+    .btn--danger { color: var(--color-status-error); border-color: color-mix(in oklab, var(--color-status-error) 35%, white); }
+    .btn--link { background: var(--color-primary-subtle); border-color: var(--color-primary-soft-border); color: var(--color-primary); }
+
+    /* ---------- 列表页 ---------- */
+    .list-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .list-head h1 { margin: 0; font-size: 20px; }
+    .list-head p { margin: 2px 0 0; color: var(--color-text-secondary); font-size: 13px; }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .agent-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: var(--shadow-2);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .agent-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .agent-card__name { font-size: 15px; font-weight: 600; margin: 0; }
+    .agent-card__code {
+      font-family: var(--font-family-mono);
+      font-size: 11px;
+      color: var(--color-text-muted);
+      margin-top: 2px;
+    }
+    .agent-card__intro { margin: 0; color: var(--color-text-secondary); font-size: 13px; min-height: 40px; }
+    .agent-card__tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      background: var(--color-bg-muted);
+      color: var(--color-text-secondary);
+      font-size: 12px;
+    }
+    .tag--blue { background: var(--color-primary-subtle); color: var(--color-primary); }
+    .tag--green { background: var(--color-status-success-bg); color: var(--color-status-success); }
+    .tag--warn { background: var(--color-status-warning-bg); color: var(--color-status-warning); }
+    .tag--err { background: var(--color-status-error-bg); color: var(--color-status-error); }
+
+    /* ---------- 弹窗 ---------- */
+    dialog.modal {
+      border: none;
+      padding: 0;
+      border-radius: 14px;
+      width: min(880px, 94vw);
+      max-height: 92vh;
+      box-shadow: var(--shadow-3);
+      color: var(--color-text);
+      background: var(--color-surface);
+      overflow: hidden;
+    }
+    dialog.modal::backdrop { background: var(--color-overlay); }
+    dialog.modal[open] { display: flex; flex-direction: column; }
+
+    .modal__head {
+      padding: 18px 24px 0;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modal__head h2 { margin: 0; font-size: 17px; }
+    .modal__sub { margin: 4px 0 0; font-size: 12px; color: var(--color-text-muted); }
+    .modal__close {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      color: var(--color-text-muted);
+      font-size: 20px;
+      line-height: 1;
+      padding: 4px 6px;
+      border-radius: 6px;
+    }
+    .modal__close:hover { background: var(--color-bg-muted); color: var(--color-text); }
+
+    .mode-tabs {
+      display: flex;
+      gap: 4px;
+      margin: 14px 24px 0;
+      padding: 3px;
+      background: var(--color-bg-muted);
+      border-radius: 6px;
+      width: fit-content;
+    }
+    .mode-tabs button {
+      border: none;
+      background: transparent;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--color-text-secondary);
+    }
+    .mode-tabs button[aria-selected="true"] {
+      background: var(--color-surface);
+      color: var(--color-text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgb(15 20 30 / 10%);
+    }
+
+    .modal__body {
+      padding: 16px 24px 20px;
+      overflow-y: auto;
+      flex: 1;
+      min-height: 0;
+    }
+    .modal__foot {
+      padding: 12px 24px;
+      border-top: 1px solid var(--color-border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--color-bg-subtle);
+      flex-wrap: wrap;
+    }
+    .modal__foot-actions { display: flex; gap: 8px; margin-left: auto; }
+
+    /* ---------- 表单 ---------- */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+    .form-field { display: flex; flex-direction: column; gap: 6px; }
+    .form-field--full { grid-column: 1 / -1; }
+    .form-label { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .req { color: var(--color-status-error); }
+    .form-hint { font-size: 12px; color: var(--color-text-muted); margin: 0; }
+    .input, .textarea, .select {
+      width: 100%;
+      border: 1px solid var(--color-border-strong);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--color-surface);
+      color: var(--color-text);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .input:focus, .textarea:focus { border-color: var(--color-primary); outline: 2px solid color-mix(in oklab, var(--color-primary) 18%, transparent); outline-offset: 0; }
+    .textarea { resize: vertical; min-height: 76px; }
+    .input[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--color-status-error); }
+    .field-error { color: var(--color-status-error); font-size: 12px; margin: 0; }
+
+    .chip-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-full);
+      background: var(--color-surface);
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip-check input { margin: 0; accent-color: var(--color-primary); }
+    .chip-check:has(input:checked) {
+      border-color: var(--color-primary);
+      background: var(--color-primary-subtle);
+      color: var(--color-primary);
+    }
+    .tag-editor {
+      border: 1px solid var(--color-border-strong);
+      border-radius: 8px;
+      padding: 6px 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      min-height: 38px;
+    }
+    .tag-editor__input { border: none; outline: none; flex: 1; min-width: 120px; font-size: 13px; padding: 4px 2px; }
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      background: var(--color-bg-muted);
+      font-size: 12px;
+    }
+    .tag-chip button { border: none; background: transparent; cursor: pointer; color: var(--color-text-muted); padding: 0 2px; font-size: 13px; line-height: 1; }
+    .tag-chip button:hover { color: var(--color-status-error); }
+
+    .sample-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .sample-row span { font-size: 12px; color: var(--color-text-muted); }
+    .sample-btn {
+      border: 1px dashed var(--color-border-strong);
+      background: transparent;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--color-text-secondary);
+    }
+    .sample-btn:hover { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-subtle); }
+
+    details.advanced {
+      border: 1px solid var(--color-border-subtle);
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: var(--color-bg-subtle);
+    }
+    details.advanced summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--color-text-secondary); }
+    .switches {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 8px 14px;
+      margin-top: 10px;
+    }
+    .switch { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--color-text-secondary); }
+    .switch input { accent-color: var(--color-primary); }
+
+    /* ---------- 进度视图 ---------- */
+    .progress-layout { display: grid; grid-template-columns: 280px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 720px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .progress-layout { grid-template-columns: 1fr; }
+    }
+    .steps { display: flex; flex-direction: column; gap: 6px; }
+    .step {
+      display: flex;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 13px;
+    }
+    .step--active { background: var(--color-primary-subtle); border-color: var(--color-primary-soft-border); }
+    .step--done { color: var(--color-text-secondary); }
+    .step--pending { color: var(--color-text-muted); }
+    .step__icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      border: 1.5px solid var(--color-border-strong);
+      background: var(--color-surface);
+    }
+    .step--active .step__icon { border-color: var(--color-primary); color: var(--color-primary); }
+    .step--done .step__icon { background: var(--color-status-success); border-color: var(--color-status-success); color: #fff; }
+    .step__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .step__title { font-weight: 600; }
+    .step__detail { font-size: 11.5px; color: var(--color-text-muted); word-break: break-word; }
+
+    .stream-panel {
+      border: 1px solid var(--color-border);
+      border-radius: 10px;
+      background: var(--color-bg-subtle);
+      padding: 12px 14px;
+      min-height: 260px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .stream-panel__head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--color-text-muted); }
+    .stream-log { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--color-text-secondary); }
+    .stream-line { display: flex; gap: 6px; }
+    .stream-line time { color: var(--color-text-muted); font-family: var(--font-family-mono); font-size: 11px; flex-shrink: 0; }
+    .stream-field { margin-bottom: 10px; }
+    .stream-field__label { font-size: 11px; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 3px; }
+    .stream-field__value { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+    .cursor { display: inline-block; width: 7px; height: 14px; background: var(--color-primary); vertical-align: -2px; animation: blink 0.9s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .error-box {
+      border: 1px solid color-mix(in oklab, var(--color-status-error) 30%, white);
+      background: var(--color-status-error-bg);
+      color: var(--color-status-error);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .warn-box {
+      border: 1px solid color-mix(in oklab, var(--color-status-warning) 30%, white);
+      background: var(--color-status-warning-bg);
+      color: var(--color-status-warning);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+    }
+    .info-box {
+      border: 1px solid var(--color-primary-soft-border);
+      background: var(--color-primary-subtle);
+      color: var(--color-text-secondary);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+    }
+
+    /* ---------- 结果预览 ---------- */
+    .draft-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 720px) { .draft-grid { grid-template-columns: 1fr; } }
+    .draft-card {
+      border: 1px solid var(--color-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: var(--color-surface);
+    }
+    .draft-card h4 { margin: 0 0 8px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    .kv { display: grid; grid-template-columns: 92px 1fr; gap: 6px 10px; font-size: 12.5px; }
+    .kv dt { color: var(--color-text-muted); margin: 0; }
+    .kv dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    .draft-card--full { grid-column: 1 / -1; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .code-block {
+      font-family: var(--font-family-mono);
+      font-size: 11.5px;
+      background: var(--color-bg-subtle);
+      border: 1px solid var(--color-border-subtle);
+      border-radius: 8px;
+      padding: 8px 10px;
+      overflow-x: auto;
+      max-height: 200px;
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* ---------- 设计器 ---------- */
+    .designer-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--color-status-success-bg);
+      border: 1px solid color-mix(in oklab, var(--color-status-success) 30%, white);
+      color: var(--color-status-success);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+    .designer-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .designer-top h1 { margin: 0; font-size: 20px; }
+    .designer-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--color-border); margin-bottom: 18px; overflow-x: auto; }
+    .designer-tabs button {
+      border: none;
+      background: transparent;
+      padding: 9px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--color-text-secondary);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .designer-tabs button[aria-selected="true"] {
+      color: var(--color-primary);
+      border-bottom-color: var(--color-primary);
+      font-weight: 600;
+    }
+    .designer-panel {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .check-list { display: flex; flex-direction: column; gap: 8px; }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .check-item:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-subtle); }
+    .check-item input { margin-top: 3px; accent-color: var(--color-primary); }
+    .check-item__desc { font-size: 12px; color: var(--color-text-muted); }
+
+    #toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1f2430;
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      box-shadow: var(--shadow-3);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 400;
+    }
+    #toast.show { opacity: 1; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1 class="app-header__title">数字人设计</h1>
+      <div class="app-header__crumb">管理台 / 数字人管理</div>
+    </div>
+    <div class="tag" id="headerBadge">原型 · 可交互</div>
+  </header>
+
+  <!-- 列表页 -->
+  <main class="page" id="listView">
+    <div class="list-head">
+      <div>
+        <h1>数字人</h1>
+        <p>设计数字人的灵魂、MCP 服务、技能、本体、知识库与文件空间场景。</p>
+      </div>
+      <button class="btn btn--primary" id="newBtn">＋ 新建数字人</button>
+    </div>
+    <div class="card-grid" id="agentGrid"></div>
+  </main>
+
+  <!-- 设计器页（AI 采用后进入） -->
+  <main class="page" id="designerView" hidden>
+    <div class="designer-top">
+      <div>
+        <h1 id="designerTitle">未命名数字人</h1>
+        <div class="agent-card__code" id="designerCode"></div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="backToListBtn">返回列表</button>
+        <button class="btn btn--primary" id="saveDesignBtn">保存数字人</button>
+      </div>
+    </div>
+    <div class="designer-banner" id="designerBanner" hidden>
+      <span>✓</span>
+      <span>AI 已生成并预填以下设计，请逐项检查后保存。未自动落库，可自由修改。</span>
+    </div>
+    <div class="designer-tabs" role="tablist" id="designerTabs"></div>
+    <section class="designer-panel" id="designerPanel"></section>
+  </main>
+
+  <!-- 新建弹窗 -->
+  <dialog class="modal" id="createDialog" aria-labelledby="dialogTitle">
+    <div class="modal__head">
+      <div>
+        <h2 id="dialogTitle">新建数字人</h2>
+        <p class="modal__sub">手动创建，或用 AI 根据关键提示词生成设计草案</p>
+      </div>
+      <button class="modal__close" id="closeDialogBtn" aria-label="关闭">×</button>
+    </div>
+
+    <!-- 模式切换 -->
+    <div class="mode-tabs" role="tablist" id="modeTabs" aria-label="创建方式">
+      <button role="tab" id="tabManual" aria-selected="false">手动创建</button>
+      <button role="tab" id="tabAI" aria-selected="true">AI 生成</button>
+    </div>
+
+    <div class="modal__body">
+      <!-- 手动创建 -->
+      <div id="manualPane" hidden>
+        <div class="form-grid">
+          <div class="form-field form-field--full">
+            <label class="form-label" for="manualName">数字人名称 <span class="req">*</span></label>
+            <input class="input" id="manualName" placeholder="如：立库预测性维护数字人" maxlength="64" />
+            <p class="form-hint">创建后进入设计器逐项填写灵魂与能力配置。</p>
+          </div>
+          <div class="form-field form-field--full">
+            <label class="form-label" for="manualCopy">复制已有数字人（可选）</label>
+            <select class="select" id="manualCopy">
+              <option value="">不复制，空草稿</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI 生成表单 -->
+      <div id="aiFormPane">
+        <div class="sample-row">
+          <span>快速示例：</span>
+          <button class="sample-btn" data-sample="pm">立库预测性维护</button>
+          <button class="sample-btn" data-sample="wave">立库波次决策</button>
+          <button class="sample-btn" data-sample="fresh">生鲜识别辅助</button>
+        </div>
+        <div class="form-grid">
+          <div class="form-field">
+            <label class="form-label" for="aiName">数字人名称 <span class="form-hint" style="font-weight:400;">（可留空自动命名）</span></label>
+            <input class="input" id="aiName" placeholder="留空由 AI 命名" maxlength="64" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="aiStyle">回复风格 / 欢迎语（可选）</label>
+            <input class="input" id="aiStyle" placeholder="如：专业、简洁、先给结论" />
+          </div>
+
+          <div class="form-field form-field--full">
+            <label class="form-label" for="aiScenario">业务场景与职责 <span class="req">*</span></label>
+            <textarea class="textarea" id="aiScenario" rows="2"
+              placeholder="一句话说明数字人负责什么、用户会给什么、期望它做什么（如：根据用户上传的振动/温度/电流数据与工况标签，预测设备剩余寿命并给出维护建议）"></textarea>
+            <p class="field-error" id="scenarioError" hidden>请填写业务场景与职责</p>
+          </div>
+
+          <div class="form-field form-field--full">
+            <label class="form-label" for="aiOutput">输出要求（可选）</label>
+            <textarea class="textarea" id="aiOutput" rows="2"
+              placeholder="如：输出健康指数、剩余寿命区间、故障类型与维护时间窗口；回答附结果文件入口"></textarea>
+          </div>
+
+          <div class="form-field">
+            <span class="form-label">用户输入数据类型（可选）</span>
+            <div class="chip-group" id="inputTypes">
+              <label class="chip-check"><input type="checkbox" value="Excel" checked />Excel（.xlsx）</label>
+              <label class="chip-check"><input type="checkbox" value="图片" />图片</label>
+              <label class="chip-check"><input type="checkbox" value="文本" />文本</label>
+              <label class="chip-check"><input type="checkbox" value="无" />无上传</label>
+            </div>
+            <p class="form-hint">用于生成文件空间场景与数据准备目录。</p>
+          </div>
+
+          <div class="form-field">
+            <span class="form-label">期望工具 / 技能（可选）</span>
+            <div class="chip-group" id="toolChips"></div>
+            <p class="form-hint">AI 只会从已登记的服务/技能中选择，不会编造。</p>
+          </div>
+
+          <div class="form-field form-field--full">
+            <span class="form-label">禁止事项</span>
+            <div class="tag-editor" id="forbiddenEditor">
+              <input class="tag-editor__input" id="forbiddenInput" placeholder="输入后回车添加，如：不要编造数据" />
+            </div>
+            <p class="form-hint">默认包含“不要编造数据”“不要未经同意修改数据”。</p>
+          </div>
+
+          <div class="form-field form-field--full">
+            <details class="advanced">
+              <summary>高级设置（意图聚焦 / 改写 / 任务规划等，默认使用推荐值）</summary>
+              <div class="switches">
+                <label class="switch"><input type="checkbox" id="swIntentFocus" checked />意图聚焦 intent_focus</label>
+                <label class="switch"><input type="checkbox" id="swRewrite" />输入改写 input_rewrite</label>
+                <label class="switch"><input type="checkbox" id="swTerm" />术语归一 term_normalize</label>
+                <label class="switch"><input type="checkbox" id="swPlan" />任务规划 task_planning</label>
+                <label class="switch"><input type="checkbox" id="swHints" />下一步提示 next_action_hints</label>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- 进度视图 -->
+      <div id="progressPane" hidden>
+        <div class="progress-layout">
+          <div>
+            <div class="steps" id="steps"></div>
+            <div class="stream-log" id="streamLog" style="margin-top:12px;"></div>
+          </div>
+          <div class="stream-panel">
+            <div class="stream-panel__head">
+              <span>实时生成内容</span>
+              <span id="streamStatus">生成中…</span>
+            </div>
+            <div id="streamFields"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 结果预览 -->
+      <div id="resultPane" hidden>
+        <div class="draft-grid" id="draftPreview"></div>
+        <div id="draftWarnings" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- 失败视图 -->
+      <div id="errorPane" hidden>
+        <div class="error-box">
+          <strong>AI 生成失败：</strong><span id="aiErrorText"></span>
+        </div>
+        <p class="form-hint" style="margin-top:10px;">可以返回修改提示词后重试，或切换到“手动创建”继续。</p>
+      </div>
+    </div>
+
+    <div class="modal__foot">
+      <span class="form-hint" id="footHint">AI 生成结果不会自动保存，采用后会预填到设计器供检查。</span>
+      <div class="modal__foot-actions" id="footActions"></div>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* ===================== 模拟目录 ===================== */
+    const CATALOG = {
+      mcp: [
+        { name: 'predictive-maintenance', title: '预测性维护分析', tool: 'predictive_maintenance', desc: '多源传感器数据预测剩余寿命（RUL）与维护建议', dir: '预测性维护数据' },
+        { name: 'wave-decision', title: '波次决策', tool: 'wave_decision', desc: '波次预切分、动态排序与拥堵调控', dir: '波次数据' },
+        { name: 'kitting', title: '齐套理货', tool: 'kitting_preparation', desc: '齐套缺口、共现分析与理货优化', dir: '生产订单' },
+        { name: 'ocr', title: '图片解析', tool: 'ocr_image', desc: '提取图片中的文字内容', dir: null },
+        { name: 'fresh-parse', title: '生鲜识别', tool: 'fresh_order_parse', desc: '生鲜订单识别与解析', dir: '生鲜订单' },
+        { name: 'deviceaction', title: '设备动作本体工具', tool: 'QueryDevice', desc: '现场设备/传感器/参数查询', dir: null },
+        { name: 'onto_common_functions', title: '公共函数', tool: 'common_function', desc: '求和、求差、汇总统计等通用计算', dir: null }
+      ],
+      skills: [
+        { name: 'device-maintenance', desc: '设备维护知识技能' },
+        { name: 'swap-station', desc: '立库搬运与换站技能' }
+      ],
+      ontologies: ['立库/设备维护', '立库/波次决策'],
+      knowledge: ['立库设备手册', '立库作业规范']
+    };
+
+    const SAMPLES = {
+      pm: {
+        name: '立库预测性维护数字人',
+        scenario: '根据用户上传的多源传感器时序数据（振动、温度、电流与工况标签），预测立库堆垛机驱动电机的剩余使用寿命，并给出故障类型与维护建议。',
+        output: '输出设备健康指数、剩余寿命区间（天/运行小时/周期）、故障类型与位置，以及带时间窗口的维护建议和结果文件入口。',
+        style: '专业严谨，先给结论再给依据',
+        tools: ['predictive-maintenance', 'device-maintenance'],
+        inputs: ['Excel'],
+        forbidden: ['不要编造数据', '不要未经同意修改数据', '不要自行估算或修改工具返回的数值']
+      },
+      wave: {
+        name: '立库波次决策数字人',
+        scenario: '根据用户上传的出库订单、硬件任务、库位库区、设备工位状态、策略配置与拥堵事件工作簿，完成波次预切分、动态排序与拥堵调控。',
+        output: '输出波次预案、任务排序清单、调控指令集与结果文件入口。',
+        style: '简洁直接，先给波次结论',
+        tools: ['wave-decision'],
+        inputs: ['Excel'],
+        forbidden: ['不要编造数据', '不要未经同意修改数据', '不要私人编造波次结果']
+      },
+      fresh: {
+        name: '生鲜识别辅助数字人',
+        scenario: '识别用户上传图片中的生鲜订单信息，并把非结构化图片解析成可核对的订单明细。',
+        output: '逐项列出识别结果与不确定项，提示用户复核。',
+        style: '友好耐心',
+        tools: ['fresh-parse', 'ocr'],
+        inputs: ['图片'],
+        forbidden: ['不要编造数据', '不要未经同意修改数据']
+      }
+    };
+
+    /* ===================== 状态 ===================== */
+    const state = {
+      mode: 'ai',
+      phase: 'form', // form | progress | result | error
+      timers: [],
+      draft: null,
+      warnings: [],
+      forbidden: ['不要编造数据', '不要未经同意修改数据'],
+      selectedTools: [],
+      designerDraft: null,
+      designerTab: 'soul'
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const toast = (msg) => {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove('show'), 2200);
+    };
+
+    /* ===================== 列表页 ===================== */
+    const DEMO_AGENTS = [
+      { name: '立库波次决策数字人', code: 'DH-J8VK2', intro: '立库波次决策专家，一次性完成分时段波次预切分、动态排序与拥堵调控', tags: ['波次决策', 'excel解析'] },
+      { name: '立库设备运维数字人', code: 'DH-J857R', intro: '立库设备运维专家，调用本体工具完成设备查询、分析与维护', tags: ['设备运维', '本体工具'] },
+      { name: '立库齐套理货数字人', code: 'DH-G5ZWV', intro: '立库齐套理货专家，根据生产订单备料表与库存表进行齐套分析', tags: ['齐套分析'] }
+    ];
+    function renderList() {
+      $('agentGrid').innerHTML = DEMO_AGENTS.map((a) => `
+        <article class="agent-card">
+          <div class="agent-card__top">
+            <div>
+              <h2 class="agent-card__name">${esc(a.name)}</h2>
+              <div class="agent-card__code">${esc(a.code)}</div>
+            </div>
+            <span class="tag tag--green">已发布</span>
+          </div>
+          <p class="agent-card__intro">${esc(a.intro)}</p>
+          <div class="agent-card__tags">${a.tags.map((t) => `<span class="tag tag--blue">${esc(t)}</span>`).join('')}</div>
+        </article>
+      `).join('');
+      $('manualCopy').innerHTML = '<option value="">不复制，空草稿</option>' +
+        DEMO_AGENTS.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
+    }
+
+    /* ===================== 弹窗基础 ===================== */
+    function openDialog() {
+      resetDialog();
+      if (typeof $('createDialog').showModal === 'function') $('createDialog').showModal();
+      else $('createDialog').setAttribute('open', '');
+      setTimeout(() => $('aiScenario')?.focus(), 30);
+    }
+    function closeDialog() {
+      clearTimers();
+      const d = $('createDialog');
+      if (typeof d.close === 'function') d.close();
+      else d.removeAttribute('open');
+    }
+    function clearTimers() {
+      state.timers.forEach((t) => clearTimeout(t));
+      state.timers = [];
+    }
+    function resetDialog() {
+      clearTimers();
+      state.mode = 'ai';
+      state.phase = 'form';
+      state.draft = null;
+      state.warnings = [];
+      setMode('ai');
+      setPhase('form');
+      $('aiScenario').value = '';
+      $('aiName').value = '';
+      $('aiOutput').value = '';
+      $('aiStyle').value = '';
+      $('aiScenario').setAttribute('aria-invalid', 'false');
+      $('scenarioError').hidden = true;
+      state.selectedTools = [];
+      renderToolChips();
+      renderForbidden();
+    }
+    function setMode(mode) {
+      state.mode = mode;
+      $('tabManual').setAttribute('aria-selected', String(mode === 'manual'));
+      $('tabAI').setAttribute('aria-selected', String(mode === 'ai'));
+      $('manualPane').hidden = mode !== 'manual';
+      if (state.phase === 'form') $('aiFormPane').hidden = mode !== 'ai';
+      renderFoot();
+    }
+    function setPhase(phase) {
+      state.phase = phase;
+      $('aiFormPane').hidden = !(phase === 'form' && state.mode === 'ai');
+      $('manualPane').hidden = !(phase === 'form' && state.mode === 'manual');
+      $('progressPane').hidden = phase !== 'progress';
+      $('resultPane').hidden = phase !== 'result';
+      $('errorPane').hidden = phase !== 'error';
+      renderFoot();
+    }
+    function renderFoot() {
+      const actions = $('footActions');
+      const hint = $('footHint');
+      if (state.phase === 'form' && state.mode === 'manual') {
+        hint.textContent = '创建后将进入设计器填写详细配置。';
+        actions.innerHTML = `<button class="btn" id="cancelBtn">取消</button><button class="btn btn--primary" id="manualCreateBtn">创建设计草稿</button>`;
+        $('cancelBtn').onclick = closeDialog;
+        $('manualCreateBtn').onclick = () => {
+          const name = $('manualName').value.trim();
+          if (!name) { toast('请填写数字人名称'); $('manualName').focus(); return; }
+          closeDialog();
+          showDesigner(makeManualDraft(name), false);
+          toast('已进入设计器，请继续完善配置');
+        };
+      } else if (state.phase === 'form' && state.mode === 'ai') {
+        hint.textContent = 'AI 生成结果不会自动保存，采用后会预填到设计器供检查。';
+        actions.innerHTML = `<button class="btn" id="cancelBtn">取消</button><button class="btn btn--primary" id="generateBtn">✦ 开始 AI 生成</button>`;
+        $('cancelBtn').onclick = closeDialog;
+        $('generateBtn').onclick = startGenerate;
+      } else if (state.phase === 'progress') {
+        hint.textContent = '生成中，可随时取消；取消后不会产生草稿。';
+        actions.innerHTML = `<button class="btn btn--danger" id="abortBtn">取消生成</button>`;
+        $('abortBtn').onclick = () => { clearTimers(); setPhase('form'); };
+      } else if (state.phase === 'result') {
+        hint.textContent = '采用后进入设计器预填草稿，保存前可继续编辑。';
+        actions.innerHTML = `<button class="btn" id="cancelBtn">取消</button><button class="btn" id="backEditBtn">返回修改提示词</button><button class="btn" id="regenBtn">重新生成</button><button class="btn btn--primary" id="adoptBtn">采用此设计</button>`;
+        $('cancelBtn').onclick = closeDialog;
+        $('backEditBtn').onclick = () => setPhase('form');
+        $('regenBtn').onclick = startGenerate;
+        $('adoptBtn').onclick = adoptDraft;
+      } else if (state.phase === 'error') {
+        hint.textContent = '可重试或返回修改提示词。';
+        actions.innerHTML = `<button class="btn" id="cancelBtn">取消</button><button class="btn" id="backEditBtn">返回修改</button><button class="btn btn--primary" id="retryBtn">重试</button>`;
+        $('cancelBtn').onclick = closeDialog;
+        $('backEditBtn').onclick = () => setPhase('form');
+        $('retryBtn').onclick = startGenerate;
+      }
+    }
+
+    /* ===================== 表单交互 ===================== */
+    function renderToolChips() {
+      $('toolChips').innerHTML = CATALOG.mcp.map((m) => `
+        <label class="chip-check" title="${esc(m.desc)}">
+          <input type="checkbox" value="${esc(m.name)}" ${state.selectedTools.includes(m.name) ? 'checked' : ''} />
+          ${esc(m.title)}
+        </label>
+      `).join('') + CATALOG.skills.map((s) => `
+        <label class="chip-check" title="技能">
+          <input type="checkbox" value="skill:${esc(s.name)}" ${state.selectedTools.includes('skill:' + s.name) ? 'checked' : ''} />
+          技能 · ${esc(s.name)}
+        </label>
+      `).join('');
+      $('toolChips').querySelectorAll('input').forEach((cb) => {
+        cb.onchange = () => {
+          if (cb.checked) state.selectedTools.push(cb.value);
+          else state.selectedTools = state.selectedTools.filter((x) => x !== cb.value);
+        };
+      });
+    }
+    function renderForbidden() {
+      const editor = $('forbiddenEditor');
+      const input = $('forbiddenInput');
+      editor.querySelectorAll('.tag-chip').forEach((n) => n.remove());
+      state.forbidden.forEach((f, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'tag-chip';
+        chip.innerHTML = `${esc(f)} <button type="button" aria-label="移除 ${esc(f)}">×</button>`;
+        chip.querySelector('button').onclick = () => {
+          state.forbidden.splice(idx, 1);
+          renderForbidden();
+        };
+        editor.insertBefore(chip, input);
+      });
+    }
+    $('forbiddenInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const v = e.target.value.trim();
+        if (v && !state.forbidden.includes(v)) { state.forbidden.push(v); renderForbidden(); }
+        e.target.value = '';
+      }
+    });
+    document.querySelectorAll('.sample-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const s = SAMPLES[btn.dataset.sample];
+        $('aiName').value = s.name;
+        $('aiScenario').value = s.scenario;
+        $('aiOutput').value = s.output;
+        $('aiStyle').value = s.style;
+        state.selectedTools = [...s.tools];
+        state.forbidden = [...s.forbidden];
+        document.querySelectorAll('#inputTypes input').forEach((cb) => {
+          cb.checked = s.inputs.includes(cb.value);
+        });
+        renderToolChips();
+        renderForbidden();
+        $('scenarioError').hidden = true;
+        $('aiScenario').setAttribute('aria-invalid', 'false');
+      };
+    });
+
+    /* ===================== 生成流程 ===================== */
+    const STEPS = [
+      { key: 'parse', title: '解析需求', detail: '提取场景、输入类型与期望能力' },
+      { key: 'match', title: '匹配资源', detail: '在 MCP 服务 / 技能 / 本体 / 知识库目录中筛选' },
+      { key: 'soul', title: '生成灵魂设定', detail: 'intro / welcome / mission / capability_tags / forbidden / prompt_extra' },
+      { key: 'config', title: '生成能力配置', detail: 'MCP 引用、意图聚焦开关、文件空间场景' },
+      { key: 'validate', title: '校验与修复', detail: '引用存在性、字数上限、互斥开关' }
+    ];
+
+    function collectForm() {
+      const name = $('aiName').value.trim();
+      const scenario = $('aiScenario').value.trim();
+      if (!scenario) {
+        $('scenarioError').hidden = false;
+        $('aiScenario').setAttribute('aria-invalid', 'true');
+        $('aiScenario').focus();
+        return null;
+      }
+      $('scenarioError').hidden = true;
+      $('aiScenario').setAttribute('aria-invalid', 'false');
+      const inputs = [...document.querySelectorAll('#inputTypes input:checked')].map((x) => x.value);
+      return {
+        name,
+        scenario,
+        output: $('aiOutput').value.trim(),
+        style: $('aiStyle').value.trim(),
+        inputs: inputs.length ? inputs : ['无'],
+        tools: [...state.selectedTools],
+        forbidden: [...state.forbidden],
+        switches: {
+          intent_focus: $('swIntentFocus').checked,
+          input_rewrite: $('swRewrite').checked,
+          term_normalize: $('swTerm').checked,
+          task_planning: $('swPlan').checked,
+          next_action_hints: $('swHints').checked
+        }
+      };
+    }
+
+    function buildDraft(form) {
+      const mcpSelected = form.tools.filter((t) => !t.startsWith('skill:'));
+      const skillSelected = form.tools.filter((t) => t.startsWith('skill:')).map((t) => t.slice(6));
+      const services = CATALOG.mcp.filter((m) => mcpSelected.includes(m.name));
+      const skills = CATALOG.skills.filter((s) => skillSelected.includes(s.name));
+      const warnings = [];
+      let autoName = form.name;
+      if (!autoName) {
+        const kw = pickKeywords(form.scenario);
+        autoName = kw ? `立库${kw}数字人` : '智能助手数字人';
+        warnings.push(`未填写名称，AI 自动命名为「${autoName}」。`);
+      }
+      const hasExcel = form.inputs.includes('Excel');
+      const dirName = services.find((s) => s.dir)?.dir || (hasExcel ? '数据文件' : '');
+      const uploads = {};
+      if (dirName) {
+        uploads[dirName] = [];
+        if (hasExcel) uploads[dirName].push('.xlsx');
+        if (form.inputs.includes('图片')) uploads[dirName].push('.png', '.jpg');
+        if (form.inputs.includes('文本')) uploads[dirName].push('.txt', '.csv');
+        if (!uploads[dirName].length) uploads[dirName].push('.xlsx');
+      }
+      const serviceNames = services.map((s) => s.title).join('、') || '相关工具';
+      const toolNote = services.length ? `必须调用已挂载的「${serviceNames}」工具完成分析，不能自行编造结果。` : '根据问题调用已挂载工具，不能编造结果。';
+      const styleSuffix = form.style ? `回复风格：${form.style}。` : '';
+      const outputLine = form.output ? `输出要求：${form.output}` : '';
+      const extraLines = [
+        toolNote,
+        outputLine,
+        styleSuffix,
+        '仅依据工具返回结果作答；无法回答时直接说明无法回答，不要编造。'
+      ].filter(Boolean);
+
+      const tags = pickKeywords(form.scenario).split('');
+      const capabilityTags = [];
+      const kwMap = { '预测性维护': '预测性维护', '剩余寿命': '剩余寿命预测', '故障': '故障诊断', '波次': '波次决策', '齐套': '齐套分析', '识别': '图片识别', '生鲜': '生鲜识别', '维护': '设备维护' };
+      Object.entries(kwMap).forEach(([k, v]) => { if (form.scenario.includes(k) && !capabilityTags.includes(v)) capabilityTags.push(v); });
+      if (hasExcel && !capabilityTags.includes('excel解析')) capabilityTags.push('excel解析');
+      if (!capabilityTags.length) capabilityTags.push('业务分析');
+
+      const welcome = form.style.includes('专业')
+        ? `您好，我是${autoName.replace('数字人', '专家')}！请上传输入文件，我将为您分析并给出结论。`
+        : `您好，我是${autoName}！请告诉我您的需求，或上传相关文件。`;
+      const intro = form.scenario.split(/[。；]/)[0].slice(0, 60) + (form.scenario.length > 60 ? '…' : '');
+
+      if (!services.length && mcpSelected.length === 0) {
+        warnings.push('未检测到明确的 MCP 服务选择，生成草稿未挂载任何 MCP 服务，请确认是否需要在设计器中补充。');
+      }
+      if (form.forbidden.length === 0) {
+        warnings.push('禁止事项为空，建议至少包含“不要编造数据”。');
+      }
+      const switches = { ...form.switches };
+      if (switches.task_planning && switches.next_action_hints) {
+        switches.next_action_hints = false;
+        warnings.push('task_planning 与 next_action_hints 互斥，已自动关闭 next_action_hints。');
+      }
+
+      return {
+        draft: {
+          name: autoName,
+          soul: {
+            intro,
+            welcome,
+            mission: `你是一名${intro.replace(/^您/, '')}，根据用户提供的${form.inputs.join('、')}信息，调用已挂载工具完成分析与输出，给出可执行结论。`,
+            capability_tags: capabilityTags,
+            forbidden: form.forbidden.length ? form.forbidden : ['不要编造数据', '不要未经同意修改数据'],
+            prompt_extra: extraLines.join('\n'),
+            switches
+          },
+          mcp_services: services.map((s) => s.name),
+          mcp_labels: services.map((s) => `${s.title}（${s.name}）`),
+          skills,
+          ontologies: [],
+          knowledge_bases: [],
+          scenario: {
+            scenario: autoName.replace(/数字人$/, ''),
+            data_prep_dirs: dirName ? [dirName] : [],
+            data_prep_uploads: uploads
+          }
+        },
+        warnings
+      };
+    }
+    function pickKeywords(text) {
+      const matches = text.match(/预测性维护|剩余寿命|故障诊断|波次决策|齐套|生鲜识别|图片识别|设备运维|维护/g) || [];
+      return matches.slice(0, 2).join('');
+    }
+
+    function startGenerate() {
+      const form = collectForm();
+      if (!form) return;
+      clearTimers();
+      setPhase('progress');
+      renderSteps('running');
+      renderStreamLog([['解析需求…开始调用设计助手']]);
+      $('streamFields').innerHTML = '';
+      $('streamStatus').textContent = '生成中…';
+
+      const built = buildDraft(form);
+      const steps = STEPS.length;
+      let log = [['解析需求…开始调用设计助手']];
+
+      // 按步骤推进（模拟 SSE step 事件）
+      const stepDelays = [500, 700, 900, 700, 600];
+      let elapsed = 0;
+      STEPS.forEach((step, i) => {
+        elapsed += stepDelays[i] - 160;
+        state.timers.push(setTimeout(() => {
+          renderSteps('running', i);
+          log.push([`${step.title} · ${step.detail}`]);
+          renderStreamLog(log);
+          if (step.key === 'match') {
+            log.push([`命中 MCP 服务 ${built.draft.mcp_services.length} 个、技能 ${built.draft.skills.length} 个`]);
+            renderStreamLog(log);
+          }
+        }, elapsed));
+        elapsed += 160;
+        state.timers.push(setTimeout(() => markStepDone(i), elapsed));
+      });
+
+      // 灵魂字段逐段流出（模拟 LLM delta）
+      state.timers.push(setTimeout(() => streamSoulFields(built.draft.soul), 1250));
+
+      state.timers.push(setTimeout(() => {
+        renderSteps('done');
+        $('streamStatus').textContent = '已完成';
+        state.draft = built.draft;
+        state.warnings = built.warnings;
+        renderDraftPreview();
+        setPhase('result');
+      }, elapsed + 520));
+    }
+
+    function renderSteps(mode, activeIndex = -1) {
+      $('steps').innerHTML = STEPS.map((s, i) => {
+        let cls = 'step--pending';
+        let icon = '•';
+        if (mode === 'done') { cls = 'step--done'; icon = '✓'; }
+        else if (mode === 'running') {
+          if (i < activeIndex) { cls = 'step--done'; icon = '✓'; }
+          else if (i === activeIndex) { cls = 'step--active'; icon = '↻'; }
+        }
+        return `
+          <div class="step ${cls}">
+            <span class="step__icon" aria-hidden="true">${icon}</span>
+            <span class="step__body">
+              <span class="step__title">${esc(s.title)}</span>
+              <span class="step__detail">${esc(s.detail)}</span>
+            </span>
+          </div>`;
+      }).join('');
+    }
+    function markStepDone(doneIndex) {
+      renderSteps('running', doneIndex + 1 > STEPS.length - 1 ? STEPS.length : doneIndex + 1);
+      // 上面的简化：直接按已完成集合重绘
+      const stepsEl = $('steps');
+      const nodes = [...stepsEl.children];
+      nodes.forEach((n, i) => {
+        n.classList.remove('step--active');
+        if (i <= doneIndex) {
+          n.classList.add('step--done');
+          n.querySelector('.step__icon').textContent = '✓';
+        }
+      });
+      if (doneIndex + 1 < STEPS.length) {
+        nodes[doneIndex + 1].classList.add('step--active');
+        nodes[doneIndex + 1].querySelector('.step__icon').textContent = '↻';
+      }
+    }
+    function renderStreamLog(lines) {
+      $('streamLog').innerHTML = lines.map((l, i) => `<div class="stream-line"><time>00:0${i}</time><span>${esc(l[0])}</span></div>`).join('');
+    }
+    function streamSoulFields(soul) {
+      const fields = [
+        ['intro', soul.intro],
+        ['welcome', soul.welcome],
+        ['mission', soul.mission],
+        ['capability_tags', soul.capability_tags.join('、')],
+        ['forbidden', soul.forbidden.join('、')],
+        ['prompt_extra', soul.prompt_extra]
+      ];
+      $('streamFields').innerHTML = '';
+      fields.forEach(([label, full], idx) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'stream-field';
+        wrap.innerHTML = `<div class="stream-field__label">${esc(label)}</div><div class="stream-field__value"></div>`;
+        $('streamFields').appendChild(wrap);
+        const out = wrap.querySelector('.stream-field__value');
+        const chars = [...full];
+        let p = 0;
+        const speed = Math.max(4, Math.floor(chars.length / 14));
+        const tick = () => {
+          p = Math.min(chars.length, p + Math.max(1, Math.floor(speed * (0.7 + idx * 0.1))));
+          out.textContent = chars.slice(0, p).join('');
+          if (p < chars.length && state.phase === 'progress') {
+            state.timers.push(setTimeout(tick, 26));
+          } else if (p >= chars.length) {
+            out.innerHTML = esc(full) + '';
+          }
+        };
+        tick();
+      });
+    }
+
+    function renderDraftPreview() {
+      const d = state.draft;
+      const sw = d.soul.switches;
+      $('draftPreview').innerHTML = `
+        <div class="draft-card">
+          <h4>名称与场景</h4>
+          <dl class="kv">
+            <dt>数字人名称</dt><dd>${esc(d.name)}</dd>
+            <dt>前台简介</dt><dd>${esc(d.soul.intro)}</dd>
+            <dt>欢迎语</dt><dd>${esc(d.soul.welcome)}</dd>
+            <dt>场景</dt><dd>${esc(d.scenario.scenario)}</dd>
+          </dl>
+        </div>
+        <div class="draft-card">
+          <h4>能力引用 <span class="tag tag--green">已在目录内校验</span></h4>
+          <dl class="kv">
+            <dt>MCP 服务</dt><dd>${d.mcp_labels.length ? d.mcp_labels.map(esc).join('、') : '未挂载'}</dd>
+            <dt>技能</dt><dd>${d.skills.length ? d.skills.map((s) => esc(s.name)).join('、') : '无'}</dd>
+            <dt>文件空间</dt><dd>${d.scenario.data_prep_dirs.length ? esc(d.scenario.data_prep_dirs[0]) + '：' + Object.values(d.scenario.data_prep_uploads)[0].join(' / ') : '无'}</dd>
+            <dt>意图聚焦</dt><dd>${sw.intent_focus ? '开启' : '关闭'}${sw.input_rewrite ? ' · 输入改写' : ''}${sw.task_planning ? ' · 任务规划' : ''}</dd>
+          </dl>
+        </div>
+        <div class="draft-card draft-card--full">
+          <h4>灵魂设定（进入系统提示词的部分）</h4>
+          <dl class="kv">
+            <dt>mission</dt><dd>${esc(d.soul.mission)}</dd>
+            <dt>capability_tags</dt><dd><div class="pill-row">${d.soul.capability_tags.map((t) => `<span class="tag tag--blue">${esc(t)}</span>`).join('')}</div></dd>
+            <dt>forbidden</dt><dd><div class="pill-row">${d.soul.forbidden.map((t) => `<span class="tag tag--warn">${esc(t)}</span>`).join('')}</div></dd>
+            <dt>prompt_extra</dt><dd class="code-block">${esc(d.soul.prompt_extra)}</dd>
+          </dl>
+        </div>
+      `;
+      $('draftWarnings').innerHTML = state.warnings.length
+        ? `<div class="warn-box"><strong>提示：</strong>${state.warnings.map(esc).join('；')}</div>`
+        : `<div class="info-box">校验通过：引用均存在于已登记目录，字段未超出上限。</div>`;
+    }
+
+    function adoptDraft() {
+      const draft = JSON.parse(JSON.stringify(state.draft));
+      closeDialog();
+      showDesigner(draft, true);
+      toast('已采用 AI 设计并预填到设计器');
+    }
+
+    /* ===================== 设计器（预填展示） ===================== */
+    const DESIGN_TABS = [
+      ['soul', 'SOUL'], ['mcp', 'MCP 服务'], ['skill', 'SKILL'], ['ontology', '本体'], ['knowledge', '知识库'], ['scenario', '文件空间场景']
+    ];
+    function makeManualDraft(name) {
+      return {
+        name,
+        soul: {
+          intro: '', welcome: '', mission: '', capability_tags: [], forbidden: [], prompt_extra: '',
+          switches: { intent_focus: false, input_rewrite: false, term_normalize: false, task_planning: false, next_action_hints: false }
+        },
+        mcp_services: [], mcp_labels: [], skills: [], ontologies: [], knowledge_bases: [],
+        scenario: { scenario: name.replace(/数字人$/, ''), data_prep_dirs: [], data_prep_uploads: {} }
+      };
+    }
+    function showDesigner(draft, fromAi) {
+      state.designerDraft = draft;
+      state.designerTab = 'soul';
+      $('listView').hidden = true;
+      $('designerView').hidden = false;
+      $('designerTitle').textContent = draft.name;
+      $('designerCode').textContent = '新建草稿 · 尚未保存';
+      $('designerBanner').hidden = !fromAi;
+      renderDesignerTabs();
+      renderDesignerPanel();
+      window.scrollTo({ top: 0 });
+    }
+    function renderDesignerTabs() {
+      $('designerTabs').innerHTML = DESIGN_TABS.map(([k, label]) => `
+        <button role="tab" aria-selected="${state.designerTab === k}" data-tab="${k}">${label}</button>
+      `).join('');
+      $('designerTabs').querySelectorAll('button').forEach((b) => {
+        b.onclick = () => { state.designerTab = b.dataset.tab; renderDesignerTabs(); renderDesignerPanel(); };
+      });
+    }
+    function renderDesignerPanel() {
+      const d = state.designerDraft;
+      const sw = d.soul.switches;
+      let html = '';
+      if (state.designerTab === 'soul') {
+        html = `
+          <div class="form-grid">
+            <div class="form-field form-field--full">
+              <label class="form-label">前台简介 intro <span class="tag">只给前台</span></label>
+              <input class="input" value="${esc(d.soul.intro)}" />
+            </div>
+            <div class="form-field form-field--full">
+              <label class="form-label">欢迎语 welcome <span class="tag">只给前台</span></label>
+              <input class="input" value="${esc(d.soul.welcome)}" />
+            </div>
+            <div class="form-field form-field--full">
+              <label class="form-label">主要使命 mission <span class="tag tag--blue">进系统提示词</span></label>
+              <textarea class="textarea" rows="2">${esc(d.soul.mission)}</textarea>
+            </div>
+            <div class="form-field form-field--full">
+              <label class="form-label">能力标签 capability_tags <span class="tag tag--blue">进系统提示词</span></label>
+              <div class="pill-row">${d.soul.capability_tags.map((t) => `<span class="tag tag--blue">${esc(t)}</span>`).join('') || '<span class="form-hint">无</span>'}</div>
+            </div>
+            <div class="form-field form-field--full">
+              <label class="form-label">禁止事项 forbidden <span class="tag tag--blue">进系统提示词</span></label>
+              <div class="pill-row">${d.soul.forbidden.map((t) => `<span class="tag tag--warn">${esc(t)}</span>`).join('') || '<span class="form-hint">无</span>'}</div>
+            </div>
+            <div class="form-field form-field--full">
+              <label class="form-label">补充说明 prompt_extra <span class="tag tag--blue">进系统提示词</span></label>
+              <textarea class="textarea" rows="4">${esc(d.soul.prompt_extra)}</textarea>
+            </div>
+            <div class="form-field form-field--full">
+              <label class="form-label">运行期开关</label>
+              <div class="pill-row">
+                <span class="tag ${sw.intent_focus ? 'tag--green' : ''}">意图聚焦：${sw.intent_focus ? '开' : '关'}</span>
+                <span class="tag ${sw.input_rewrite ? 'tag--green' : ''}">输入改写：${sw.input_rewrite ? '开' : '关'}</span>
+                <span class="tag ${sw.term_normalize ? 'tag--green' : ''}">术语归一：${sw.term_normalize ? '开' : '关'}</span>
+                <span class="tag ${sw.task_planning ? 'tag--green' : ''}">任务规划：${sw.task_planning ? '开' : '关'}</span>
+                <span class="tag ${sw.next_action_hints ? 'tag--green' : ''}">下一步提示：${sw.next_action_hints ? '开' : '关'}</span>
+              </div>
+            </div>
+          </div>`;
+      } else if (state.designerTab === 'mcp') {
+        html = `<div class="check-list">${CATALOG.mcp.map((m) => {
+          const checked = d.mcp_services.includes(m.name);
+          return `<label class="check-item"><input type="checkbox" ${checked ? 'checked' : ''} disabled />
+            <span><strong>${esc(m.title)}</strong> <span class="tag">${esc(m.name)}</span><div class="check-item__desc">${esc(m.desc)}</div></span></label>`;
+        }).join('')}</div>`;
+      } else if (state.designerTab === 'skill') {
+        html = `<div class="check-list">${CATALOG.skills.map((s) => {
+          const checked = d.skills.some((x) => x.name === s.name);
+          return `<label class="check-item"><input type="checkbox" ${checked ? 'checked' : ''} disabled /><span><strong>${esc(s.name)}</strong><div class="check-item__desc">${esc(s.desc)}</div></span></label>`;
+        }).join('')}</div>`;
+      } else if (state.designerTab === 'ontology') {
+        html = `<div class="pill-row">${CATALOG.ontologies.map((o) => `<span class="tag ${d.ontologies.includes(o) ? 'tag--blue' : ''}">${esc(o)}</span>`).join('')}</div><p class="form-hint" style="margin-top:10px;">AI 未挂载本体，可按需在目录中选择。</p>`;
+      } else if (state.designerTab === 'knowledge') {
+        html = `<div class="pill-row">${CATALOG.knowledge.map((k) => `<span class="tag">${esc(k)}</span>`).join('')}</div><p class="form-hint" style="margin-top:10px;">AI 未挂载知识库，可按需在目录中选择。</p>`;
+      } else {
+        const dir = d.scenario.data_prep_dirs[0];
+        const exts = dir ? (d.scenario.data_prep_uploads[dir] || []) : [];
+        html = `
+          <dl class="kv" style="max-width:520px;">
+            <dt>场景名称</dt><dd>${esc(d.scenario.scenario)}</dd>
+            <dt>数据准备目录</dt><dd>${dir ? esc(dir) : '无'}</dd>
+            <dt>允许上传</dt><dd>${exts.length ? `<div class="pill-row">${exts.map((e) => `<span class="tag tag--blue">${esc(e)}</span>`).join('')}</div>` : '无'}</dd>
+          </dl>`;
+      }
+      $('designerPanel').innerHTML = html;
+    }
+
+    $('saveDesignBtn').onclick = () => {
+      toast('已保存（原型演示：实际会调用 POST /api/admin/agents）');
+    };
+    $('backToListBtn').onclick = () => {
+      $('designerView').hidden = true;
+      $('listView').hidden = false;
+    };
+
+    /* ===================== 绑定事件 ===================== */
+    $('newBtn').onclick = openDialog;
+    $('closeDialogBtn').onclick = closeDialog;
+    $('createDialog').addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(); });
+    $('tabManual').onclick = () => setMode('manual');
+    $('tabAI').onclick = () => setMode('ai');
+    $('aiScenario').addEventListener('input', () => {
+      if ($('aiScenario').value.trim()) {
+        $('scenarioError').hidden = true;
+        $('aiScenario').setAttribute('aria-invalid', 'false');
+      }
+    });
+
+    renderList();
+    renderToolChips();
+    renderForbidden();
+    renderFoot();
+  </script>
+</body>
+</html>

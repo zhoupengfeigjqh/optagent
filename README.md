@@ -575,7 +575,7 @@ intent_focus:
 只取核心能力时不构建 `laya`（省 647MB 模型与 6G 内存上限）：
 
 ```bash
-docker compose up -d --build gateway backend admin-backend agent-frontend admin-frontend ocr jev bom fresh
+docker compose up -d --build gateway agent-backend admin-backend agent-frontend admin-frontend ocr jev bom fresh
 ```
 
 账号域用 `STORAGE_DRIVER=mysql` 时，同一份 `admin-backend/.env` 同时注入 `mysql` 与 `admin-backend`：
@@ -609,10 +609,10 @@ cp admin-backend/.env.example      admin-backend/.env
 |---|---|---|
 | `.env`（仓库根） | `AUTH_SECRET` | 两侧同值，**只写这一处**（≥32 字节随机；生成命令见根 `.env.example`） |
 | | `DECIS_API_KEY` | agent 与 laya 同值，**只写这一处**；不部署 laya 可留空 |
-| `agent-backend/.env` | `PUBLIC_BASE_URL` | `http://<宿主 LAN IP>:82`（存在外部 MCP 时；全在 compose 内则 `http://backend:3000`，见 [§6.3](#63-public_base_url-与容器宿主放通)） |
+| `agent-backend/.env` | `PUBLIC_BASE_URL` | `http://<宿主 LAN IP>:82`（存在外部 MCP 时；全在 compose 内则 `http://agent-backend:3000`，见 [§6.3](#63-public_base_url-与容器宿主放通)） |
 | | `ADMIN_BACKEND_URL` | `http://admin-backend:3001` |
 | | `INTENT_FOCUS_BASE_URL` | `http://laya:8000`（不部署 laya 则留空，意图聚焦降级） |
-| `admin-backend/.env` | `OPT_AGENT_BACKEND_URL` | `http://backend:3000` |
+| `admin-backend/.env` | `OPT_AGENT_BACKEND_URL` | `http://agent-backend:3000` |
 | | `PLATFORM_DATA_DIR` / `OPT_AGENT_ROOT` | `./.platform-data` / `./.opt-agent`（与 bind mount 一致） |
 | | `STORAGE_DRIVER` / `MYSQL_HOST` | `mysql` / `mysql` |
 | | `MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD` | 四项只写这一处 |
@@ -669,7 +669,7 @@ docker compose up -d --build          # 全量 11 个服务
 
 | 场景 | 取值 |
 |---|---|
-| 所有 MCP 服务都在 compose 网络内 | `http://backend:3000` |
+| 所有 MCP 服务都在 compose 网络内 | `http://agent-backend:3000` |
 | 存在**外部** MCP 服务（如 `192.168.0.188` 的排产/算法服务） | `http://<宿主 LAN IP>:82` |
 
 取宿主入口时，容器访问「宿主 IP:82」会落进宿主 `INPUT` 链，而 ufw/firewalld 默认入站 DROP，

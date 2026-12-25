@@ -89,6 +89,14 @@
 | `ADM_INVALID_LINK` | 400 | 注册链接无效/过期/已撤销/服务停用（**不枚举**；§13；028） | — |
 | `ADM_AGENT_SERVICE_NOT_FOUND` | 404 | 数字人服务编码不存在（§13；028） | — |
 | `ADM_AGENT_SERVICE_IN_USE` | 409 | 数字人服务已被授权或注册链接引用，禁止删除（§13；028） | — |
+| `ADM_KB_NOT_FOUND` | 404 | 知识库不存在或已被删除（知识库 POC；2026-12-15） | — |
+| `ADM_KB_IN_USE` | 409 | 知识库仍被数字人引用，禁止删除（知识库挂载；2026-12-19） | — |
+| `ADM_KB_EXISTS` | 409 | 已存在同名知识库（知识库 POC） | — |
+| `ADM_KB_FILE_NOT_FOUND` | 404 | 知识库文件不存在或已被删除（知识库 POC） | — |
+| `ADM_KB_FILE_EXISTS` | 409 | 该知识库下已有同名文件（知识库 POC） | — |
+| `ADM_KB_FILE_UNSUPPORTED` | 400 | 不支持的文件格式（知识库 POC） | — |
+| `ADM_KB_CHUNK_RULE_INVALID` | 400 | 切片规则不合法（知识库 POC） | — |
+| `ADM_KB_VECTOR_SERVICE_UNAVAILABLE` | 503 | 外部检索/向量服务不可用（知识库检索超时/非 2xx/响应非法；2026-12-19 起不提供本地兜底） | — |
 
 > **2026-09-27 变更**：随 MCP 服务改为平台内全人工配置，**移除四个码**——
 > 启停白名单类、运行形态缺地址类、Docker 不可达类、编排声明不可读类（正文提及处已一并清理，
@@ -203,6 +211,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `name` | string | 服务名（同时是运行环境的工具前缀，须匹配 `^(?!.*__)[A-Za-z0-9_-]{1,64}$`——`__` 是暴露名分隔符，禁止） |
+| `title` | string | **中文名**（2026-12-18，特性 037；可选，未配置为空串）——展示在 Agent 能力全景弹窗标题；列表/详情缺省回退英文服务名 |
 | `description` | string | **用途描述**（未填写为空串）——满足 `FR-006` 对卡片信息的要求 |
 | `transport` | string | `http` / `stdio`（规范值；界面按 `streamable-http` 展示 `http`） |
 | `url` | string \| null | **连接地址**（`http` 必有；`stdio` 为 `null`） |
@@ -222,7 +231,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `name` / `transport` / `description` / `url` | — | 同 `3.1` |
+| `name` / `title` / `transport` / `description` / `url` | — | 同 `3.1` |
 | `command` / `args` | string / array \| null | `stdio` 时有效 |
 | `file_args` | object | 文件参数映射：`{工具名: {取值路径: "url" \| "url:from=<来源路径>"}}`；取值路径可为顶层参数名或穿过数组（`items[].excelFileUrl`，2026-09-16）；派生模式 2026-09-18 |
 | `rules_fields` | object | 算法规则参数设置：`{工具名: 字段名或对象路径}`（2026-09-19 新增；2026-09-22 支持对象嵌套）；空对象 = 不启用 |
@@ -268,6 +277,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 | 字段 | 类型 | 必填 | 约束 |
 |---|---|---|---|
 | `name` | string | ✅ | **全局唯一**；须匹配 `^(?!.*__)[A-Za-z0-9_-]{1,64}$`（会成为运行环境的工具前缀；`__` 是暴露名分隔符，禁止）；首尾空白自动去除 |
+| `title` | string | 可选 | **中文名**（2026-12-18，特性 037）：trim 后 0~40 个字符（按码点）、单行、不得含换行/控制字符；缺省或空串即未配置（`''`）；非法即 `VALIDATION_FAILED` |
 | `allowed_tools` | array | ✅ | **工具白名单**（2026-10-03）：非空字符串数组（该服务的**原始工具名**），trim + 同服务内去重；**缺字段或空数组即 `VALIDATION_FAILED`**——MUST 在创建这一步就问清楚，不留"全部工具放行"的后门（创建后可在 §3.3 调整）。**只校验语法、不校验名字是否存在**（判据见下） |
 | 其余字段 | — | — | 见 §3.3 |
 
@@ -281,7 +291,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 3. 走一遍探测的**收益**：管理员据此在界面上勾选白名单（工具清单来自 §3.9）。
 
 **前端交互（2026-10-03 改版）**：本端点由**新建弹窗**调用，弹窗为**两步**：
-① 基本信息（`name` / `description` / `transport` / `url` 或 `command`）→ 调 §3.9 探测 →
+① 基本信息（`name` / `title` / `description` / `transport` / `url` 或 `command`）→ 调 §3.9 探测 →
 ② 从探测到的工具里**多选**（**默认不勾选，至少选一个**）→ 才提交本端点。
 其余调用配置由服务端补默认（`file_args: {}`、`confirmation: "never"`、`rules_fields: {}`、`headers: {}`），
 创建成功后再到详情页（§3.3）补全。**探测失败或白名单未选 → 弹窗 MUST NOT 关闭**（§0.5 原则 ④），
@@ -309,6 +319,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 
 | 字段 | 类型 | 必填 | 约束 |
 |---|---|---|---|
+| `title` | string | 可选 | **中文名**（2026-12-18，特性 037）：trim 后 0~40 字、单行、不得含控制字符，否则 `VALIDATION_FAILED`。**语义与 `headers` 同口径：缺省 = 沿用存量（旧客户端编辑不丢中文名），提供 = 全量替换（`""` 即清空）**。随部署物化进 `MCP.json`（非空才写） |
 | `description` | string | ✅ | **用途描述**（供卡片展示，满足 `FR-006`；可为空串） |
 | `transport` | string | ✅ | `http` \| `stdio`；**接受别名 `streamable-http`（含 `streamable_http`/大小写变体），响应与落盘统一为 `http`**（2026-09-16） |
 | `url` | string | 条件 | `transport=http` 时**必填**，且须为 `http(s)://` 绝对地址；`stdio` 时**丢弃**（与 http 丢弃 `command`/`args` 对称） |
@@ -651,6 +662,7 @@ MUST NOT 读取容器编排声明或容器运行状态。
 | `next_action_hints_count` | number | ➖ | **运行环境开关（参数）** | 开关开启时**每轮最多几条**提示（007）：`1~6` 的整数，缺省 `3`；**与开关同进同出**——仅开关开启时物化进 frontmatter，关闭态不写该键 |
 | `intent_focus` | boolean | ➖ | **运行环境开关** | 意图聚焦（013）：开启后该数字人每轮对话在调主模型**之前**先做一次意图判定。缺省 `false`；**仅 `true` 时**物化进 frontmatter；与 `next_action_hints` **互相独立** |
 | `intent_focus_depth` | number | ➖ | **运行环境开关（参数）** | 聚焦阶数（**019**）：意图聚焦开启后按本体对象关系做几跳**单向**发散（上游进聚焦提示、下游进下一步动作卡片）。`0~2` 的整数，缺省 `0`（= 只聚焦本身，等价于 016 行为）；**仅开启且非 0 时**物化进 frontmatter；关闭时数值保留但不写键 |
+| `intent_focus_mode` | `'non_llm' \| 'llm'` | ➖ | **运行环境开关** | 意图聚焦模式（**039**）：`non_llm` = 当前 Laya 判定模式（缺省、存量兼容），`llm` = LLM 语义聚焦模式。缺省 `'non_llm'`；保存期对非枚举值**拒绝式**返回 `VALIDATION_FAILED`，读取期对缺失/非法值**归一**为 `'non_llm'`；**仅 `intent_focus === true && intent_focus_mode === 'llm'` 时**物化进 frontmatter（写 `intent_focus_mode: llm`），其余组合不写该键；意图聚焦关闭时值保留、控件可见但置灰。详见 `specs/039-intent-focus-llm-mode/contracts/admin-soul-intent-focus-mode.md` |
 | `input_rewrite` | boolean | ➖ | **运行环境开关** | 输入重写（**027**）：与「意图聚焦」逻辑与——两者皆开时，每轮先做一次指代判断，命中则用本轮模型把输入改写为自洽文本（≤100 字）**仅用于意图聚焦计算**，发给模型的仍是原话。缺省 `false`；**仅 `intent_focus === true && input_rewrite === true` 时**物化进 frontmatter |
 | `term_normalize` | boolean | ➖ | **运行环境开关** | 术语替换（**027**，位置在意图聚焦配置区）：与「意图聚焦」逻辑与——两者皆开时才执行 `POST /api/term-normalize` 的替换预检。缺省 `false`；**仅 `intent_focus === true && term_normalize === true` 时**物化进 frontmatter |
 | `task_planning` | boolean | ➖ | **运行环境开关** | 任务规划（**028**，位置在意图聚焦配置区）：与「意图聚焦」逻辑与——两者皆开时，该数字人每轮对话先产出 1~3 步计划再逐步收窄可用工具执行。缺省 `false`；**仅 `intent_focus === true && task_planning === true` 时**物化进 frontmatter；与 `next_action_hints` **互斥**（2026-11-30，见下） |
@@ -660,9 +672,10 @@ MUST NOT 读取容器编排声明或容器运行状态。
 - `intent_focus` 与 `next_action_hints` **同一口径**：键缺失 = `false`（013 之前的存档照常打开与保存）；非布尔 → `VALIDATION_FAILED`；关闭态不写该键（部署零残留）；
 - `intent_focus_depth` **同样拒绝式**：键缺失 = `0`（019 之前的存档照常打开与保存）；`null` / 小数 / 越界（`<0` 或 `>2`）/ 非数字 → `VALIDATION_FAILED`（不做 round / clamp）；意图聚焦关闭时**数值仍被保留**（管理台置灰、不回退），只是不写进产物；阶数为 `0` 与关闭态产物**逐字一致**（都不写键）；
 - `input_rewrite` / `term_normalize`（**027**）与 `intent_focus` **同一口径**：键缺失 = `false`（027 之前的存档照常打开与保存）；非布尔 → `VALIDATION_FAILED`；**意图聚焦关闭时值仍被保留**（管理台复选框置灰、不清空，再次开启即恢复），只是不写进产物；物化条件为"聚焦开关与该开关**皆为真**"，其余组合**不写键**（部署零残留）；
+- `intent_focus_mode`（**039**）**拒绝式校验**：键缺失 = `'non_llm'`（039 之前的存档照常打开与保存）；合法值仅 `'non_llm'` / `'llm'`，`null` / 其它字符串（如 `'LLM'`）/ 数字 / 布尔 / 对象 / 数组 → `VALIDATION_FAILED`（不隐式转换）；**意图聚焦关闭时值仍被保留**（管理台单选组可见但置灰、不清空，再次开启即恢复）；物化条件为 `intent_focus === true && intent_focus_mode === 'llm'`（写 `intent_focus_mode: llm`），其余组合**不写键**（存量 `non_llm` 产物字节不变）；读取归一（存量缺键或手改非法值）收敛为 `'non_llm'` 且不改写磁盘；
 - 「术语替换」控件旁 MUST 提供**固定说明文案**（含义：仅当该数字人拥有本体术语映射集时，开启本功能才会生效）；平台不做实时检测、不因缺失映射而禁用控件（**027** / **018** 契约）；
 - `next_action_hints` 与 `task_planning` **互斥**（2026-11-30）：两者**不得同时为真**——同开时平台 MUST **拒绝式**返回 `VALIDATION_FAILED`（MUST NOT 静默剔除其一）；管理台 MUST 以「勾选其一即自动关闭另一个」实现并写明互斥；读取归一化时存量同真文档 MUST 收敛为**任务规划优先**（`next_action_hints` 按 `false` 呈现）；物化 MUST 只写其中一个键；运行环境规划开启时下一步提示整体不生效（不追加收尾指令、不产卡片）。对偶条文见 `specs/028-task-planning/spec.md` FR-038 与 `specs/007-next-action-hints/spec.md` FR-036；
-- 响应中**恒有这七个键**（读取归一化时缺省补 `false` / `3` / `false` / `0` / `false` / `false` / `false`）；
+- 响应中**恒有这八个键**（读取归一化时缺省补 `false` / `3` / `false` / `0` / `non_llm` / `false` / `false` / `false`）；
 - **对模型行为零影响**：它们只进 frontmatter，正文（System Prompt）在开 / 关两态逐字一致（`FR-035` / `FR-034`）。运行环境侧的读取、生成与端点口径见 `runtime-api-delta.md` §16、§21；指代改写的运行期契约见 `specs/027-intent-focus-query-rewrite/contracts/intent-focus-rewrite.md`。
 
 **错误码**：`ADM_AGENT_NOT_FOUND`（复用 `AGENT_NOT_FOUND` 语义，因属平台自有命名空间故加前缀；**同名不同义的情况在本契约中不存在**）

@@ -70,6 +70,7 @@ describe('POST /api/admin/mcp/services（新建）', () => {
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({
       name: 'ocr',
+      title: '',
       description: 'OCR 识别服务',
       transport: 'http',
       url: OCR_URL,

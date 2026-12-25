@@ -54,6 +54,21 @@ describe('needsDataUpload', () => {
     expect(needsDataUpload(undefined)).toBe(false)
   })
 
+  it('临时空间附带「后台产出」子目录仍按扁平空间处理，不参与数据准备空态', () => {
+    const tmp = flatSpace('临时空间')
+    tmp.dirs.push({
+      dir: '临时空间/后台产出',
+      label: '后台产出',
+      deletable: true,
+      files: [],
+      fields: [],
+      upload_extensions: [],
+      predefined: false,
+    })
+
+    expect(needsDataUpload([tmp])).toBe(false)
+  })
+
   it('只有预定义目录 → 不提示（避免把用户引向规则目录）', () => {
     expect(needsDataUpload([prepSpace([dir('算法规则', [], true)])])).toBe(false)
   })

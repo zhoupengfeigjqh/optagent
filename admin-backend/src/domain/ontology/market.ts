@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ApiError } from '../api-error.js';
 import { ERROR_CODES } from '../error-codes.js';
+import { resolveMarketOntologyDir } from '../onto-market-layout.js';
 import { parseOntologyMetadata, type OntologyMetadata } from './metadata.js';
 import {
   MAX_ONTOLOGY_BYTES,
   ONTOLOGY_FILE,
   SECURITIES_FILE,
-  assertSafeSegment,
   contentHash,
   type OntologyStore,
   type OntologyWriteResult,
@@ -74,8 +74,9 @@ function scanMarketOntologies(root: string): OntologyMarketItem[] {
       if (!ontologyEntry.isDirectory()) continue;
       if (ontologyEntry.name.startsWith('.') || ontologyEntry.name === '__pycache__') continue;
       const base = { scenario: scenarioEntry.name, ontology_dir: ontologyEntry.name };
-      const dir = path.join(scenarioDir, ontologyEntry.name);
       try {
+        // optonto 的本体正文位于生效版本目录；旧布局（无 active_version）沿用本体根目录
+        const { dir } = resolveMarketOntologyDir(root, scenarioEntry.name, ontologyEntry.name);
         const file = path.join(dir, ONTOLOGY_FILE);
         if (!fs.existsSync(file)) {
           throw invalid(`本体目录缺少 ${ONTOLOGY_FILE}`);
@@ -160,23 +161,18 @@ export function readMarketOntology(root: string | null, ref: OntologyMarketRef):
   if (root === null || root === '') {
     throw invalid('未配置 ONTO_MARKET_DIR（本体市场目录），无法读取本体');
   }
-  assertSafeSegment('场景名', ref.scenario);
-  assertSafeSegment('本体目录名', ref.ontology_dir);
-  const dir = path.join(root, ref.scenario, ref.ontology_dir);
-  const resolvedRoot = path.resolve(root);
-  if (!path.resolve(dir, ONTOLOGY_FILE).startsWith(resolvedRoot + path.sep)) {
-    throw invalid(`路径越界（本体市场目录之外）：${ref.scenario}/${ref.ontology_dir}`);
-  }
+  const { dir, version } = resolveMarketOntologyDir(root, ref.scenario, ref.ontology_dir);
+  const label = `${ref.scenario}/${ref.ontology_dir}${version === null ? '' : `@${version}`}`;
   const file = path.join(dir, ONTOLOGY_FILE);
   if (!fs.existsSync(file)) {
-    throw invalid(`本体市场里没有该本体：${ref.scenario}/${ref.ontology_dir}/${ONTOLOGY_FILE}`);
+    throw invalid(`本体市场里没有该本体：${label}/${ONTOLOGY_FILE}`);
   }
   const { content, size } = readFileChecked(file);
   const metadata = parseOntologyMetadata(content);
   const securitiesFile = path.join(dir, SECURITIES_FILE);
   if (!fs.existsSync(securitiesFile)) {
     throw invalid(
-      `本体市场里缺少该本体的 ${SECURITIES_FILE}（行为安全管控为必需文件）：${ref.scenario}/${ref.ontology_dir}`,
+      `本体市场里缺少该本体的 ${SECURITIES_FILE}（行为安全管控为必需文件）：${label}`,
     );
   }
   const securities = readFileChecked(securitiesFile);

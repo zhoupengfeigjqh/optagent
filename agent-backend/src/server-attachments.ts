@@ -6,11 +6,13 @@ import { IntentFocusStore } from './domain/intent-focus/store.js';
 import { NextActionsStore } from './domain/next-actions.js';
 import {
   intentFocusDepth,
+  intentFocusMode,
   isInputRewriteEnabled,
   isIntentFocusEnabled,
   resolveNextActionsConfig,
 } from './domain/soul.js';
 import type { LlmProvider } from './infra/llm/llm-provider.js';
+import { createFocusLlm } from './infra/focus-llm.js';
 import { LayaClient } from './infra/laya-client.js';
 import { createRewriteLlm } from './infra/rewrite-llm.js';
 import { createThrottledWarn } from './logging.js';
@@ -55,7 +57,8 @@ export function buildAttachments(deps: ServerAttachmentsDeps): ServerAttachments
   const intentFocus: IntentFocusPort = new IntentFocusRunner({
     root,
     ...(focusConfig ? { config: focusConfig } : {}),
-    ...(focusConfig
+    // 039：缺少 Laya `base_url`（纯 LLM 部署）不建 client；`non_llm` 模式按 unconfigured 降级
+    ...(focusConfig && focusConfig.baseUrl
       ? {
           client: new LayaClient({
             baseUrl: focusConfig.baseUrl,
@@ -72,11 +75,17 @@ export function buildAttachments(deps: ServerAttachmentsDeps): ServerAttachments
     isEnabled: (userId, agentName) =>
       isIntentFocusEnabled(root, userId, agentName, focusSwitchWarn),
     getDepth: (userId, agentName) => intentFocusDepth(root, userId, agentName, focusSwitchWarn),
+    getMode: (userId, agentName) => intentFocusMode(root, userId, agentName, focusSwitchWarn),
     isRewriteEnabled: (userId, agentName) =>
       isInputRewriteEnabled(root, userId, agentName, focusSwitchWarn),
     // 027：改写素材只读 history.jsonl 正文；历史读取失败在阶段内部降级为"只有当前输入"
     ...(deps.readHistory ? { readHistory: deps.readHistory } : {}),
     rewriteLlm: createRewriteLlm({
+      llm: deps.llm,
+      ...(deps.providerFor ? { providerFor: deps.providerFor } : {}),
+    }),
+    // 039：LLM 聚焦与主对话/改写同源 provider（模型覆盖同样经 providerFor）
+    focusLlm: createFocusLlm({
       llm: deps.llm,
       ...(deps.providerFor ? { providerFor: deps.providerFor } : {}),
     }),

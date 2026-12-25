@@ -1,0 +1,22 @@
+{
+  "servers": [
+    {
+      "name": "wave-decision",
+      "transport": "http",
+      "title": "波次决策",
+      "description": "波次预切分、动态任务优先级排序和基于实时反馈的拥堵动态调控",
+      "url": "http://localhost:8106/mcp",
+      "file_args": {
+        "wave_decision": {
+          "excel_url": "url"
+        }
+      },
+      "allowed_tools": [
+        "wave_decision"
+      ],
+      "tool_labels": {
+        "wave_decision": "波次决策计算"
+      }
+    }
+  ]
+}

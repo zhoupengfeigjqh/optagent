@@ -4,6 +4,7 @@ import type { AppContext } from '../context.js';
 import { getAgentDetail, listAgents } from '../domain/agent-catalog.js';
 import { resolveAgentScope } from '../domain/agent-scope.js';
 import { AgentConfigError, loadAgentConfig } from '../domain/agent-instance.js';
+import { toMcpSnapshotItem, type McpServerSnapshotView } from '../domain/mcp-capability.js';
 import { getCurrentUser } from '../domain/current-user.js';
 import { migrateUserDataLayout } from '../domain/data-migration.js';
 import { ensureAgentDataDirs, userAgentsDir } from '../domain/dirs.js';
@@ -14,6 +15,32 @@ import { ApiError } from '../server.js';
 
 export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void {
   const catalogLogger = createThrottledWarn(ctx.loggers.logger, 'agent.config.invalid');
+
+  /**
+   * 037：能力快照项构造（唯一投影入口）。只读内存缓存，绝不发起 `tools/list`。
+   */
+  const buildSnapshotServers = (
+    userId: string,
+    agentName: string,
+    instance: ChatAgent | undefined,
+  ): McpServerSnapshotView[] => {
+    let bundle: ReturnType<typeof loadAgentConfig>;
+    try {
+      bundle = loadAgentConfig(path.join(userAgentsDir(ctx.config.optAgentRoot, userId), agentName));
+    } catch (err) {
+      if (err instanceof AgentConfigError) {
+        throw new ApiError(404, 'AGENT_NOT_FOUND', `数字人不存在或配置损坏：${agentName}`);
+      }
+      throw err;
+    }
+    return bundle.mcpServers.map((s) =>
+      toMcpSnapshotItem(
+        s,
+        instance ? instance.mcpStatusOf(s.name) : 'unknown',
+        instance?.mcpCachedToolsOf?.(s.name),
+      ),
+    );
+  };
 
   const mcpSnapshot = (userId: string) => {
     const selected = ctx.currentAgent.current(userId);
@@ -31,11 +58,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void
     const instance = ctx.pool.get(selected) as ChatAgent | undefined;
     return {
       agent_name: selected.agentName,
-      mcp_servers: detail.mcp_servers.map((s) => ({
-        name: s.name,
-        transport: s.transport,
-        status: instance ? instance.mcpStatusOf(s.name) : 'unknown',
-      })),
+      mcp_servers: buildSnapshotServers(userId, selected.agentName, instance),
     };
   };
 
@@ -66,6 +89,14 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void
     const { name } = req.params as { name: string };
     const detail = getAgentDetail(ctx.config.optAgentRoot, userId, name, catalogLogger);
     if (!detail) throw new ApiError(404, 'AGENT_NOT_FOUND', `数字人不存在或配置损坏：${name}`);
+    // 当前数字人且实例已在池：合并实时连接状态与已发现工具（与快照逐字段一致）
+    const selected = ctx.currentAgent.current(userId);
+    if (selected && selected.agentName === name) {
+      const instance = ctx.pool.get(selected) as ChatAgent | undefined;
+      if (instance) {
+        detail.mcp_servers = buildSnapshotServers(userId, name, instance);
+      }
+    }
     return detail;
   });
 
@@ -124,6 +155,9 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: AppContext): void
         (ctx.pool.get(selected) as ChatAgent | undefined) ??
         (await ctx.getOrCreateAgent({ userId, agentName: selected.agentName }));
       ready = await instance.mcpReady(ctx.config.mcpConnectTimeoutMs);
+      // 037：预热同时提前发现工具清单（服务端 title/说明进入缓存后经 onToolsDiscovered 补推快照），
+      // 避免能力全景弹窗在首轮对话前只能展示配置态/英文工具名
+      instance.prefetchTools?.();
     } catch (err) {
       ctx.loggers.logger.warn(
         { err, event: 'mcp.warm.failed', user_id: userId, agent_name: selected.agentName },

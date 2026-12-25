@@ -444,3 +444,11 @@
 - **留档字段变更**：`rewrite_score` 删除，新增 `rewrite_keyword`（命中的配置词，非用户原文）；`rewrite_reason`
   枚举改为 `first_turn` / `history_failed` / `no_keywords` / `no_keyword` / `budget_exhausted` /
   `llm_failed` / `empty_output` / `no_change`（`drift` 已于同日删除）。存量记录不迁移（旧行保留 `rewrite_score`）。
+
+## 修订记录 — 2026-12-22：039 意图聚焦 LLM 模式口径同步
+
+- **时序不变**：LLM 模式沿用「术语替换（发送前确认）→ 输入改写（若开启）→ 聚焦计算」顺序；
+  LLM 模式 step1/step2 的 `query` 为改写后的 `focusState`（未改写时为原输入尾部 200 字），不重复触发改写或术语替换。
+- **配置块缺失时的行为**：LLM 模式不因缺少 Laya `base_url` / `intent_focus` 配置块判 `unconfigured`；
+  配置块缺失时 rewrite 不触发（`rewrite_keywords` 为空，等于空表 = 永不改写），使用缺省整轮预算 `timeout_ms=30000`。
+- 详见 `specs/039-intent-focus-llm-mode/contracts/agent-intent-focus-llm.md` §2 / §8。

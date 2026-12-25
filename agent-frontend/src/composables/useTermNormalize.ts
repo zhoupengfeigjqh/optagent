@@ -24,7 +24,6 @@ export interface TermReviewPayload {
 
 export interface PendingTermReview {
   original: string
-  normalized: string
   matches: TermMatch[]
 }
 
@@ -75,11 +74,10 @@ export function useTermNormalize(deps: TermNormalizeGateDeps): TermNormalizeGate
       clearTimeout(timer)
     }
 
-    if (!result.applied || result.normalized === input.content) return false
+    if (!result.applied || result.matches.length === 0) return false
 
     pendingTerm.value = {
       original: result.original,
-      normalized: result.normalized,
       matches: result.matches,
     }
     queued = { payload: input.payload, options: input.options }
@@ -91,7 +89,7 @@ export function useTermNormalize(deps: TermNormalizeGateDeps): TermNormalizeGate
     const job = queued
     if (!decision || !job || termSending.value) return
 
-    const replacement = (editedText ?? decision.normalized).trim()
+    const replacement = (editedText ?? decision.original).trim()
     if (useReplacement && replacement === '') return
 
     termSending.value = true

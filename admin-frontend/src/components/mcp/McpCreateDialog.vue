@@ -3,7 +3,8 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useMcpServices } from '../../composables/useMcpServices'
 import {
   MCP_DESCRIPTION_PLACEHOLDER,
-  MCP_HEADERS_HINT,
+  MCP_TITLE_HINT,
+  MCP_TITLE_PLACEHOLDER,
   MCP_NAME_HINT,
   MCP_URL_HINT,
 } from '../../constants/mcp'
@@ -17,7 +18,7 @@ import McpToolPicker from './McpToolPicker.vue'
  * 新建态的请求头说明（与详情页同源，但此处**没有存量**：留空即"不带请求头"，
  * 而非"不修改"——这个差别写在文案里，避免管理员以为留空是沿用某处已有配置）。
  */
-const CREATE_HEADERS_HINT = `${MCP_HEADERS_HINT}。需要访问令牌的服务（如本体侧「自建发布」的 X-MCP-Token）填在此处，否则连接与创建都会 401。`
+const CREATE_HEADERS_HINT = `需要访问令牌的服务（如本体侧「自建发布」的 X-MCP-Token）填在此处，否则连接与创建都会 401。`
 
 const props = defineProps<{ open: boolean }>()
 
@@ -35,6 +36,7 @@ let restoreFocusTo: HTMLElement | null = null
 
 const step = ref<'basics' | 'tools'>('basics')
 const name = ref('')
+const title = ref('')
 const description = ref('')
 const transport = ref<'http' | 'stdio'>('http')
 const url = ref('')
@@ -48,6 +50,7 @@ const localError = ref<string | null>(null)
 function reset(): void {
   step.value = 'basics'
   name.value = ''
+  title.value = ''
   description.value = ''
   transport.value = 'http'
   url.value = ''
@@ -156,6 +159,7 @@ async function submitCreate(): Promise<void> {
 
   const saved = await m.createService({
     name: name.value.trim(),
+    title: title.value,
     description: description.value,
     transport: transport.value,
     ...(transport.value === 'http'
@@ -218,7 +222,19 @@ onBeforeUnmount(() => {
             type="text"
             :placeholder="MCP_NAME_HINT"
           />
-          <span class="field__hint">{{ MCP_NAME_HINT }}；创建后不可改名。</span>
+          <span class="field__hint">名称创建后不可更改。</span>
+        </label>
+
+        <label class="field" for="mcp-create-title-input">
+          <span class="field__label">中文名</span>
+          <input
+            id="mcp-create-title-input"
+            v-model="title"
+            type="text"
+            data-test="title"
+            :placeholder="MCP_TITLE_PLACEHOLDER"
+          />
+          <span class="field__hint">{{ MCP_TITLE_HINT }}</span>
         </label>
 
         <label class="field" for="mcp-create-description">

@@ -53,6 +53,8 @@ const TABS = [
 ]
 
 const name = computed(() => props.service?.name ?? props.openedName)
+const aliasTitle = computed(() => (props.service?.title ?? '').trim())
+const heading = computed(() => aliasTitle.value || name.value)
 /** 动作区在"加载中"也要渲染（只是禁用）：避免按钮在数据到达时突然出现造成布局跳动 */
 const showActions = computed(() => props.service !== null || props.loading)
 
@@ -126,7 +128,16 @@ async function confirmDelete(): Promise<void> {
     <header class="mcp-detail__header">
       <div class="mcp-detail__heading">
         <button type="button" class="btn" @click="emit('back')">← 返回列表</button>
-        <h2 id="mcp-detail-title" class="mcp-detail__title">{{ name }}</h2>
+        <h2 id="mcp-detail-title" class="mcp-detail__title">
+          {{ heading }}
+          <span
+            v-if="aliasTitle"
+            class="mcp-detail__alias mono"
+            data-test="title-alias"
+          >
+            {{ name }}
+          </span>
+        </h2>
       </div>
 
       <div v-if="showActions" class="mcp-detail__actions">
@@ -235,6 +246,12 @@ async function confirmDelete(): Promise<void> {
   gap: var(--space-2);
   margin: var(--space-2) 0 0;
   font-size: var(--font-size-lg);
+}
+
+.mcp-detail__alias {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
 }
 
 .mcp-detail__actions {

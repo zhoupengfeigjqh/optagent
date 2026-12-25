@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../src/config';
 import type { AppContext } from '../../src/context.js';
 import { agentDir } from '../../src/domain/dirs.js';
@@ -17,7 +17,15 @@ let app: FastifyInstance;
 
 interface McpSnapshot {
   agent_name: string | null;
-  mcp_servers: Array<{ name: string; transport: string; status: string }>;
+  mcp_servers: Array<{
+    name: string;
+    transport: string;
+    status: string;
+    title: string;
+    description: string;
+    tool_count: number | null;
+    tools: Array<{ name: string; label: string; description: string }>;
+  }>;
 }
 
 /**
@@ -121,5 +129,35 @@ describe('POST /api/agents/current/mcp/warm —— 显式唤醒 MCP 建连', () 
     const got = (await readMcp()).json() as McpSnapshot;
 
     expect(got).toEqual(posted);
+  });
+
+  it('快照项携带能力字段：旧配置缺省 title/description 为空串，未配置白名单且无缓存 → tool_count=null', async () => {
+    const body = (await readMcp()).json() as McpSnapshot;
+    expect(body.mcp_servers[0]).toMatchObject({
+      title: '',
+      description: '',
+      tool_count: null,
+      tools: [],
+    });
+  });
+
+  it('预热后主动触发工具清单预取：连接后服务端工具标题/说明才能进入快照（037）', async () => {
+    const prefetchTools = vi.fn();
+    const fake = {
+      key: { userId: USER, agentName: AGENT },
+      activeThreads: 0,
+      lastActiveAt: Date.now(),
+      dispose: () => undefined,
+      mcpStatusOf: () => 'connected' as const,
+      mcpCachedToolsOf: () => undefined,
+      mcpReady: async () => true,
+      prefetchTools,
+    } as unknown as ChatAgent;
+    ctx().pool.put(fake);
+
+    const res = await warm();
+
+    expect(res.statusCode).toBe(200);
+    expect(prefetchTools).toHaveBeenCalledTimes(1);
   });
 });

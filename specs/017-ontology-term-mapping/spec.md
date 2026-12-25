@@ -38,8 +38,10 @@
 | **来源概念（Concept）** | `ontology.yaml` 的 `concepts[]` 条目，判定只使用 `terms[]` 与 `title`。 |
 
 **合并口径**：同一 term 的值按 `concepts[]` 的出现顺序追加；同一 concept 的 `title` 重复出现时**只保留一次**
-（不生成本体内部的自我重复）；分隔符固定为 `或`（不含空格）。
-**位置口径**：与 `ontology.yaml` / `securities.yaml` **同目录**，不另建目录、不合并多本体。
+（不生成本体内部的自我重复）；分隔符固定为 `；`（全角分号，不含空格）。**跨本体合并**：按
+场景名 → 本体名排序各单本体表，再按同名 key 的值首次出现顺序追加并去重（2026-12-22 起在部署期完成）。
+**位置口径**：合并表落盘 `ontology/term_mapping.json`（数字人目录下 `ontology/` 根层）；单本体目录
+`ontology/{场景}/{本体}/` 只保留 `ontology.yaml` / `securities.yaml`，**不再生成单本体术语字典**。
 **编码口径**：UTF-8；`JSON.stringify(obj, null, 2)` + 末尾换行（与仓库其余 `.json` 产物一致）。
 
 ---
@@ -50,15 +52,15 @@
 
 | 编号 | 需求 | 验收 |
 |---|---|---|
-| **FR-001** | 部署时 MUST 为**每个被引用的本体**生成一份 `term_mapping.json`，落盘路径 MUST 为 `ontology/{场景}/{本体}/term_mapping.json`，与 `ontology.yaml` 同目录 | 产物清单断言：每个本体目录下三个文件齐全 |
+| **FR-001** | 部署时 MUST 把该数字人**全部关联本体**的术语映射合并为**一张表** `ontology/term_mapping.json`（`ontology/` 根层）；MUST NOT 在单本体目录下生成 `term_mapping.json` | 产物清单断言：恰好一份 `ontology/term_mapping.json`，单本体目录只有两个必需文件 |
 | **FR-002** | 内容 MUST 由该本体 `ontology.yaml` 的 `concepts[].terms` 与 `title` 派生：**每个 term 一个键**，value = 对应 concept 的 `title` | 单概念多 term → 多键同值 |
-| **FR-003** | 同一 term 命中多个 concept 时 MUST 合并 value，用 `或` 连接；顺序 MUST 为 `concepts[]` 原序；同一 `title` MUST NOT 重复追加 | `{"供应商信息": "供应商或供应商编号"}` |
+| **FR-003** | 同一 term 命中多个 concept 时 MUST 合并 value，用 `；` 连接；顺序 MUST 为 `concepts[]` 原序；同一 `title` MUST NOT 重复追加 | `{"供应商信息": "供应商；供应商编号"}` |
 | **FR-004** | `terms` 为空数组、缺失或全部为空串的 concept MUST 跳过，不产生任何条目 | `terms: []` 的本体产出 `{}` |
 | **FR-005** | 每次部署 MUST 重新生成并覆盖同名文件；MUST NOT 复用上一次的产物 | 二次部署产物逐字节等于重新计算结果 |
 | **FR-006** | 生成 MUST NOT 阻断部署：YAML 非法、`concepts` 非数组、concept 缺 `title` 等情形一律降级为"该本体空字典 / 该条跳过"，并写入结构化 warning 日志 | 坏 YAML → 部署成功、该文件为 `{}`、日志含事件名 |
 | **FR-007** | `term_mapping.json` MUST NOT 反向写回平台；MUST NOT 改动 `ontology.yaml` / `securities.yaml` 的字节 | 两个本体文件与库内快照逐字节一致 |
 | **FR-008** | 平台侧 API MUST NOT 新增或变更端点、请求/响应字段；本体库 MUST 继续保持"不解析 concepts、不提供编辑端点" | 契约文档零变更（仅 `data-model` 产物布局补一行） |
-| **FR-009** | 一个数字人关联多个本体时 MUST 各自生成一份，MUST NOT 合并成全局字典 | 两个本体 → 两份独立文件 |
+| **FR-009** | 一个数字人关联多个本体时 MUST 合并为一张表（跨本体同名 term 的 value 用 `；` 合并去重，顺序为场景名 → 本体名 → 本体内原序），不同数字人之间 MUST NOT 合并 | 两个本体同 term → 单文件且 value 合并 |
 
 ### 关键技术需求
 
@@ -87,7 +89,8 @@
 - **concept 缺 `title` 或为空串**：该 concept 的 terms 全部跳过，汇总一条 warning。
 - **`terms` 内含非字符串 / 空串**：跳过该项，其余照常。
 - **同一 concept 内重复 term**：只产生一个键（同 title 合并后仍是一个值）。
-- **term 命中多个 concept**：value 合并，顺序按 concepts 原序。
+- **term 命中多个 concept**：value 合并，顺序按 concepts 原序；跨本体命中同理，按场景名 → 本体名排序后合并去重。
+- **单本体目录下存在历史遗留的 `term_mapping.json`**：新部署产物不再生成，运行侧只读 `ontology/term_mapping.json`。
 - **同一 term 大小写 / 空白差异**：按去首尾空白后的原文比较，不做大小写归一（中文场景为主）。
 - **本体库文件在部署中被改动**：按本轮读取到的快照生成，不重试。
 - **部署回滚**：`term_mapping.json` 与其他产物同属一次目录级原子替换，回滚后不会留下旧字典。
@@ -96,7 +99,7 @@
 
 ## 成功标准
 
-- **SC-001**：被引用的本体中，`term_mapping.json` 存在率 **100%**（含 `{}` 的空字典）。
+- **SC-001**：关联了本体的数字人目录中，`ontology/term_mapping.json` 存在率 **100%**（含 `{}` 的空字典），且单本体目录下不出现 `term_mapping.json`。
 - **SC-002**：条目正确率 **100%**：每个键都来自某个 concept 的 `terms`，value 均为该 concept 的 `title`；无凭空生成项。
 - **SC-003**：同 term 多义合并正确率 **100%**（顺序、分隔符、去重三处断言）。
 - **SC-004**：空 terms 的本体产出 `{}` 的比例 **100%**，且不视为失败。
@@ -109,8 +112,8 @@
 
 | 侧 | 结论 |
 |---|---|
-| `admin-backend` | **需要改动**：新增 `domain/ontology/term-mapping.ts`；`domain/deploy/materialize.ts` 在同一本体循环内多产出一个文件；`MaterializeContext` 增加可选 `logger`。 |
-| `agent-backend` | **本期无改动**：文件只是躺在 `ontology/{场景}/{本体}/` 下，运行环境现有链路不读取它（016 只读 `ontology.yaml`）。聊天区消费另立需求。 |
+| `admin-backend` | **需要改动**：新增 `domain/ontology/term-mapping.ts`（2026-12-22 扩展跨本体合并）；`domain/deploy/materialize.ts` 在本体循环后输出单张合并表 `ontology/term_mapping.json`；`MaterializeContext` 增加可选 `logger`。 |
+| `agent-backend` | **运行侧只读合并表**：`domain/term-normalize/tables.ts` 读取 `ontology/term_mapping.json`（2026-12-22 起不再扫描单本体目录）。 |
 | `frontend` / `admin-frontend` | **无改动**：不展示、不请求。 |
 | 契约文档 | `data-model.md` §8 的产物布局与映射表补一行；`contracts/admin-api.md` **无端点变更**（部署请求/响应不含产物清单） |
 | 数据流方向 | **不破坏**：仍是"平台 → 运行环境"单向、以数字人为单位的整体覆盖 |
@@ -150,3 +153,11 @@
   理由：同 term 对应的多个 `title` 是同一概念在本体里的不同叫法（"任选其一"），不是并列陈述；
   且 018 的跨本体合并同样用 `或`，两层口径统一后聊天侧无需再区分。涉及 FR-003、合并口径、
   单测断言与 `specs/001/data-model.md` 的产物说明。
+- 2026-12-22（用户要求恢复分号分隔）：同名 key 的 value 合并分隔符由 **`或`** 改为全角 `；`。
+  理由：用户明确要求 `key：value` 中多值用 `；` 分割、不再用 `或`。涉及 017 生成侧
+  （`admin-backend` 的 `term-mapping.ts`）与 018 跨本体合并侧（`agent-backend` 的 `tables.ts`）
+  同步修改，单测断言、`specs/018` 口径与 `specs/001/data-model.md` 同步更新。
+- 2026-12-22（用户要求跨本体合并为一张表）：由"每本体各一份 `ontology/{场景}/{本体}/term_mapping.json`"
+  改为"部署时把该数字人全部关联本体合并为单张表 `ontology/term_mapping.json`"，单本体目录不再保留术语字典。
+  合并顺序为场景名 → 本体名排序；跨本体同名 term 的值用 `；` 合并去重。运行侧 `loadTermTable()` 同步改为只读该合并表。
+  涉及 FR-001 / FR-009、合并口径、位置口径、边界情况与 `specs/001/data-model.md`。

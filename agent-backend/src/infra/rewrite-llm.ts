@@ -58,6 +58,10 @@ export function createRewriteLlm(deps: RewriteLlmDeps): RewriteLlm {
             text += event.delta;
             continue;
           }
+          if (event.type === 'done') {
+            req.onUsage?.(event.usage);
+            continue;
+          }
           if (event.type === 'error') {
             // 流内错误事件不是异常，必须显式折成失败（否则会当成"空输出"）
             throw new RewriteLlmError('llm_failed', event.message || event.code);

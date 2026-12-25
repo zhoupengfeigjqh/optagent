@@ -213,6 +213,14 @@ export class RunFinalizer {
     }
   }
 
+  /**
+   * 仅记用量（不落消息、不广播）：本轮未进入 `done/error/aborted` 收尾，
+   * 但已发生辅助 LLM 调用（如聚焦/改写）的失败路径使用。
+   */
+  recordUsageOnly(turn: FinalizeTurn, agentName: string, usage: UsageInfo): void {
+    this.recordUsage(turn, agentName, usage);
+  }
+
   /** 用量记在**本轮实际使用的数字人**名下（009 下恒等于会话归属：会话归属不可变更） */
   private recordUsage(turn: FinalizeTurn, agentName: string, u: UsageInfo): void {
     this.deps.usage.record({

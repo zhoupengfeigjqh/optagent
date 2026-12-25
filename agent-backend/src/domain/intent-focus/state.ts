@@ -52,6 +52,8 @@ export type DispositionInput =
   | { kind: 'skipped'; reason: string }
   | { kind: 'unconfigured'; reason: string }
   | { kind: 'failed'; reason: string }
+  | { kind: 'empty'; reason: string }
+  | { kind: 'degraded'; reason: string }
   | {
       kind: 'ok';
       skillCount: number;
@@ -63,7 +65,29 @@ export const EMPTY_REASON = {
   noSkills: 'no_skills',
   noFocusableSkills: 'no_focusable_skills',
   belowThreshold: 'below_threshold',
+  // 039：LLM 模式早退原因码
+  llmNoSkill: 'llm_no_skill',
+  llmNoConceptCandidates: 'llm_no_concept_candidates',
+  llmNoConcept: 'llm_no_concept',
+  llmNoCapability: 'llm_no_capability',
 } as const;
+
+/** 039：LLM 模式空结果原因码集合 */
+export const LLM_EMPTY_REASONS: ReadonlySet<string> = new Set([
+  EMPTY_REASON.llmNoSkill,
+  EMPTY_REASON.llmNoConceptCandidates,
+  EMPTY_REASON.llmNoConcept,
+  EMPTY_REASON.llmNoCapability,
+]);
+
+/** 039：LLM 模式降级原因码集合 */
+export const LLM_DEGRADED_REASONS: ReadonlySet<string> = new Set([
+  'llm_skill_failed',
+  'llm_concept_failed',
+  'llm_bad_json',
+  'llm_aborted',
+  'llm_budget_exhausted',
+]);
 
 export interface DispositionResult {
   disposition: IntentFocusDisposition;
@@ -83,6 +107,10 @@ export function decideDisposition(input: DispositionInput): DispositionResult | 
     case 'unconfigured':
       return { disposition: 'unconfigured', reason: input.reason };
     case 'failed':
+      return { disposition: 'degraded', reason: input.reason };
+    case 'empty':
+      return { disposition: 'empty', reason: input.reason };
+    case 'degraded':
       return { disposition: 'degraded', reason: input.reason };
     case 'ok':
       if (input.skillCount === 0) return { disposition: 'empty', reason: EMPTY_REASON.noSkills };

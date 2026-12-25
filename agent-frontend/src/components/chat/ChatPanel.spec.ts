@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyNextSteps } from '../../api/next-steps'
 import type { ErrorInfo, Message } from '../../api/types'
 import ChatPanel from './ChatPanel.vue'
+import McpCapabilityDialog from './McpCapabilityDialog.vue'
 import Composer from './Composer.vue'
 import ComposerToolbar from './ComposerToolbar.vue'
 import TurnRecoveryNotice from './TurnRecoveryNotice.vue'
@@ -583,5 +584,220 @@ describe('034 —— 刷新后未接流的两态提示（US1 / US5）', () => {
 
     expect(wrapper.findComponent(TurnRecoveryNotice).exists()).toBe(false)
     expect(wrapper.findComponent(Composer).props('disabled')).toBe(false)
+  })
+})
+
+describe('037 —— MCP 服务能力全景弹窗（两处入口共用唯一弹窗）', () => {
+  const liveServer = {
+    name: 'jev_agent',
+    transport: 'http',
+    status: 'connected' as const,
+    title: '实时中文名',
+    description: '实时介绍',
+    tool_count: 1,
+    tools: [{ name: 'run_pipeline', label: '启动推演', description: '实时说明' }],
+  }
+  const detailServer = {
+    name: 'jev_agent',
+    transport: 'http',
+    title: '详情中文名',
+    description: '详情介绍',
+    tool_count: 1,
+    tools: [{ name: 'run_pipeline', label: '启动推演', description: '' }],
+  }
+  const currentAgent = {
+    agent_name: 'agent-a',
+    mcp_servers: [detailServer],
+  }
+
+  const ChatHeaderStub = {
+    name: 'ChatHeader',
+    props: { agent: { type: Object, default: null }, mcpServers: { type: Array, default: () => [] } },
+    emits: ['select-mcp'],
+    template: '<button class="test-header-mcp" @click="$emit(\'select-mcp\', mcpServers[0])">头部MCP</button>',
+  }
+  const AgentPanelStub = {
+    name: 'AgentPanel',
+    props: { current: { type: Object, default: null } },
+    emits: ['open-mcp-capability'],
+    template:
+      '<button class="test-agent-mcp" @click="$emit(\'open-mcp-capability\', \'agent-a\', current.mcp_servers[0])">数字人MCP</button>',
+  }
+
+  function setupMcp() {
+    const panel = makePanel()
+    const agents = panel.agents as unknown as {
+      currentAgent: { value: unknown }
+      candidates: { value: unknown[] }
+      mcpServers: { value: unknown[] }
+    }
+    agents.currentAgent.value = currentAgent
+    agents.mcpServers.value = [liveServer]
+    h.panel = panel
+    const wrapper = mount(ChatPanel, {
+      props: { expanded: false },
+      global: {
+        stubs: {
+          ...STUBS,
+          ChatHeader: ChatHeaderStub,
+          AgentPanel: AgentPanelStub,
+        },
+      },
+    })
+    return { wrapper, panel }
+  }
+
+  it('聊天头部点击：立即打开弹窗且不发起网络请求', async () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+    const { wrapper } = setupMcp()
+
+    await wrapper.get('.test-header-mcp').trigger('click')
+    await nextTick()
+
+    expect(wrapper.findAllComponents(McpCapabilityDialog)).toHaveLength(1)
+    const dialog = wrapper.getComponent(McpCapabilityDialog)
+    expect(dialog.get('.base-dialog__title').text()).toBe('实时中文名 能力全景')
+    expect(wrapper.get('.mcp-cap__intro').text()).toBe('实时介绍')
+    expect(wrapper.get('.mcp-cap__section-title').text()).toBe('工具服务')
+    expect(fetchSpy).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('数字人弹窗点击当前数字人的服务：优先采用实时快照（与头部一致）', async () => {
+    const { wrapper } = setupMcp()
+
+    await wrapper.get('.test-agent-mcp').trigger('click')
+    await nextTick()
+
+    expect(wrapper.getComponent(McpCapabilityDialog).get('.base-dialog__title').text()).toBe(
+      '实时中文名 能力全景',
+    )
+    expect(wrapper.get('.mcp-cap__intro').text()).toBe('实时介绍')
+    expect(wrapper.get('.mcp-cap__status').text()).toContain('连接正常')
+  })
+
+  it('切换点击不同服务只保留一个弹窗且内容替换无残留；关闭后弹窗卸载', async () => {
+    const { wrapper, panel } = setupMcp()
+    const agents = panel.agents as unknown as { mcpServers: { value: unknown[] } }
+
+    await wrapper.get('.test-header-mcp').trigger('click')
+    await nextTick()
+    agents.mcpServers.value = [
+      { ...liveServer, name: 'bom_agent', title: '另一个服务', description: '另一段介绍' },
+    ]
+    await nextTick()
+    await wrapper.get('.test-header-mcp').trigger('click')
+    await nextTick()
+
+    expect(wrapper.findAllComponents(McpCapabilityDialog)).toHaveLength(1)
+    const dialog = wrapper.getComponent(McpCapabilityDialog)
+    expect(dialog.get('.base-dialog__title').text()).toBe('另一个服务 能力全景')
+    expect(wrapper.text()).not.toContain('实时中文名')
+
+    await dialog.get('.base-dialog__close').trigger('click')
+    await nextTick()
+    expect(wrapper.findComponent(McpCapabilityDialog).exists()).toBe(false)
+  })
+
+  it('非当前数字人的服务：使用详情数据，状态显示未知', async () => {
+    const panel = makePanel()
+    const agents = panel.agents as unknown as {
+      currentAgent: { value: unknown }
+      candidates: { value: unknown[] }
+      mcpServers: { value: unknown[] }
+    }
+    agents.currentAgent.value = currentAgent
+    agents.mcpServers.value = [liveServer]
+    h.panel = panel
+    const wrapper = mount(ChatPanel, {
+      global: {
+        stubs: {
+          ...STUBS,
+          ChatHeader: ChatHeaderStub,
+          AgentPanel: {
+            ...AgentPanelStub,
+            template:
+              '<button class="test-agent-mcp-other" @click="$emit(\'open-mcp-capability\', \'agent-b\', { name: \'jev_agent\', transport: \'http\', title: \'候选服务\', description: \'候选介绍\', tool_count: null, tools: [] })">其他</button>',
+          },
+        },
+      },
+    })
+    await wrapper.get('.test-agent-mcp-other').trigger('click')
+    await nextTick()
+
+    expect(wrapper.getComponent(McpCapabilityDialog).get('.base-dialog__title').text()).toBe(
+      '候选服务 能力全景',
+    )
+    expect(wrapper.get('.mcp-cap__status').text()).toContain('未知')
+    expect(wrapper.get('.mcp-cap__metric-hint').text()).toBe('未配置工具白名单，连接后可查看')
+  })
+
+  it('弹窗打开期间快照更新：当前数字人的服务内容就地刷新', async () => {
+    const { wrapper, panel } = setupMcp()
+    const agents = panel.agents as unknown as { mcpServers: { value: unknown[] } }
+
+    await wrapper.get('.test-header-mcp').trigger('click')
+    await nextTick()
+    expect(wrapper.getComponent(McpCapabilityDialog).get('.base-dialog__title').text()).toBe(
+      '实时中文名 能力全景',
+    )
+
+    agents.mcpServers.value = [
+      {
+        ...liveServer,
+        status: 'failed',
+        title: '更新后中文名',
+        description: '更新后介绍',
+        tool_count: 1,
+        tools: [{ name: 'run_pipeline', label: '启动推演', description: '更新后说明' }],
+      },
+    ]
+    await nextTick()
+
+    expect(wrapper.findAllComponents(McpCapabilityDialog)).toHaveLength(1)
+    const dialog = wrapper.getComponent(McpCapabilityDialog)
+    expect(dialog.get('.base-dialog__title').text()).toBe('更新后中文名 能力全景')
+    expect(wrapper.get('.mcp-cap__intro').text()).toBe('更新后介绍')
+    expect(wrapper.get('.mcp-cap__card-desc').text()).toBe('更新后说明')
+    expect(wrapper.get('.mcp-cap__status').text()).toContain('连接失败')
+  })
+
+  it('弹窗打开期间快照更新：非当前数字人的详情内容保持不变', async () => {
+    const panel = makePanel()
+    const agents = panel.agents as unknown as {
+      currentAgent: { value: unknown }
+      candidates: { value: unknown[] }
+      mcpServers: { value: unknown[] }
+    }
+    agents.currentAgent.value = currentAgent
+    agents.mcpServers.value = [liveServer]
+    h.panel = panel
+    const wrapper = mount(ChatPanel, {
+      global: {
+        stubs: {
+          ...STUBS,
+          ChatHeader: ChatHeaderStub,
+          AgentPanel: {
+            ...AgentPanelStub,
+            template:
+              '<button class="test-agent-mcp-other" @click="$emit(\'open-mcp-capability\', \'agent-b\', { name: \'jev_agent\', transport: \'http\', title: \'候选服务\', description: \'候选介绍\', tool_count: null, tools: [] })">其他</button>',
+          },
+        },
+      },
+    })
+    await wrapper.get('.test-agent-mcp-other').trigger('click')
+    await nextTick()
+
+    agents.mcpServers.value = [
+      { ...liveServer, title: '后续变化', description: '后续介绍', status: 'connected' },
+    ]
+    await nextTick()
+
+    expect(wrapper.getComponent(McpCapabilityDialog).get('.base-dialog__title').text()).toBe(
+      '候选服务 能力全景',
+    )
+    expect(wrapper.get('.mcp-cap__intro').text()).toBe('候选介绍')
+    expect(wrapper.get('.mcp-cap__status').text()).toContain('未知')
   })
 })

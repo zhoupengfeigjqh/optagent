@@ -1,4 +1,5 @@
 import {
+  PRODUCED_DIR,
   SPACES,
   SPACE_POLICIES,
   SPACE_PREP,
@@ -8,6 +9,7 @@ import {
   type ScenarioField,
 } from './dirs.js';
 import type { FileAccess } from './file-access.js';
+import { META_SUFFIX } from './produced.js';
 
 export interface WorkspaceFileItem {
   filename: string;
@@ -49,8 +51,10 @@ export async function buildWorkspaceView(
 ): Promise<WorkspaceView> {
   const listFiles = async (relPath: string): Promise<WorkspaceFileItem[]> => {
     const entries = await access.list(relPath).catch(() => []);
+    // 后台产出的 `.meta.json` 是内部 sidecar，不作为用户文件暴露（删除产出文件时一并清理）
+    const hideMetaSidecar = relPath === PRODUCED_DIR;
     return entries
-      .filter((e) => !e.isDirectory)
+      .filter((e) => !e.isDirectory && !(hideMetaSidecar && e.name.endsWith(META_SUFFIX)))
       .map((e) => ({ filename: e.name, size: e.size, updated_at: e.modifiedAt }));
   };
 
@@ -58,7 +62,9 @@ export async function buildWorkspaceView(
   for (const space of SPACES) {
     const policy = SPACE_POLICIES[space];
     const subDirs =
-      space === SPACE_PREP ? scenario.dataPrepDirs.map((d) => `${SPACE_PREP}/${d}`) : [space];
+      space === SPACE_PREP
+        ? scenario.dataPrepDirs.map((d) => `${SPACE_PREP}/${d}`)
+        : [space, PRODUCED_DIR];
     const dirs: WorkspaceDirItem[] = [];
     for (const relPath of subDirs) {
       const sub = relPath === space ? undefined : relPath.slice(space.length + 1);

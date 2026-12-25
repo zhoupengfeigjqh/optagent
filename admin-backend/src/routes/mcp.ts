@@ -83,6 +83,7 @@ export function registerMcpRoutes(app: FastifyInstance, ctx: AppContext, deps: M
 
 function toConfigResponse(config: {
   name: string;
+  title: string;
   description: string;
   transport: 'http' | 'stdio';
   url: string | null;
@@ -98,6 +99,7 @@ function toConfigResponse(config: {
 }): Record<string, unknown> {
   return {
     name: config.name,
+    title: config.title,
     description: config.description,
     transport: config.transport,
     url: config.url,

@@ -1,5 +1,6 @@
 import { http } from './http'
 import type { OntologyCandidate } from './ontologies'
+import type { KnowledgeListItem } from './knowledge-types'
 import type {
   AgentDeletionImpact,
   AgentDesign,
@@ -18,6 +19,8 @@ export interface AgentCatalog {
   mcp_services: McpServiceListItem[]
   skills: SkillListItem[]
   ontologies: OntologyCandidate[]
+  /** 全量知识库候选（设计器「知识库」分区；不受知识库列表分页影响） */
+  knowledge_bases: KnowledgeListItem[]
 }
 
 export function getAgentCatalog(): Promise<AgentCatalog> {

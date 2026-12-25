@@ -2,17 +2,31 @@
   "items": [
     {
       "metadata": {
-        "created_at": "2026-07-15 16:05:02",
-        "deployed_version": "v1.0",
+        "created_at": "2026-09-02 22:39:53",
+        "deployed_version": "v1.1",
         "scenario_name": "生产调度",
         "scenario_id": "1",
         "ontology_name": "原材料采购和库存",
         "ontology_id": "1"
       },
-      "ontology_hash": "c9bd604deea21081016f8429031a3f3fd0351114301201e24e2a51c2581920a7",
-      "securities_hash": "8619e229df4cf9395eac24be4ea77c6dc336a0772a2d899c439c421480af0a76",
+      "ontology_hash": "3145262b54ba9bb4cf91880cb06ffa5d2d2694efffc205833e4a5ea1eaf5166b",
+      "securities_hash": "28ccb866a10f25a746913e6d3638504282102aec1c210cf4bf51c762251bad34",
       "installed_at": "2026-10-13T02:09:16.541Z",
-      "updated_at": "2026-11-30T14:59:31.671Z"
+      "updated_at": "2026-12-20T07:47:30.914Z"
+    },
+    {
+      "metadata": {
+        "created_at": "2026-12-17 12:50:26",
+        "deployed_version": "v1.0",
+        "scenario_name": "立库",
+        "scenario_id": "2",
+        "ontology_name": "设备维护",
+        "ontology_id": "5"
+      },
+      "ontology_hash": "5db5b2fdab8298e34f2e4eed8e6eab89a78b304e0ea3ed1afcb7df79a22c9895",
+      "securities_hash": "c1f12cf0ce4d585cd5e766a60de6c0a0e318593813479f7b22888e7834438e29",
+      "installed_at": "2026-12-20T07:47:38.603Z",
+      "updated_at": "2026-12-22T04:23:10.681Z"
     }
   ]
 }

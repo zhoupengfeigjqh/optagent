@@ -165,8 +165,10 @@ export function createPlanOrchestrator(input: PlanOrchestratorInput): PlanOrches
       steps: snapshotSteps.map((step) => ({
         seq_id: step.seqId,
         task_name: step.taskName,
+        content: step.content,
         type: step.type,
         core_action: step.coreAction,
+        depend_tools: [...step.dependTools],
         status: step.status,
         attempts: step.attempts,
       })),

@@ -1,0 +1,12 @@
+{
+  "name": "wave",
+  "transport": "http",
+  "url": "http://wave:8000/mcp",
+  "allowed_tools": ["wave_decision"],
+  "tool_labels": {
+    "wave_decision": "智能波次决策"
+  },
+  "file_args": {
+    "wave_decision": {"excel_url": "url"}
+  }
+}

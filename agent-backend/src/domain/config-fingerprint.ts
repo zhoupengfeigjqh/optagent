@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const KEY_FILES = ['SOUL.md', 'MCP.json', 'scenario.json'] as const;
+const KEY_FILES = ['SOUL.md', 'MCP.json', 'scenario.json', 'KNOWLEDGE.json'] as const;
 
 /**
  * 计算数字人目录的配置指纹。

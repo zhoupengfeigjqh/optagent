@@ -1,6 +1,7 @@
 import { PLAN_TIMEOUT_MS } from '../domain/plan/types.js';
 import type { PlanLlm } from './plan-orchestrator.js';
 import type { LlmProvider } from './llm/llm-provider.js';
+import type { UsageInfo } from '../types.js';
 
 /**
  * 规划调用超时（2026-11-26）。
@@ -42,7 +43,10 @@ export async function callPlanWithTimeout(
   }
 }
 
-export function createPlanLlm(llm: LlmProvider): PlanLlm {
+export function createPlanLlm(
+  llm: LlmProvider,
+  onUsage?: (usage: UsageInfo) => void,
+): PlanLlm {
   return async ({ system, messages, signal }) => {
     const parts: string[] = [];
     for await (const event of llm.streamChat({
@@ -53,6 +57,7 @@ export function createPlanLlm(llm: LlmProvider): PlanLlm {
       signal,
     })) {
       if (event.type === 'content_delta') parts.push(event.delta);
+      else if (event.type === 'done') onUsage?.(event.usage);
       else if (event.type === 'error') throw new Error(event.message);
     }
     return parts.join('');

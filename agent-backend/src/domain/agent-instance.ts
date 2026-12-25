@@ -12,7 +12,8 @@ import {
 } from './file-arg-path.js';
 import { MCP_TRANSPORT_HINT, normalizeTransport } from './mcp-transport.js';
 import { RULES_FIELD_PATH_HINT, parseRulesFieldPath } from './rules-field-path.js';
-import type { AgentConfigBundle, McpServerConfig, SkillMeta } from '../types.js';
+import { parseKnowledgeConfig } from './knowledge-config.js';
+import type { AgentConfigBundle, KnowledgeSearchConfig, McpServerConfig, SkillMeta } from '../types.js';
 
 const HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
@@ -46,11 +47,27 @@ export function loadAgentConfig(
 
   const mcpServers = loadMcpServers(agentDir, agentName);
   const skills = loadSkills(agentDir, agentName, logger);
+  const knowledge = loadKnowledge(agentDir, agentName);
 
   // 请求级"只插入选中技能"复用同一函数，避免两条路径各写一份拼法而漂移。
   const systemPrompt = composeSystemPrompt({ soulBody, skills });
 
-  return { agentName, soulBody, systemPrompt, mcpServers, skills };
+  const bundle: AgentConfigBundle = { agentName, soulBody, systemPrompt, mcpServers, skills };
+  if (knowledge !== undefined) bundle.knowledge = knowledge;
+  return bundle;
+}
+
+function loadKnowledge(agentDir: string, agentName: string): KnowledgeSearchConfig | undefined {
+  const file = path.join(agentDir, 'KNOWLEDGE.json');
+  if (!fs.existsSync(file)) return undefined;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    throw new AgentConfigError(`数字人 ${agentName} 的 KNOWLEDGE.json 不是合法 JSON`);
+  }
+  const config = parseKnowledgeConfig(raw);
+  return config.bases.length === 0 ? undefined : config;
 }
 
 function readRequired(dir: string, name: string): string {
@@ -92,6 +109,15 @@ function loadMcpServers(dir: string, agentName: string): McpServerConfig[] {
       throw bad('声明写能力（write: true）必须提供 permission_boundary');
     }
     const cfg: McpServerConfig = { name: s.name, transport };
+    // 展示元数据宽松解析：类型异常/空值忽略，不得因展示字段让整个数字人不可用
+    if (typeof s.title === 'string') {
+      const title = s.title.trim();
+      if (title !== '') cfg.title = title;
+    }
+    if (typeof s.description === 'string') {
+      const description = s.description.trim();
+      if (description !== '') cfg.description = description;
+    }
     if (typeof s.command === 'string') cfg.command = s.command;
     if (Array.isArray(s.args)) cfg.args = s.args.map(String);
     if (typeof s.url === 'string') cfg.url = s.url;

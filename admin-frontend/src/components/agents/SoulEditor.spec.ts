@@ -70,7 +70,11 @@ describe('SoulEditor —— 下一步动作提示开关（007）', () => {
   })
 
   it('已开启的设计态回显为勾选；取消勾选回传 `false`', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, next_action_hints: true })
+    const wrapper = mountEditor({
+      ...emptySoulDesign(),
+      intent_focus: true,
+      next_action_hints: true,
+    })
     const input = checkbox(wrapper)
     expect(input.element.checked).toBe(true)
 
@@ -88,13 +92,14 @@ describe('SoulEditor —— 下一步动作提示开关（007）', () => {
     expect(groupHint).toContain('下一步动作提示则会被一并关闭')
 
     const countHint =
-      wrapper.find('[data-test="next-action-hints-count"]').element.closest('label')?.textContent ?? ''
+      wrapper.find('[data-test="next-action-hints-count"]').element.closest('label')?.textContent ??
+      ''
     expect(countHint).toContain(`缺省 ${emptySoulDesign().next_action_hints_count} 条`)
 
     // 关闭后果：意图聚焦默认关闭 → 条数输入框置灰不可填
-    expect(wrapper.find<HTMLInputElement>('[data-test="next-action-hints-count"]').element.disabled).toBe(
-      true,
-    )
+    expect(
+      wrapper.find<HTMLInputElement>('[data-test="next-action-hints-count"]').element.disabled,
+    ).toBe(true)
   })
 
   it('存量设计态缺该键（004 期存档）→ 按关闭渲染，不报错', () => {
@@ -137,7 +142,11 @@ describe('SoulEditor —— 下一步动作提示开关（007）', () => {
   })
 
   it('取消勾选开关 → 条数输入变灰且不能填；重新勾选即恢复', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, next_action_hints: true })
+    const wrapper = mountEditor({
+      ...emptySoulDesign(),
+      intent_focus: true,
+      next_action_hints: true,
+    })
 
     expect(countInput(wrapper).element.disabled).toBe(false)
     expect(wrapper.find('.soul-editor__count').classes()).not.toContain('soul-editor__count--off')
@@ -146,7 +155,9 @@ describe('SoulEditor —— 下一步动作提示开关（007）', () => {
     expect(countInput(wrapper).element.disabled).toBe(true)
     expect(wrapper.find('.soul-editor__count').classes()).toContain('soul-editor__count--off')
 
-    await wrapper.setProps({ modelValue: { ...emptySoulDesign(), intent_focus: true, next_action_hints: true } })
+    await wrapper.setProps({
+      modelValue: { ...emptySoulDesign(), intent_focus: true, next_action_hints: true },
+    })
     expect(countInput(wrapper).element.disabled).toBe(false)
   })
 
@@ -164,7 +175,11 @@ describe('SoulEditor —— 下一步动作提示开关（007）', () => {
   })
 
   it('改条数为 1~6 的整数 → `update:modelValue` 携带新数值（其余字段原样带出）', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, next_action_hints: true })
+    const wrapper = mountEditor({
+      ...emptySoulDesign(),
+      intent_focus: true,
+      next_action_hints: true,
+    })
 
     await setCount(wrapper, '6')
 
@@ -175,7 +190,11 @@ describe('SoulEditor —— 下一步动作提示开关（007）', () => {
   })
 
   it('条数与当前值相同 → 不产生改动（不制造无谓的 dirty）', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, next_action_hints: true })
+    const wrapper = mountEditor({
+      ...emptySoulDesign(),
+      intent_focus: true,
+      next_action_hints: true,
+    })
 
     await setCount(wrapper, '3')
 
@@ -250,7 +269,11 @@ describe('SoulEditor —— 意图聚焦开关（013）', () => {
   })
 
   it('关闭意图聚焦会顺带关闭下一步动作提示（依赖关系，不是互相独立）', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, next_action_hints: true })
+    const wrapper = mountEditor({
+      ...emptySoulDesign(),
+      intent_focus: true,
+      next_action_hints: true,
+    })
 
     await checkbox(wrapper).setValue(false)
 
@@ -261,10 +284,14 @@ describe('SoulEditor —— 意图聚焦开关（013）', () => {
 
   it('意图聚焦关闭时下一步动作提示复选框置灰；开启时可用', () => {
     const off = mountEditor()
-    expect(off.find<HTMLInputElement>('[data-test="next-action-hints"]').element.disabled).toBe(true)
+    expect(off.find<HTMLInputElement>('[data-test="next-action-hints"]').element.disabled).toBe(
+      true,
+    )
 
     const on = mountEditor({ ...emptySoulDesign(), intent_focus: true })
-    expect(on.find<HTMLInputElement>('[data-test="next-action-hints"]').element.disabled).toBe(false)
+    expect(on.find<HTMLInputElement>('[data-test="next-action-hints"]').element.disabled).toBe(
+      false,
+    )
   })
 
   it('界面说明开关的去向与关闭后果（关闭即产物无该键、预置卡片轮次跳过）', () => {
@@ -285,186 +312,87 @@ describe('SoulEditor —— 意图聚焦开关（013）', () => {
   })
 })
 
-describe('SoulEditor —— 聚焦阶数（019）', () => {
-  function radio(wrapper: ReturnType<typeof mountEditor>, depth: number) {
-    return wrapper.find<HTMLInputElement>(`[data-test="intent-focus-depth-${depth}"]`)
+describe('SoulEditor —— 意图聚焦模式（039）', () => {
+  function modeRadio(wrapper: ReturnType<typeof mountEditor>, mode: string) {
+    return wrapper.find<HTMLInputElement>(`[data-test="intent-focus-mode-${mode}"]`)
   }
 
-  it('渲染 0 / 1 / 2 三个单选，默认选中 0', () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true })
+  it('配置区始终渲染模式单选，缺省选中 non_llm', () => {
+    const wrapper = mountEditor()
 
-    for (const depth of [0, 1, 2]) {
-      expect(radio(wrapper, depth).exists()).toBe(true)
-      expect(radio(wrapper, depth).element.type).toBe('radio')
-    }
-    expect(radio(wrapper, 0).element.checked).toBe(true)
-    expect(radio(wrapper, 2).element.checked).toBe(false)
+    expect(wrapper.find('[data-test="intent-focus-mode-group"]').exists()).toBe(true)
+    expect(modeRadio(wrapper, 'non_llm').element.checked).toBe(true)
+    expect(modeRadio(wrapper, 'llm').element.checked).toBe(false)
+    expect(wrapper.find('[data-test="intent-focus-mode-group"]').text()).toContain('意图聚焦模式')
+    expect(wrapper.find('[data-test="intent-focus-group-hint"]').text()).toContain('模式')
   })
 
-  it('选中 2 → `update:modelValue` 携带数字 2', async () => {
+  it('意图聚焦关闭时可见但置灰；开启后可选', () => {
+    const off = mountEditor()
+    expect(modeRadio(off, 'non_llm').element.disabled).toBe(true)
+    expect(modeRadio(off, 'llm').element.disabled).toBe(true)
+    expect(off.find('[data-test="intent-focus-mode-group"]').classes()).toContain(
+      'intent-focus-mode--off',
+    )
+
+    const on = mountEditor({ ...emptySoulDesign(), intent_focus: true })
+    expect(modeRadio(on, 'llm').element.disabled).toBe(false)
+  })
+
+  it('选择 llm → update:modelValue 携带 intent_focus_mode: "llm" 且不影响其它字段', async () => {
     const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true })
 
-    await radio(wrapper, 2).setValue(true)
+    await modeRadio(wrapper, 'llm').setValue(true)
 
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
-    expect(emitted.intent_focus_depth).toBe(2)
+    expect(emitted.intent_focus_mode).toBe('llm')
     expect(emitted.intent_focus).toBe(true)
     expect(emitted.mission).toBe('')
   })
 
-  it('意图聚焦关闭时整组置灰；开启时可用', () => {
-    const off = mountEditor()
-    for (const depth of [0, 1, 2]) expect(radio(off, depth).element.disabled).toBe(true)
-
-    const on = mountEditor({ ...emptySoulDesign(), intent_focus: true })
-    for (const depth of [0, 1, 2]) expect(radio(on, depth).element.disabled).toBe(false)
-  })
-
-  it('关闭状态下数值保留：仍回显选中项（再次打开即恢复）', () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: false, intent_focus_depth: 2 })
-    expect(radio(wrapper, 2).element.checked).toBe(true)
-  })
-
-  it('关闭意图聚焦只改开关，不动已选阶数', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, intent_focus_depth: 1 })
-
-    await wrapper.find<HTMLInputElement>('[data-test="intent-focus"]').setValue(false)
-
-    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
-    expect(emitted.intent_focus).toBe(false)
-    expect(emitted.intent_focus_depth).toBe(1)
-  })
-
-  it('界面说明上下游去向（上游进提示、下游进动作提示）', () => {
-    const hint = mountEditor().find('[data-test="intent-focus-depth-hint"]').text()
-    expect(hint).toContain('上游')
-    expect(hint).toContain('下游')
-    expect(hint).toContain('缺省 0 阶')
-  })
-})
-
-describe('SoulEditor —— 输入重写 / 术语替换开关（027）', () => {
-  function checkbox(wrapper: ReturnType<typeof mountEditor>, key: string) {
-    return wrapper.find<HTMLInputElement>(`[data-test="${key}"]`)
-  }
-
-  it('缺省两个开关都不勾选（新建数字人不多花模型调用）', () => {
-    const wrapper = mountEditor()
-
-    expect(checkbox(wrapper, 'input-rewrite').element.checked).toBe(false)
-    expect(checkbox(wrapper, 'term-normalize').element.checked).toBe(false)
-  })
-
-  it('意图聚焦关闭时置灰；开启时可用', () => {
-    const off = mountEditor()
-    expect(checkbox(off, 'input-rewrite').element.disabled).toBe(true)
-    expect(checkbox(off, 'term-normalize').element.disabled).toBe(true)
-
-    const on = mountEditor({ ...emptySoulDesign(), intent_focus: true })
-    expect(checkbox(on, 'input-rewrite').element.disabled).toBe(false)
-    expect(checkbox(on, 'term-normalize').element.disabled).toBe(false)
-  })
-
-  it('关闭态数值保留：置灰但仍回显勾选（再次打开即恢复）', () => {
+  it('关闭意图聚焦置灰并保留已选 llm；重新开启恢复可编辑且保持原值', async () => {
     const wrapper = mountEditor({
       ...emptySoulDesign(),
       intent_focus: false,
-      input_rewrite: true,
-      term_normalize: true,
+      intent_focus_mode: 'llm',
     })
 
-    expect(checkbox(wrapper, 'input-rewrite').element.checked).toBe(true)
-    expect(checkbox(wrapper, 'term-normalize').element.checked).toBe(true)
-    expect(checkbox(wrapper, 'input-rewrite').element.disabled).toBe(true)
-  })
+    expect(modeRadio(wrapper, 'llm').element.checked).toBe(true)
+    expect(modeRadio(wrapper, 'llm').element.disabled).toBe(true)
 
-  it('勾选上抛布尔值，且不影响另一个开关', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true })
-
-    await checkbox(wrapper, 'input-rewrite').setValue(true)
+    await wrapper.find<HTMLInputElement>('[data-test="intent-focus"]').setValue(true)
 
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
-    expect(emitted.input_rewrite).toBe(true)
-    expect(emitted.term_normalize).toBe(false)
-    expect(typeof emitted.input_rewrite).toBe('boolean')
-  })
+    expect(emitted.intent_focus).toBe(true)
+    expect(emitted.intent_focus_mode).toBe('llm')
 
-  it('关闭意图聚焦只改开关，不动两个新开关的值', async () => {
-    const wrapper = mountEditor({
+    // 重新开启后的设计态：模式可编辑且保持 llm
+    const reopened = mountEditor({
       ...emptySoulDesign(),
       intent_focus: true,
-      input_rewrite: true,
-      term_normalize: true,
+      intent_focus_mode: 'llm',
     })
+    expect(modeRadio(reopened, 'llm').element.disabled).toBe(false)
+    expect(modeRadio(reopened, 'llm').element.checked).toBe(true)
+  })
+
+  it('关闭意图聚焦动作不清空模式值', async () => {
+    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, intent_focus_mode: 'llm' })
 
     await wrapper.find<HTMLInputElement>('[data-test="intent-focus"]').setValue(false)
 
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
     expect(emitted.intent_focus).toBe(false)
-    expect(emitted.input_rewrite).toBe(true)
-    expect(emitted.term_normalize).toBe(true)
+    expect(emitted.intent_focus_mode).toBe('llm')
   })
 
-  it('术语替换的前提在界面上写清（没有术语映射集时开启也不生效）', () => {
-    const hint = mountEditor().find('[data-test="term-normalize-hint"]').text()
+  it('旧响应缺 intent_focus_mode → 回退 non_llm，不报错', () => {
+    const legacy = { ...emptySoulDesign() } as Partial<SoulDesign>
+    delete legacy.intent_focus_mode
 
-    expect(hint).toContain('仅当该数字人拥有本体术语映射集时，开启本功能才会生效')
-  })
+    const wrapper = mountEditor(legacy as SoulDesign)
 
-  it('输入重写说明只影响聚焦（用户消息与历史仍是原话）', () => {
-    const hint = mountEditor().find('[data-test="input-rewrite-hint"]').text()
-
-    expect(hint).toContain('改写只影响本轮聚焦')
-    expect(hint).toContain('原话')
-  })
-
-  /**
-   * 028：任务规划开关（意图聚焦配置区内）。
-   *
-   * 无障碍口径在组件自身用例内验证（宪章原则四）：原生 checkbox + 整行 label 即键盘可达，
-   * 置灰语义与说明文案也要在这里断言，不能留给跨故事复核。
-   */
-  it('任务规划：意图聚焦关闭时置灰但保留已选值', () => {
-    const off = mountEditor({ ...emptySoulDesign(), intent_focus: false, task_planning: true })
-    expect(checkbox(off, 'task-planning').element.disabled).toBe(true)
-    expect(checkbox(off, 'task-planning').element.checked).toBe(true)
-
-    const on = mountEditor({ ...emptySoulDesign(), intent_focus: true })
-    expect(checkbox(on, 'task-planning').element.disabled).toBe(false)
-    expect(checkbox(on, 'task-planning').element.checked).toBe(false)
-  })
-
-  it('任务规划：勾选上抛布尔值，且不动其它开关', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true })
-
-    await checkbox(wrapper, 'task-planning').setValue(true)
-
-    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
-    expect(emitted.task_planning).toBe(true)
-    expect(emitted.input_rewrite).toBe(false)
-    expect(emitted.term_normalize).toBe(false)
-    expect(typeof emitted.task_planning).toBe('boolean')
-  })
-
-  it('任务规划：原生 checkbox + 整行 label（键盘可达）且说明文案写明前提', () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true })
-    const input = checkbox(wrapper, 'task-planning').element
-
-    expect(input.type).toBe('checkbox')
-    expect(input.tabIndex).not.toBe(-1)
-    expect(input.closest('label')).not.toBeNull()
-
-    const hint = wrapper.find('[data-test="task-planning-hint"]').text()
-    expect(hint).toContain('需同时开启意图聚焦')
-  })
-
-  it('任务规划：关闭意图聚焦只改开关，不丢本开关的值', async () => {
-    const wrapper = mountEditor({ ...emptySoulDesign(), intent_focus: true, task_planning: true })
-
-    await wrapper.find<HTMLInputElement>('[data-test="intent-focus"]').setValue(false)
-
-    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SoulDesign
-    expect(emitted.intent_focus).toBe(false)
-    expect(emitted.task_planning).toBe(true)
+    expect(modeRadio(wrapper, 'non_llm').element.checked).toBe(true)
+    expect(modeRadio(wrapper, 'llm').element.checked).toBe(false)
   })
 })

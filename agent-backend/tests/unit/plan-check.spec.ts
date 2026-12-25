@@ -1,5 +1,5 @@
 /**
- * 单元测试：计划硬校验 C0~C5（028 FR-012）。
+ * 单元测试：计划硬校验 C0~C6（028 FR-012）。
  *
  * 守住的口径：
  * - 只判定不改数据；多失败项同时返回；
@@ -19,6 +19,13 @@ const AVAILABLE = new Set([
   'createpurchaserecord',
   'rawmcp__sumrawnotarrivalqty',
   'sumrawnotarrivalqty',
+  'read_file',
+  'list_dir',
+  'grep_file',
+  'calculator',
+  'grep_skill',
+  'read_skill',
+  'write_file',
 ]);
 
 const ROLE = (toolName: string): { command: boolean } | null => {
@@ -62,6 +69,29 @@ describe('checkPlan', () => {
     const result = check([step({ coreAction: 'rawmcp__Missing', coreActionLabel: 'Missing' })]);
     expect(result.ok).toBe(false);
     expect(result.failures.some((failure) => failure.code === 'C0')).toBe(true);
+  });
+
+  it('C6：除 read_skill/write_file 外的内置工具不能作为 coreAction', () => {
+    for (const name of ['read_file', 'list_dir', 'grep_file', 'calculator', 'grep_skill']) {
+      const result = check([step({ coreAction: name, coreActionLabel: name, type: 'function' })]);
+      expect(result.failures.some((failure) => failure.code === 'C6' && failure.field === 'coreAction')).toBe(
+        true,
+      );
+    }
+  });
+
+  it('C6：带服务前缀的内置工具也拦截（不能靠前缀绕过）', () => {
+    const result = check([
+      step({ coreAction: 'mcp__grep_skill', coreActionLabel: 'grep_skill', type: 'function' }),
+    ]);
+    expect(result.failures.some((failure) => failure.code === 'C6')).toBe(true);
+  });
+
+  it('C6：read_skill / write_file 允许作为 coreAction', () => {
+    for (const name of ['read_skill', 'write_file']) {
+      const result = check([step({ coreAction: name, coreActionLabel: name, type: 'function' })]);
+      expect(result.failures.some((failure) => failure.code === 'C6')).toBe(false);
+    }
   });
 
   it('C1：type 非法', () => {

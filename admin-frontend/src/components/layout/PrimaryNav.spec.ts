@@ -11,12 +11,19 @@ import PrimaryNav from './PrimaryNav.vue'
 import { NAV_ITEMS, ROUTE_NAMES } from '../../router'
 
 describe('PrimaryNav', () => {
-  it('常驻渲染 5 个功能区，标签与顺序固定（MCP 服务 → 本体管理 → SKILL 管理 → …）', () => {
+  it('常驻渲染 6 个功能区，标签与顺序固定（MCP 服务 → 本体管理 → SKILL 管理 → … → 用户管理）', () => {
     const wrapper = mount(PrimaryNav, { props: { current: 'agents' } })
     const buttons = wrapper.findAll('button')
     expect(buttons).toHaveLength(ROUTE_NAMES.length)
     expect(buttons.map((b) => b.text())).toEqual(NAV_ITEMS.map((i) => i.label))
-    expect(NAV_ITEMS.map((i) => i.name)).toEqual(['mcp', 'ontology', 'skills', 'agents', 'users'])
+    expect(NAV_ITEMS.map((i) => i.name)).toEqual([
+      'mcp',
+      'ontology',
+      'skills',
+      'knowledge',
+      'agents',
+      'users',
+    ])
   })
 
   it('当前项标 aria-current=page，其余不标', () => {

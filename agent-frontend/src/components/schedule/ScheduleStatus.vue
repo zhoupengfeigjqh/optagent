@@ -49,7 +49,7 @@ const tone = computed(() => {
 }
 
 .schedule-status--running .schedule-status__dot {
-  background: var(--color-status-success, #16a34a);
+  background: var(--color-status-success);
 }
 
 .schedule-status--error .schedule-status__dot {

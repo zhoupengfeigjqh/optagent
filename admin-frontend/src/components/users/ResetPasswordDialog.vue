@@ -88,7 +88,7 @@ function submit(): void {
         <span class="field__hint">两次输入必须一致，避免手误后无法登录。</span>
       </label>
 
-      <p v-if="localError" class="field__hint" role="alert" style="color: #c00">
+      <p v-if="localError" class="field__hint field__hint--error" role="alert">
         {{ localError }}
       </p>
 

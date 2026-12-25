@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": "f_mxv9pnzc_8bda32",
+      "name": "设备维护手册-简版.txt",
+      "ext": "txt",
+      "kind": "text",
+      "size": 16359,
+      "uploaded_at": "2026-12-20T03:09:52.680Z",
+      "updated_at": "2026-12-20T03:10:31.966Z",
+      "stored_path": "test/upload/设备维护手册-简版.txt",
+      "status": "ready",
+      "chunk_count": 11,
+      "note": "切片 11 片 · 标签：LLM · 向量库：已入库 11 条",
+      "rule_override": {
+        "mode": "custom",
+        "max_tokens": 100,
+        "overlap": 50,
+        "separator": "【",
+        "min_tokens": 10
+      },
+      "processed_at": "2026-12-20T03:10:08.702Z"
+    }
+  ]
+}

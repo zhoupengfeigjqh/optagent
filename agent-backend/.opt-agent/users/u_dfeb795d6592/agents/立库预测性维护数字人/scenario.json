@@ -1,0 +1,11 @@
+{
+  "scenario": "立库预测性维护",
+  "data_prep_dirs": [
+    "预测性维护数据"
+  ],
+  "data_prep_uploads": {
+    "预测性维护数据": [
+      ".xlsx"
+    ]
+  }
+}

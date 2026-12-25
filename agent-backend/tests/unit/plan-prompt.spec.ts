@@ -49,6 +49,10 @@ const TOOLS = [
   { name: 'rawmcp__CreatePurchaseRecord' },
   { name: 'rawmcp__sumRawNotArrivalQty' },
   { name: 'read_file' },
+  { name: 'read_skill' },
+  { name: 'write_file' },
+  { name: 'grep_skill' },
+  { name: 'list_dir' },
 ];
 
 const NAME_INDEX = buildToolNameIndex(TOOLS);
@@ -142,16 +146,49 @@ describe('buildPlanPrompt', () => {
     expect(system).not.toContain(lines[kept.length]!);
   });
 
-  it('段 3 保留关系三元组与概念行为，未挂载行为标注', () => {
+  it('段 3 用全英文五元组（带关系方向），删除三元组与概念行为清单，无行为端点占位', () => {
     const { system } = buildPlanPrompt({ ...BASE, history: [], userInput: 'x' });
-    expect(system).toContain('- PurchaseRecord —RecordsRawMaterial→ RawMaterial');
-    expect(system).toContain('command：UpdateDeliveryCapability（未挂载）');
+    expect(system).toContain('■ 原材料采购和库存（ontology_id=1）');
+    expect(system).toContain('CreatePurchaseRecord @PurchaseRecord —〔RecordsRawMaterial〕→ RawMaterial → -');
+    expect(system).not.toContain('概念与可执行行为');
+    expect(system).not.toContain('- PurchaseRecord —RecordsRawMaterial→ RawMaterial');
+    expect(system).not.toContain('command：UpdateDeliveryCapability');
   });
 
-  it('段 4 本体函数标关联概念，非本体函数标来源', () => {
+  it('段 3 同一端点有多个行为时按组合拆成多条五元组', () => {
+    const multi: OntologyDefinition = {
+      ...DEFINITION,
+      concepts: [...DEFINITION.concepts, { name: 'RawMaterial', title: '原材料' }],
+      behaviors: [
+        { name: 'CreatePurchaseRecord', title: '创建采购记录', description: '', opType: 'command', concept: 'PurchaseRecord' },
+        { name: 'QueryPurchaseRecord', title: '查询采购记录', description: '', opType: 'query', concept: 'PurchaseRecord' },
+        { name: 'QueryRawMaterial', title: '查询原材料', description: '', opType: 'query', concept: 'RawMaterial' },
+        { name: 'UpdateRawMaterial', title: '更新原材料', description: '', opType: 'command', concept: 'RawMaterial' },
+      ],
+    };
+    const index: OntologyIndex = { byId: new Map([['1', [multi]]]), all: [multi], warnings: [] };
+    const { system } = buildPlanPrompt({ ...BASE, ontology: index, history: [], userInput: 'x' });
+    const tuples = system.match(
+      /(?:Create|Query)PurchaseRecord @PurchaseRecord —〔RecordsRawMaterial〕→ RawMaterial → (?:Query|Update)RawMaterial/g,
+    );
+    expect(tuples).toHaveLength(4);
+  });
+
+  it('段 4 本体函数标关联概念，非本体函数标来源，内置仅保留 read_skill/write_file', () => {
     const { system } = buildPlanPrompt({ ...BASE, history: [], userInput: 'x' });
     expect(system).toContain('- sumRawNotArrivalQty｜原材料未到位数量｜关联概念 PurchaseRecord');
-    expect(system).toContain('- read_file｜内置');
+    expect(system).toContain('- read_skill｜内置');
+    expect(system).toContain('- write_file｜内置');
+    expect(system).not.toContain('read_file');
+    expect(system).not.toContain('grep_skill');
+    expect(system).not.toContain('list_dir');
+  });
+
+  it('段 1/6 约束内置工具不得作为 coreAction（read_skill/write_file 例外）', () => {
+    const { system } = buildPlanPrompt({ ...BASE, history: [], userInput: 'x' });
+    expect(system).toContain('除 read_skill、write_file 外，不得将任何内置工具作为 coreAction');
+    expect(system).toContain('除 read_skill、write_file 外不得使用内置工具');
+    expect(system).toContain('把除 read_skill、write_file 外的内置工具作为 coreAction');
   });
 
   it('段 5 覆盖全部 command，无前置者标「（无）」', () => {

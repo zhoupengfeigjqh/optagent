@@ -88,3 +88,28 @@ describe('buildWorkspaceView —— predefined 标记（014）', () => {
     expect(dir('数据准备/生产计划').upload_extensions.length).toBeGreaterThan(0);
   });
 });
+
+describe('buildWorkspaceView —— 后台产出可见（文件空间）', () => {
+  it('临时空间包含「临时空间」根目录与「临时空间/后台产出」两个目录项（顺序固定）', async () => {
+    const { view, dir } = await viewOf(
+      access({
+        '临时空间': [file('in.txt')],
+        '临时空间/后台产出': [
+          file('th_1_out.xlsx', 12),
+          file('th_1_out.meta.json', 3),
+        ],
+      }),
+    );
+
+    const tmp = view.spaces.find((space) => space.name === '临时空间')!;
+    expect(tmp.dirs.map((item) => item.dir)).toEqual(['临时空间', '临时空间/后台产出']);
+    expect(dir('临时空间').label).toBe('临时空间');
+    expect(dir('临时空间').files.map((f) => f.filename)).toEqual(['in.txt']);
+
+    const produced = dir('临时空间/后台产出');
+    expect(produced.label).toBe('后台产出');
+    expect(produced.files.map((f) => f.filename)).toEqual(['th_1_out.xlsx']);
+    expect(produced.deletable).toBe(true);
+    expect(produced.predefined).toBe(false);
+  });
+});

@@ -24,6 +24,7 @@ const MANAGED = [
   'OPT_AGENT_ROOT',
   'AUTH_SECRET',
   'PORT',
+  'VECTOR_SERVICE_URL',
 ] as const;
 
 const saved = new Map<string, string | undefined>();
@@ -41,6 +42,7 @@ function setupEnv(overrides: Record<string, string | undefined>): void {
     OPT_AGENT_ROOT: path.join(root, '.opt-agent'),
     AUTH_SECRET: 'test-secret-for-factory-32chars',
     PORT: '3998',
+    VECTOR_SERVICE_URL: 'http://127.0.0.1:1',
   });
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) delete process.env[key];

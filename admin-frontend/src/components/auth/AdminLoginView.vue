@@ -123,7 +123,12 @@ async function submit(): Promise<void> {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(160deg, #f4f7fd 0%, #eef2f8 46%, #f7f8fa 100%);
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--color-primary) 6%, white) 0%,
+    var(--color-bg-subtle) 46%,
+    var(--color-surface) 100%
+  );
 }
 
 .admin-login__head {
@@ -160,7 +165,7 @@ async function submit(): Promise<void> {
 .admin-login__tag {
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
-  background: #f2f3f5;
+  background: var(--color-bg-muted);
   border-radius: var(--radius-sm);
   padding: 1px 8px;
 }
@@ -177,8 +182,8 @@ async function submit(): Promise<void> {
   width: min(460px, 100%);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 14px;
-  box-shadow: 0 6px 24px rgb(31 35 41 / 14%);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-3);
   padding: 28px 30px 30px;
 }
 
@@ -207,8 +212,8 @@ async function submit(): Promise<void> {
   line-height: 1.7;
   margin-bottom: var(--space-4);
   background: var(--color-status-error-bg);
-  border: 1px solid #f7d4d5;
-  color: #a8323a;
+  border: 1px solid var(--color-status-error-border);
+  color: var(--color-status-error);
 }
 
 .admin-login__item {
@@ -224,24 +229,28 @@ async function submit(): Promise<void> {
 
 .admin-login__ctrl {
   width: 100%;
-  height: 44px;
+  height: var(--control-height-xl);
   padding: 0 14px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   font-size: var(--font-size-lg);
   color: var(--color-text);
   background: var(--color-surface);
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard),
+    background-color var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 .admin-login__ctrl::placeholder {
-  color: #b6bbc2;
+  color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
 
 .admin-login__ctrl:focus {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgb(47 111 237 / 12%);
+  box-shadow: 0 0 0 3px var(--color-focus-ring-soft);
 }
 
 .admin-login__ctrl--err {
@@ -258,7 +267,7 @@ async function submit(): Promise<void> {
 
 .admin-login__submit {
   width: 100%;
-  height: 44px;
+  height: var(--control-height-xl);
   font-size: 15px;
   justify-content: center;
 }

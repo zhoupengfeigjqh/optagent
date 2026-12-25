@@ -21,6 +21,7 @@ const SCENARIO = '生产调度';
 const ONTOLOGY = '原材料采购和库存';
 const REF = `${SCENARIO}/${ONTOLOGY}`;
 const DIR = `ontology/${SCENARIO}/${ONTOLOGY}`;
+const MERGED = 'ontology/term_mapping.json';
 
 const SECURITIES = `securities:
 - action_name: CreatePurchaseRecord
@@ -46,22 +47,22 @@ concepts:
 ${concepts}`;
 }
 
-function design(): AgentDesignDocument {
+function design(ontologyRefs: string[] = [REF]): AgentDesignDocument {
   return {
     name: 'demo',
     soul: soulDesign('你是助手'),
     mcp_services: [],
     skills: [],
-    ontologies: [REF],
+    ontologies: ontologyRefs,
     scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
     updated_at: '2026-11-06T00:00:00.000Z',
   };
 }
 
-function mapping(): string {
-  const artifact = buildAgentArtifact(design(), { mcpConfigs, skills, ontologies });
-  const file = artifact.files.find((item) => item.relPath === `${DIR}/term_mapping.json`);
-  if (!file) throw new Error('未产出 term_mapping.json');
+function mapping(ontologyRefs: string[] = [REF]): string {
+  const artifact = buildAgentArtifact(design(ontologyRefs), { mcpConfigs, skills, ontologies });
+  const file = artifact.files.find((item) => item.relPath === MERGED);
+  if (!file) throw new Error('未产出 ontology/term_mapping.json');
   return String(file.content);
 }
 
@@ -79,7 +80,7 @@ afterEach(() => {
 });
 
 describe('物化期术语字典', () => {
-  it('按 concepts[].terms 生成，同 term 多义用「或」合并', () => {
+  it('按 concepts[].terms 生成，同 term 多义用「；」合并', () => {
     ontologies.install({
       scenario: SCENARIO,
       ontology_dir: ONTOLOGY,
@@ -94,8 +95,56 @@ describe('物化期术语字典', () => {
     });
 
     expect(JSON.parse(mapping())).toEqual({
-      供应商信息: '供应商或供应商编号',
+      供应商信息: '供应商；供应商编号',
       供应商编码: '供应商编号',
+    });
+  });
+
+  it('多个本体合并为一张表 ontology/term_mapping.json，不再为单本体落盘字典', () => {
+    const other = '供应商档案';
+    ontologies.install({
+      scenario: SCENARIO,
+      ontology_dir: ONTOLOGY,
+      content: ontology(`- name: Supplier
+  title: 供应商
+  terms: [供应商信息]
+- name: SupplierCode
+  title: 供应商编号
+  terms: [供应商编码, 供应商信息]
+`),
+      securities: SECURITIES,
+    });
+    ontologies.install({
+      scenario: SCENARIO,
+      ontology_dir: other,
+      content: `metadata:
+  created_at: '2026-07-15 16:05:02'
+  deployed_version: v1.0
+  scenario_name: ${SCENARIO}
+  scenario_id: 1
+  ontology_name: ${other}
+  ontology_id: 2
+concepts:
+- name: SupplierAlias
+  title: 供应方
+  terms: [供应商信息, 物料]
+`,
+      securities: SECURITIES,
+    });
+
+    const artifact = buildAgentArtifact(design([REF, `${SCENARIO}/${other}`]), {
+      mcpConfigs,
+      skills,
+      ontologies,
+    });
+    const termFiles = artifact.files
+      .map((item) => item.relPath)
+      .filter((relPath) => relPath.endsWith('term_mapping.json'));
+    expect(termFiles).toEqual([MERGED]);
+    expect(JSON.parse(mapping([REF, `${SCENARIO}/${other}`]))).toEqual({
+      供应商信息: '供应方；供应商；供应商编号',
+      供应商编码: '供应商编号',
+      物料: '供应方',
     });
   });
 

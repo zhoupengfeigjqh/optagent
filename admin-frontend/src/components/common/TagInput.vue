@@ -101,7 +101,7 @@ function remove(index: number): void {
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
-  background: var(--color-surface-muted, #f2f4f8);
+  background: var(--color-surface-muted);
   font-size: var(--font-size-sm);
 }
 
@@ -121,7 +121,7 @@ function remove(index: number): void {
 
 .tag-input__error {
   margin: var(--space-2) 0 0;
-  color: var(--color-danger, #c0392b);
+  color: var(--color-danger);
   font-size: var(--font-size-sm);
 }
 </style>

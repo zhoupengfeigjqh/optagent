@@ -67,6 +67,14 @@ export default defineConfig({
         lines: 82,
 
         'src/utils/space.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },
+        // 2026-12-18（037）：MCP 能力视图模型与弹窗状态（两处入口共用口径）
+        'src/utils/mcp-capability.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },
+        'src/composables/useMcpCapabilityDialog.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
         'src/utils/file-kind.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },
         'src/utils/format.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },
         'src/utils/error-message.ts': { statements: 80, branches: 80, functions: 80, lines: 80 },

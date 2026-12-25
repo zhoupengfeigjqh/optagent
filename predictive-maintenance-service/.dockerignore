@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+data/
+make_input.py
+main.py
+README.md
+.env

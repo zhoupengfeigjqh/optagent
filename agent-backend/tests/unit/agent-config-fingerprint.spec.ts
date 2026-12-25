@@ -85,6 +85,18 @@ describe('computeConfigFingerprint', () => {
     writeFileSync(path.join(odd, 'skills'), 'not-a-dir', 'utf8');
     expect(() => computeConfigFingerprint(odd)).not.toThrow();
   });
+
+  it('KNOWLEDGE.json 变化同样触发指纹变化', () => {
+    const before = computeConfigFingerprint(agentDir);
+    writeFileSync(path.join(agentDir, 'KNOWLEDGE.json'), JSON.stringify({ bases: ['A'], mode: 'vector', top_k: 5 }), 'utf8');
+    expect(computeConfigFingerprint(agentDir)).not.toBe(before);
+
+    const withTwo = computeConfigFingerprint(agentDir);
+    writeFileSync(path.join(agentDir, 'KNOWLEDGE.json'), JSON.stringify({ bases: ['A'], mode: 'vector', top_k: 3 }), 'utf8');
+    expect(computeConfigFingerprint(agentDir)).not.toBe(withTwo);
+
+    rmSync(path.join(agentDir, 'KNOWLEDGE.json'), { force: true });
+  });
 });
 
 describe('不变式 ②：配置未变化 → 命中同一实例', () => {

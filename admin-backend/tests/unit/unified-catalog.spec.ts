@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApiError } from '../../src/domain/api-error.js';
 import { UnifiedCatalog } from '../../src/domain/config-center/unified-catalog.js';
 import { ERROR_CODES } from '../../src/domain/error-codes.js';
+import { KnowledgeStore } from '../../src/domain/knowledge/store.js';
 import { McpServiceConfigService } from '../../src/domain/mcp/service-config.js';
 import { OntologyStore } from '../../src/domain/ontology/store.js';
 import { SkillLibraryService } from '../../src/domain/skill-library/install.js';
@@ -64,6 +65,25 @@ describe('UnifiedCatalog —— 不依赖运行环境', () => {
     expect([...snapshot.index.skills]).toEqual([]);
     expect([...snapshot.index.ontologies]).toEqual([]);
     expect(snapshot.index).not.toHaveProperty('builtinTools');
+  });
+
+  it('注入 KnowledgeStore 后快照索引包含知识库名，并提供全量候选', async () => {
+    const store = new PlatformStore(path.join(root, '.platform-data'));
+    store.ensureLayout();
+    const knowledgeStore = new KnowledgeStore(store, { uploadRoot: path.join(root, 'upload') });
+    knowledgeStore.createKb({ name: '手册' });
+    knowledgeStore.createKb({ name: '规章制度' });
+    const catalog = new UnifiedCatalog({
+      runtime: new FlakyRuntime(),
+      mcpConfigs: new McpServiceConfigService(store),
+      skills: new SkillLibraryService(store),
+      ontologies: new OntologyStore(store),
+      knowledgeStore,
+    });
+
+    const snapshot = await catalog.snapshot();
+    expect([...snapshot.index.knowledgeBases].sort()).toEqual(['手册', '规章制度']);
+    expect(catalog.knowledgeList().map((item) => item.name).sort()).toEqual(['手册', '规章制度']);
   });
 
   it('builtinTools() 仍向运行环境取只读目录，不可达时如实抛错', async () => {

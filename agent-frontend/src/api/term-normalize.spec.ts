@@ -26,8 +26,7 @@ describe('createTermNormalizeApi', () => {
     const { api, calls } = apiWith({
       applied: true,
       original: '看供应商信息',
-      normalized: '看供应商',
-      matches: [],
+      matches: [{ term: '供应商信息', options: ['供应商', '供应商编号'], start: 1, end: 6 }],
     })
 
     const result = await api.review('看供应商信息')
@@ -36,21 +35,20 @@ describe('createTermNormalizeApi', () => {
     expect(calls[0]!.init.method).toBe('POST')
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ content: '看供应商信息' })
     expect(result.applied).toBe(true)
-    expect(result.normalized).toBe('看供应商')
+    expect(result.matches[0]!.options).toEqual(['供应商', '供应商编号'])
   })
 
   it('服务端返回未替换时也原样返回（由上层决定是否继续）', async () => {
-    const { api } = apiWith({ applied: false, original: '你好', normalized: '你好', matches: [] })
+    const { api } = apiWith({ applied: false, original: '你好', matches: [] })
     await expect(api.review('你好')).resolves.toEqual({
       applied: false,
       original: '你好',
-      normalized: '你好',
       matches: [],
     })
   })
 
   it('可传入 signal（调用方用于 3s 超时取消）', async () => {
-    const { api, calls } = apiWith({ applied: false, original: 'a', normalized: 'a', matches: [] })
+    const { api, calls } = apiWith({ applied: false, original: 'a', matches: [] })
     const controller = new AbortController()
     await api.review('a', controller.signal)
     expect(calls[0]!.init.signal).toBe(controller.signal)

@@ -108,9 +108,7 @@ describe('api/agents', () => {
     expect(lastCall().init.method).toBe('DELETE')
 
     await agents.getAgentDeletionImpact('中文名')
-    expect(lastCall().url).toBe(
-      `/api/admin/agents/${encodeURIComponent('中文名')}/deletion-impact`,
-    )
+    expect(lastCall().url).toBe(`/api/admin/agents/${encodeURIComponent('中文名')}/deletion-impact`)
   })
 
   it('listAllAgents：按 total_pages 逐页取全量并合并（列表端点固定每页 8 条）', async () => {
@@ -119,10 +117,13 @@ describe('api/agents', () => {
     fetchMock.mockImplementation(async (url: string) => {
       const page = new URL(String(url), 'http://localhost').searchParams.get('page')
       const items = page === '2' ? [{ name: 'b' }] : [{ name: 'a' }]
-      return new Response(JSON.stringify({ items, total: 2, page: Number(page), page_size: 8, total_pages: 2 }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      })
+      return new Response(
+        JSON.stringify({ items, total: 2, page: Number(page), page_size: 8, total_pages: 2 }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      )
     })
 
     await expect(agents.listAllAgents()).resolves.toEqual([{ name: 'a' }, { name: 'b' }])
@@ -137,10 +138,19 @@ describe('api/agents', () => {
 
     fetchMock.mockImplementation(
       async () =>
-        new Response(JSON.stringify({ items: [{ name: 'only' }], total: 1, page: 1, page_size: 8, total_pages: 1 }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
+        new Response(
+          JSON.stringify({
+            items: [{ name: 'only' }],
+            total: 1,
+            page: 1,
+            page_size: 8,
+            total_pages: 1,
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
     )
 
     await expect(agents.listAllAgents()).resolves.toEqual([{ name: 'only' }])
@@ -353,7 +363,11 @@ describe('api/account（028 §13）', () => {
 
     await account.createAgentService({ code: 'DH-NEW01', name: '新', platform_agent_name: 'demo' })
     expect(lastCall().init.method).toBe('POST')
-    expect(bodyOf(lastCall())).toEqual({ code: 'DH-NEW01', name: '新', platform_agent_name: 'demo' })
+    expect(bodyOf(lastCall())).toEqual({
+      code: 'DH-NEW01',
+      name: '新',
+      platform_agent_name: 'demo',
+    })
 
     await account.updateAgentService('DH-NEW01', { status: 'disabled' })
     expect(lastCall().init.method).toBe('PUT')
@@ -383,13 +397,16 @@ describe('api/account（028 §13）', () => {
     expect(lastCall().init.method).toBe('DELETE')
     expect(lastCall().url).toBe('/api/admin/register-links/tok')
   })
-
 })
 
 describe('api/users（028 §13 扩展）', () => {
   it('createUser 可携带账号扩展字段（phone/display_name/role）', async () => {
     const users = await import('./users')
-    await users.createUser('ops', [], '123456', { phone: '13600000002', display_name: '运维', role: 'user' })
+    await users.createUser('ops', [], '123456', {
+      phone: '13600000002',
+      display_name: '运维',
+      role: 'user',
+    })
     expect(bodyOf(lastCall())).toEqual({
       user_id: 'ops',
       agents: [],

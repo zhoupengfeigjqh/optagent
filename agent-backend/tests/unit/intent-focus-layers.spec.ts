@@ -641,3 +641,74 @@ describe('mergeClarified · 澄清选中并入三层', () => {
     expect(merged.capabilities.map((entry) => entry.name)).toEqual(['SumQty']);
   });
 });
+
+describe('buildFocusLayers · 概念种子与对象过滤（039 LLM 模式）', () => {
+  it('conceptSeeds 先登记对象并映射到领域（即使没有关联能力）', () => {
+    const layers = buildFocusLayers(
+      input({
+        skills: [skill('onto', { score: 0.9 })],
+        behaviors: [],
+        functions: [],
+        conceptSeeds: [{ ontologyId: 'ont-1', name: 'RawMaterial' }],
+      }),
+    );
+    expect(layers.objects).toEqual([
+      {
+        name: 'RawMaterial',
+        title: '原材料',
+        ontologyId: 'ont-1',
+        domainKey: 'ont-1',
+      },
+    ]);
+    expect(layers.capabilities).toEqual([]);
+  });
+
+  it('objectFilter 限制对象层与对象名只取聚焦概念（未选概念不进入对象层）', () => {
+    const layers = buildFocusLayers(
+      input({
+        skills: [skill('onto', { score: 0.9 })],
+        behaviors: [
+          behavior('CreatePurchaseRecord', '创建原材料采购单', 'PurchaseRecord', null),
+          behavior('QueryRawMaterials', '查询原材料基本信息', 'RawMaterial', null),
+        ],
+        functions: [fnDecision('SumQty', '统计数量', ['PurchaseRecord', 'RawMaterial'], null)],
+        conceptSeeds: [{ ontologyId: 'ont-1', name: 'PurchaseRecord' }],
+        objectFilter: new Set(['ont-1\u0000PurchaseRecord']),
+      }),
+    );
+    expect(layers.objects.map((object) => object.name)).toEqual(['PurchaseRecord']);
+    const fn = layers.capabilities.find((entry) => entry.kind === 'function');
+    expect(fn?.objectNames).toEqual(['PurchaseRecord']);
+    const rawBehavior = layers.capabilities.find((entry) => entry.name === 'QueryRawMaterials');
+    expect(rawBehavior?.objectNames).toEqual([]);
+  });
+
+  it('不传新参数时行为与既有口径一致（非 LLM 路径零变化）', () => {
+    const layers = buildFocusLayers(
+      input({
+        skills: [skill('onto', { score: 0.9 })],
+        behaviors: [behavior('CreatePurchaseRecord', '创建原材料采购单', 'PurchaseRecord', 0.9)],
+        functions: [fnDecision('SumQty', '统计数量', ['PurchaseRecord', 'RawMaterial'], 0.8)],
+      }),
+    );
+    expect(layers.objects.map((object) => object.name)).toEqual([
+      'PurchaseRecord',
+      'RawMaterial',
+    ]);
+    expect(layers.capabilities.every((entry) => entry.score !== null)).toBe(true);
+  });
+
+  it('空分数稳定排序：同分（null）按登记顺序', () => {
+    const layers = buildFocusLayers(
+      input({
+        skills: [skill('onto', { score: null })],
+        behaviors: [
+          behavior('B1', '行为一', null, null),
+          behavior('B2', '行为二', null, null),
+        ],
+      }),
+    );
+    expect(layers.capabilities.map((entry) => entry.name)).toEqual(['B1', 'B2']);
+    expect(layers.domains[0]?.score).toBeNull();
+  });
+});

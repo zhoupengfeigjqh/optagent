@@ -1,0 +1,15 @@
+{
+  "scenario": "立库齐套理货",
+  "data_prep_dirs": [
+    "生产订单",
+    "库存明细"
+  ],
+  "data_prep_uploads": {
+    "生产订单": [
+      ".xlsx"
+    ],
+    "库存明细": [
+      ".xlsx"
+    ]
+  }
+}

@@ -57,6 +57,18 @@ describe('buildMcpServerEntry', () => {
     expect(buildMcpServerEntry('ghost', { mcpConfigs, skills, ontologies })).toBeNull();
   });
 
+  it('title / description 仅非空时写入 MCP.json；空值不写键', () => {
+    configure('svc-empty', { description: '' });
+    const empty = buildMcpServerEntry('svc-empty', { mcpConfigs, skills, ontologies })!;
+    expect(empty).not.toHaveProperty('title');
+    expect(empty).not.toHaveProperty('description');
+
+    configure('svc-named', { title: ' 排产决策助手 ', description: ' 提供排产推演 ' });
+    const named = buildMcpServerEntry('svc-named', { mcpConfigs, skills, ontologies })!;
+    expect(named.title).toBe('排产决策助手');
+    expect(named.description).toBe('提供排产推演');
+  });
+
   it('stdio：写 command 与 args，且不产生 url', () => {
     configure('local-mcp', {
       transport: 'stdio',

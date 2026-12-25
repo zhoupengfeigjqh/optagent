@@ -65,9 +65,22 @@ describe('McpServiceListService.list', () => {
     expect(views.map((v) => v.name)).toEqual(['ocr']);
     expect(views[0]).toMatchObject({
       description: 'ocr 用途',
+      title: '',
       transport: 'http',
       url: 'http://ocr:8000/mcp',
     });
+  });
+
+  it('列表与详情透出 title（中文名），未配置时为空串', async () => {
+    configure('ocr', { title: '排产决策助手' });
+    const views = await buildService().list();
+    expect(views[0]?.title).toBe('排产决策助手');
+    const detail = await buildService().detail('ocr');
+    expect(detail?.title).toBe('排产决策助手');
+
+    configure('plain');
+    const detailPlain = await buildService().detail('plain');
+    expect(detailPlain?.title).toBe('');
   });
 
   it('未创建任何服务时为**空清单**（不再从编排里凭空出现）', async () => {

@@ -313,7 +313,7 @@ function blockClass(block: ViewBlock): string {
 
 /* 红字强调（`==文本==`）：颜色 + 字重双通道，避免"仅靠颜色传达信息"（宪章原则四） */
 .message-content__red {
-  color: #cf1322;
+  color: var(--color-status-error);
   font-weight: 600;
 }
 </style>

@@ -87,36 +87,38 @@ async function onSubmit(): Promise<void> {
 <template>
   <form novalidate aria-label="登录" @submit.prevent="onSubmit">
     <label class="mb-4 block">
-      <span class="mb-1 block text-sm text-slate-600">账号或手机号</span>
+      <span class="mb-1 block text-sm text-[var(--color-text-secondary)]">账号或手机号</span>
       <input
         id="login-account"
         v-model="account"
         name="account"
-        class="w-full rounded-md border px-3 py-2 focus:outline-none"
+        class="w-full rounded-md border px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring-soft)]"
         :class="
           accountError !== ''
-            ? 'border-red-400 bg-red-50'
-            : 'border-slate-300 focus:border-blue-500'
+            ? 'border-[var(--color-status-error)] bg-[var(--color-status-error-bg)]'
+            : 'border-[var(--color-border-strong)] focus:border-[var(--color-primary)]'
         "
         type="text"
         autocomplete="username"
         placeholder="账号 / 11 位手机号"
       />
-      <span class="mt-1 block text-xs text-red-600" aria-live="polite">{{ accountError }}</span>
+      <span class="mt-1 block text-xs text-[var(--color-status-error)]" aria-live="polite">
+        {{ accountError }}
+      </span>
     </label>
 
     <label class="mb-4 block">
-      <span class="mb-1 block text-sm text-slate-600">密码</span>
+      <span class="mb-1 block text-sm text-[var(--color-text-secondary)]">密码</span>
       <span class="relative block">
         <input
           id="login-password"
           v-model="password"
           name="password"
-          class="w-full rounded-md border px-3 py-2 pr-11 focus:outline-none"
+          class="w-full rounded-md border px-3 py-2 pr-11 focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring-soft)]"
           :class="
             passwordError !== ''
-              ? 'border-red-400 bg-red-50'
-              : 'border-slate-300 focus:border-blue-500'
+              ? 'border-[var(--color-status-error)] bg-[var(--color-status-error-bg)]'
+              : 'border-[var(--color-border-strong)] focus:border-[var(--color-primary)]'
           "
           :type="showPwd ? 'text' : 'password'"
           autocomplete="current-password"
@@ -124,7 +126,7 @@ async function onSubmit(): Promise<void> {
         />
         <button
           type="button"
-          class="login-form__eye absolute right-1 top-1/2 flex h-8 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          class="login-form__eye absolute right-1 top-1/2 flex h-8 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-secondary)]"
           :aria-label="showPwd ? '隐藏密码' : '显示密码'"
           :title="showPwd ? '隐藏密码' : '显示密码'"
           @click="showPwd = !showPwd"
@@ -133,14 +135,18 @@ async function onSubmit(): Promise<void> {
           <EyeOutlined v-else />
         </button>
       </span>
-      <span class="mt-1 block text-xs text-red-600" aria-live="polite">{{ passwordError }}</span>
+      <span class="mt-1 block text-xs text-[var(--color-status-error)]" aria-live="polite">
+        {{ passwordError }}
+      </span>
     </label>
 
-    <p v-if="alertMessage" class="mb-3 text-sm text-red-600" role="alert">{{ alertMessage }}</p>
+    <p v-if="alertMessage" class="mb-3 text-sm text-[var(--color-status-error)]" role="alert">
+      {{ alertMessage }}
+    </p>
 
     <button
       type="submit"
-      class="w-full rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-60"
+      class="w-full rounded-md bg-[var(--color-primary)] px-4 py-2 text-[var(--color-text-inverse)] hover:bg-[var(--color-primary-hover)] disabled:opacity-60"
       :disabled="busy"
     >
       {{ busy ? '登录中…' : submitLabel }}

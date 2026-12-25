@@ -37,8 +37,10 @@ function record(goal = '补采购'): PlanRunRecord {
       {
         seq_id: 1,
         task_name: '查询库存',
+        content: '调用 QueryInventory 查询库存',
         type: 'query',
         core_action: 'rawmcp__QueryInventory',
+        depend_tools: ['rawmcp__sumRawNotArrivalQty'],
         status: 'done',
         attempts: 1,
       },
@@ -62,6 +64,8 @@ describe('追加与落点', () => {
     });
     expect(records[0]!.at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(records[0]!.steps[0]!.core_action).toBe('rawmcp__QueryInventory');
+    expect(records[0]!.steps[0]!.content).toBe('调用 QueryInventory 查询库存');
+    expect(records[0]!.steps[0]!.depend_tools).toEqual(['rawmcp__sumRawNotArrivalQty']);
   });
 
   it('写在独立侧车文件，不碰 history.jsonl', async () => {

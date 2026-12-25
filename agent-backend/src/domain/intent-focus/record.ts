@@ -2,6 +2,10 @@ import type { IntentFocusDisposition } from './state.js';
 import type { ClarificationCandidateRecord } from './clarification.js';
 import type { ClarificationOutcome } from '../interaction-gate.js';
 import {
+  DEFAULT_INTENT_FOCUS_MODE,
+  type IntentFocusMode,
+} from '../focus-mode.js';
+import {
   REWRITE_RECORD_DEFAULTS,
   type CapabilityFocusRecord,
   type ClarificationFocusRecord,
@@ -44,6 +48,8 @@ export interface RecordInput {
   inputTruncated: boolean;
   disposition: IntentFocusDisposition;
   reason: string | null;
+  /** 039：本轮真实意图聚焦模式（缺省 non_llm，兼容既有调用方） */
+  intentFocusMode?: IntentFocusMode;
   model: string | null;
   roundMs: number | null;
   candidateCount: number;
@@ -112,6 +118,7 @@ export function buildRecordDraft(input: RecordInput): IntentFocusRecordDraft {
     input_truncated: input.inputTruncated,
     disposition: input.disposition,
     reason: input.reason,
+    intent_focus_mode: input.intentFocusMode ?? DEFAULT_INTENT_FOCUS_MODE,
     model: input.model,
     round_ms: input.roundMs,
     candidates: input.candidateCount,

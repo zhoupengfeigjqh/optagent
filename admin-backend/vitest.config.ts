@@ -28,6 +28,24 @@ export default defineConfig({
           functions: 80,
           lines: 80,
         },
+        'src/domain/config-center/agent-knowledge.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/domain/auth/internal-service-auth.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/routes/internal-knowledge.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
         'src/domain/config-center/references.ts': {
           statements: 80,
           branches: 80,

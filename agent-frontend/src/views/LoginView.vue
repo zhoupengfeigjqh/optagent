@@ -21,12 +21,12 @@ function onSuccess(): void {
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+  <main class="flex min-h-screen items-center justify-center bg-[var(--color-bg-page)] p-4">
     <section
-      class="w-full max-w-sm rounded-xl bg-white p-8 shadow-sm ring-1 ring-slate-200"
+      class="w-full max-w-sm rounded-xl bg-[var(--color-surface)] p-8 shadow-[var(--shadow-2)] ring-1 ring-[var(--color-border)]"
       aria-label="登录"
     >
-      <h1 class="mb-6 text-xl font-semibold text-slate-800">登录</h1>
+      <h1 class="mb-6 text-xl font-semibold text-[var(--color-text)]">登录</h1>
 
       <LoginForm @success="onSuccess" />
     </section>

@@ -51,13 +51,13 @@ function onLinkClick(segment: ContentSegment): void {
 }
 
 .message-content__mark {
-  background: #fff3a3;
+  background: var(--color-highlight);
   color: inherit;
   border-radius: 2px;
 }
 
 .message-content__mark[data-active-match='true'] {
-  background: #ffcf4d;
+  background: var(--color-highlight-active);
   outline: 2px solid var(--color-primary);
 }
 </style>

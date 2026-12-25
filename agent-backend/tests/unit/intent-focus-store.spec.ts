@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   IntentFocusStore,
   MAX_RECORD_BYTES,
+  recordIntentFocusMode,
   type IntentFocusRecordDraft,
 } from '../../src/domain/intent-focus/store.js';
 import type { IntentFocusDisposition } from '../../src/domain/intent-focus/state.js';
@@ -173,6 +174,41 @@ describe('记录 schema', () => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `${JSON.stringify({ at: '2026-01-01T00:00:00.000Z', seq: 1, disposition: 'focused' })}\n`);
     expect(store.readAll(UID, AGENT, THREAD)).toHaveLength(1);
+  });
+});
+
+describe('039：intent_focus_mode 与旧行兼容', () => {
+  it('漏传模式时写入端兜底 non_llm；显式 llm 原样落盘', async () => {
+    const store = newStore();
+    await store.append(UID, AGENT, THREAD, draft());
+    await store.append(UID, AGENT, THREAD, draft({ intent_focus_mode: 'llm' }));
+
+    const records = store.readAll(UID, AGENT, THREAD);
+    expect(records[0]!.intent_focus_mode).toBe('non_llm');
+    expect(records[1]!.intent_focus_mode).toBe('llm');
+  });
+
+  it('旧行缺 intent_focus_mode 读取不报错，模式归一为 non_llm', async () => {
+    const store = newStore();
+    await store.append(UID, AGENT, THREAD, draft());
+    const file = store.filePathOf(UID, AGENT, THREAD);
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8').trim().split('\n')[0]!) as Record<
+      string,
+      unknown
+    >;
+    delete parsed.intent_focus_mode;
+    fs.writeFileSync(file, `${JSON.stringify(parsed)}\n`, 'utf8');
+
+    const records = store.readAll(UID, AGENT, THREAD);
+    expect(records).toHaveLength(1);
+    expect(records[0]!.intent_focus_mode).toBeUndefined();
+    expect(recordIntentFocusMode(records[0]!)).toBe('non_llm');
+    // 不回写磁盘
+    expect(fs.readFileSync(file, 'utf8')).not.toContain('intent_focus_mode');
+  });
+
+  it('非法模式值读取按 non_llm 归一', () => {
+    expect(recordIntentFocusMode({ intent_focus_mode: 'LLM' as never })).toBe('non_llm');
   });
 });
 

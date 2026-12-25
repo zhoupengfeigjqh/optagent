@@ -54,6 +54,7 @@
 | R30 | **指代改写与术语替换开关**（特性 `027-intent-focus-query-rewrite`，2026-11-19）：SOUL.md frontmatter 新增 `input_rewrite` / `term_normalize`（均缺省关闭、均与 `intent_focus` 逻辑与、仅两者皆真时写键）；意图聚焦前新增一次单条 `noul` 指代判断，命中则用本轮模型改写输入（≤100 字、无工具、不落历史），**改写结果只用于聚焦评分**；`intent-focus.jsonl` 追加 7 个字段；`POST /api/term-normalize` 闸门由"意图聚焦"改为"意图聚焦 + 术语替换"（详见 §21.7） | 新增配置字段 + 时序变更 + 侧车字段 + 既有端点闸门收紧 | 否（两开关缺省关闭：不判定、不改写、术语替换保持 018 行为的前提是显式开启；SSE 事件集合 / 会话详情 / 消息接口字段 / 工具清单零变更；`frontend` 零改动） |
 | R31 | **聚焦提示改「技能块 + 三节」**（特性 `016` 修订，2026-11-24）：`systemExtra` 里的聚焦提示首行改为边界声明 `［聚焦参考］以下为背景知识，不是工具清单；工具调用仍以工具清单为准。`；每个入选技能一块 `技能 {name} → 本体 {name}（ontology_id=…）`，块内三段 `关键行为` / `关键函数` / `图路径（上游 N 跳…）`；取数行为并入 `关键行为`，函数用 `@概念 → 取数行为名` 引用；图路径一行一跳、`→/←` 只表本体边方向（取代 `[上游]` + 读向双箭头与 `〔中文名(name)〕` 概念括号） | 提示词形态变更（纯文本，等价替换一段） | 否（无端点 / SSE / 持久化字段 / `tool_tips` 变更；判分与阈值不变；前端零改动） |
 | R32 | **后置规则移除**（特性 `021-ontology-rule-gate` 修订，2026-11-24）：本体行为执行**成功后不再追加任何文本**、也不再因后置规则挂起本轮；`RuleGatePort` 去掉 `postHint`，`rule_gate.blocked` 的 `phase` 恒为 `pre`，`rule_gate.posted` 事件不再产生；`position: 后置` 的规则加载时**静默跳过、不告警**（对应行为仍识别为行为，不降级为函数）。前置闸门（暂停 / 拒绝 / 未注册阻断）行为不变 | 行为变更（少一段追加文本 + 少一种挂起来源） | 否（无端点 / SSE / 持久化字段 / 错误码变更；工具结果结构不变，仅不再追加后置文本；前端零改动） |
+| R33 | **MCP 服务能力视图**（特性 `037-mcp-capability-dialog`，2026-12-18）：`GET /api/agents/{name}` 与 `GET /api/agents/current/mcp`（含 `warm` / SSE `mcp-status`）的 `mcp_servers[]` 由 `{ name, transport }` / `{ name, transport, status }` 扩展为能力视图 `{ name, transport, title, description, tool_count, tools[] }`（快照项另带 `status`）；`MCP.json` 新增可选 `title`（中文名）与 `description`（中文介绍，非空才物化）；新增只读缓存窥视 `cachedTools`（能力投影不触发 `tools/list`）；工具清单首次进入缓存时补发一次快照推送（详见 §27） | 响应字段增量 + `MCP.json` 可选键 + 推送时机（首次发现补推） | 否（新增字段均为可选增量：旧前端忽略；旧 `MCP.json` 缺键回退空串；旧运行环境忽略未知键；查询路径仍零 RPC / 零副作用；`tool_count` 口径与安全字段白名单见 §27） |
 
 > **R12 / R13 / R14~R16 的登记说明**：R12 / R13 此前未列入本表，本次补登（内容以 §11 / §12 为准）。R14~R16 来自 2026-10-08 的[架构复盘](../../../docs/architecture/review-2026-10-08.md)，**已登记但尚未实施**，对应 `FR-067`~`FR-072` 与 `SC-025`~`SC-029`。
 
@@ -1407,6 +1408,10 @@ POST /api/agents/current/mcp/warm
 → 200 { agent_name: string | null, mcp_servers: [{ name, transport, status }] }
 ```
 
+> **2026-12-18（R33 / 特性 037）增量**：`mcp_servers[]` 每项在 `{ name, transport, status }` 基础上新增能力字段
+> `title / description / tool_count / tools[]`；`GET /api/agents/{name}` 的 `mcp_servers[]` 同步扩展为能力视图。
+> 字段定义、`tool_count` 口径、安全白名单与兼容矩阵见 §27。
+
 - **同形**：响应与 `GET /api/agents/current/mcp` **完全一致**（无新字段、无新类型）；
 - **语义**：确保当前数字人实例已创建并**开始建连**，并**有界等待**本次建连落定（已落定则立即返回）；未选中 → `{ agent_name: null, mcp_servers: [] }`；
 - **幂等**：实例已在池 → 不重复创建；可安全重复调用；
@@ -1886,3 +1891,60 @@ tool_labels[原始工具名]  >  MCP Tool.title（服务端声明）  >  `${serv
 - 单会话：凭据 jti 非当前会话 → 401 SESSION_REVOKED（已在其它设备登录）。
 - 会话内省：运行侧调平台 GET /api/admin/auth/session/valid；不可达时"放行 + 告警"降级。
 - 未配置 AUTH_SECRET → 鉴权未启用，getCurrentUser() 回退 admin（legacy 单用户）。
+
+---
+
+## §27 R33 — MCP 服务能力视图（2026-12-18，特性 `037-mcp-capability-dialog`）
+
+**背景**：Agent 前端两处入口（聊天头部状态行、「数字人」弹窗 MCP 服务列表）只展示英文服务名与连接状态，用户无法得知 MCP 服务的中文名、中文介绍与工具能力。本特性在既有接口上增量透出统一的「能力视图」，并在管理端 MCP 服务配置补齐可选中文名。
+
+### 27.1 配置与物化（与 `admin-api.md` §3 同源）
+
+- 管理端 `mcp-services.json` / 管理接口新增可选 `title`（中文名）：trim 后 0~40 字、单行、拒绝控制字符，非法 `VALIDATION_FAILED`；读取存量缺失/非字符串归一为 `''`；更新时缺省保留原值、显式空串清空。
+- 部署物化 `MCP.json` 的 server 条目：`title`、`description` 仅在非空时写入（空值不写键，存量未配置服务的 `MCP.json` 字节不变）；其余物化规则不变。
+- 运行期解析（`agent-backend/src/domain/agent-instance.ts`）：`title` / `description` 宽松解析——仅字符串且 trim 非空时赋值，缺键/空串/非字符串忽略且 **不抛 `AgentConfigError`**；未知新键（旧运行环境读新 `MCP.json`）忽略。
+
+### 27.2 能力视图形状（`agent-backend/src/domain/mcp-capability.ts` 单一投影）
+
+```jsonc
+// McpServerCapabilityView
+{
+  "name": "jev_agent",
+  "transport": "http",
+  "title": "排产决策助手",      // "" = 未配置
+  "description": "提供排产推演与结果查询能力", // "" = 未配置
+  "tool_count": 2,                    // number | null；null = 未配置白名单且尚无已发现工具缓存
+  "tools": [
+    { "name": "run_pipeline", "label": "启动推演", "description": "启动一次排产推演流程" }
+  ]
+}
+```
+
+| 规则 | 口径 |
+| --- | --- |
+| 工具骨架 | `allowed_tools` 非空 → 按去重保序白名单生成（未发现的工具仍展示名字/标签）；白名单为空且有已发现工具缓存（含空数组）→ 按缓存生成；白名单为空且无缓存 → `tools: []`、`tool_count: null` |
+| `label` | `tool_labels[name]`（trim 非空）→ 运行期发现工具 `title`（trim 非空）→ 原始 `name`；恒非空 |
+| `description` | 运行期发现工具 `description`（trim，超过 240 字符截断并追加 `…`）；缺失为 `""` |
+| 不变量 | `tool_count === null ? tools.length === 0 : tools.length === tool_count` |
+| 安全白名单 | 只显式构造 `name / transport / title / description / tool_count / tools(/status)`，响应与 SSE **MUST NOT** 含 `headers / url / command / args / file_args / rules_fields / confirmation` |
+| 查询零副作用 | 投影只读 `McpManager.toolListCache`（`cachedTools(server)`），**MUST NOT** 触发 `tools/list` 或任何网络请求、不创建实例 |
+
+### 27.3 生效面
+
+| 端点 / 事件 | 增量 |
+| --- | --- |
+| `GET /api/agents/{name}` | `mcp_servers[]` 变为能力视图。**当前选中数字人且池中有实例**时合并 `status` 与缓存工具（说明可得），与 `current/mcp` 逐字段一致；非当前数字人或无实例时不带 `status`、工具说明为 `""`，`tool_count` 按白名单长度（白名单为空 → `null`） |
+| `GET /api/agents/current/mcp`、`POST /api/agents/current/mcp/warm`、SSE `mcp-status` | `mcp_servers[]` 每项 = 能力视图 + `status`（`connected / failed / unknown`）；三者同一投影、形状完全一致；`agent_name: null` 时仍为 `{ agent_name: null, mcp_servers: [] }` |
+| 推送时机 | 既有 `onStatusChange → mcpEvents → SSE` 不变；新增 `onToolsDiscovered`：某服务工具清单首次进入缓存（或重连后重新进入）时经同一 `onMcpStatus` 补发一次快照，使工具说明随 SSE 到达前端。不改变连接状态语义与事件频率上限 |
+
+### 27.4 兼容与回滚
+
+| 组合 | 预期 |
+| --- | --- |
+| 新 `MCP.json` + 旧 agent-backend | 新键为未知键被 `loadMcpServers` 忽略，不报错 |
+| 旧 `MCP.json` + 新 agent-backend | `title` / `description` 缺省，前端回退英文服务名；介绍段与工具说明缺省不渲染 |
+| 新 agent-backend + 旧 agent-frontend | 新增字段被忽略；既有 `{ name, transport, status }` 消费不变 |
+| 新 agent-frontend + 旧 agent-backend | 前端对缺失字段兜底（`title / description / tools / tool_count` 缺省处理），不崩溃 |
+
+- **回滚**：撤回能力字段为可选增量；管理端清空 `title` 后部署即回到英文名展示；无需数据迁移。
+- **测试**：`admin-backend/tests/unit/service-config*.spec.ts`、`materialize-mcp-entry.spec.ts`、`tests/integration/mcp.spec.ts`；`agent-backend/tests/unit/mcp-capability.spec.ts`、`agent-instance.spec.ts`、`mcp-manager.spec.ts`、`tests/integration/agent-mcp-capability.spec.ts`、`agent-mcp-warm.spec.ts`；`agent-frontend/src/utils/mcp-capability.spec.ts`、`McpCapabilityDialog.spec.ts` 与聊天组件测试。

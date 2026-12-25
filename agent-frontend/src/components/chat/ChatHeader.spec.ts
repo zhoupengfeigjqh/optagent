@@ -14,8 +14,24 @@ vi.mock('../../composables/useAuth', () => ({ getAuthStore: () => auth }))
 const AGENT = { agent_name: '生产调度助手' } as DigitalHuman
 
 const SERVERS: McpServiceStatus[] = [
-  { name: 'ocr', transport: 'http', status: 'connected' },
-  { name: 'jev', transport: 'stdio', status: 'unknown' },
+  {
+    name: 'ocr',
+    transport: 'http',
+    status: 'connected',
+    title: '文字识别',
+    description: '',
+    tool_count: 1,
+    tools: [],
+  },
+  {
+    name: 'jev',
+    transport: 'stdio',
+    status: 'unknown',
+    title: '',
+    description: '',
+    tool_count: null,
+    tools: [],
+  },
 ]
 
 function mountHeader(props: Record<string, unknown> = {}) {
@@ -100,5 +116,21 @@ describe('ChatHeader —— 账号菜单的意图转交', () => {
     await wrapper.findAll('.base-dropdown__item')[0]!.trigger('click')
 
     expect(wrapper.emitted('open-agent')).toHaveLength(1)
+  })
+})
+
+describe('ChatHeader —— MCP 服务点击（037）', () => {
+  it('点击 MCP 状态项上抛 select-mcp（携带完整服务对象，不自行开弹窗）', async () => {
+    const wrapper = mountHeader()
+
+    await wrapper.findAll('.mcp-status-item')[0]!.trigger('click')
+
+    expect(wrapper.emitted('select-mcp')).toHaveLength(1)
+    expect(wrapper.emitted('select-mcp')?.[0]).toEqual([SERVERS[0]])
+  })
+
+  it('未选定数字人时点击入口不存在', () => {
+    const wrapper = mountHeader({ agent: null })
+    expect(wrapper.find('.mcp-status-item').exists()).toBe(false)
   })
 })

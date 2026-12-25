@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
 
 .create-agent-dialog__warn {
   margin: var(--space-3) 0 0;
-  color: var(--color-status-warning, #8a5a00);
+  color: var(--color-status-warning);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-base);
 }

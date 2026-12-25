@@ -125,7 +125,7 @@ const isBusy = (taskId: string): boolean => props.pendingIds.includes(taskId)
   border: none;
   border-radius: var(--radius-md);
   background: var(--color-primary);
-  color: var(--color-on-primary, #fff);
+  color: var(--color-on-primary);
   font: inherit;
   cursor: pointer;
 }

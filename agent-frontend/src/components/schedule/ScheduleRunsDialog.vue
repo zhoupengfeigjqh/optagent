@@ -201,7 +201,7 @@ function onFilterChange(event: Event): void {
 }
 
 .runs__result--success {
-  color: var(--color-status-success, #16a34a);
+  color: var(--color-status-success);
 }
 
 .runs__result--failed {

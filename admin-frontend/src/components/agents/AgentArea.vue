@@ -10,6 +10,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { listAgentServices } from '../../api/account'
 import { getAgent, getAgentCatalog, listAgents } from '../../api/agents'
 import type { OntologyCandidate } from '../../api/ontologies'
+import type { KnowledgeListItem } from '../../api/knowledge-types'
 import type {
   AgentDesign,
   AgentListItem,
@@ -48,6 +49,8 @@ const mcpServices = ref<McpServiceListItem[]>([])
 const skills = ref<SkillListItem[]>([])
 /** 本体候选（`§5.6`）：身份投影，不含正文 */
 const ontologies = ref<OntologyCandidate[]>([])
+/** 全量知识库候选（设计器「知识库」分区） */
+const knowledgeBases = ref<KnowledgeListItem[]>([])
 
 const design = ref<AgentDesign | null>(null)
 const agentServices = ref<AgentServiceItem[]>([])
@@ -106,6 +109,7 @@ async function loadCatalog(): Promise<void> {
     mcpServices.value = catalog.mcp_services
     skills.value = catalog.skills
     ontologies.value = catalog.ontologies
+    knowledgeBases.value = catalog.knowledge_bases
   } catch (err) {
     // 整体不可用（平台自身故障）：各类候选都取不到，提示保存会被拒绝
     builtinToolsError.value = err instanceof Error ? err.message : String(err)
@@ -183,6 +187,7 @@ watch(
       :mcp-services="mcpServices"
       :skills="skills"
       :ontologies="ontologies"
+      :knowledge-bases="knowledgeBases"
       :initial-tab="tab"
       @back="backToList"
       @saved="
@@ -195,11 +200,7 @@ watch(
       @error="(message) => emit('announce', message)"
     />
     <template v-else>
-      <ErrorNotice
-        v-if="agentServicesError"
-        :error="agentServicesError"
-        title="注册服务加载失败"
-      />
+      <ErrorNotice v-if="agentServicesError" :error="agentServicesError" title="注册服务加载失败" />
       <AgentCardList
         :items="list?.items ?? []"
         :services="agentServices"

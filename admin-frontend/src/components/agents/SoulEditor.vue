@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { BuiltinTool, McpServiceListItem, SoulDesign, SoulStarter } from '../../api/types'
+import type { IntentFocusMode } from '../../api/soul'
 import { SOUL_LIMITS, emptySoulDesign } from '../../constants/agent-design'
 import TagInput from '../common/TagInput.vue'
 import QuickStartDialog from './QuickStartDialog.vue'
+import IntentFocusModeField from './IntentFocusModeField.vue'
 
 const props = defineProps<{
   modelValue: SoulDesign
@@ -89,6 +91,16 @@ function onFocusDepthChange(event: Event): void {
     value <= SOUL_LIMITS.focusDepthMax
   if (!valid || value === soul.value.intent_focus_depth) return
   patch({ intent_focus_depth: value })
+}
+
+/** 039：意图聚焦模式（旧响应缺字段 / 非法值回退 non_llm） */
+const focusMode = computed<IntentFocusMode>(() =>
+  soul.value.intent_focus_mode === 'llm' ? 'llm' : 'non_llm',
+)
+
+function onIntentFocusModeChange(mode: IntentFocusMode): void {
+  if (mode === focusMode.value) return
+  patch({ intent_focus_mode: mode })
 }
 </script>
 
@@ -208,8 +220,8 @@ function onFocusDepthChange(event: Event): void {
         <span class="soul-editor__scope">运行环境开关</span>
       </legend>
       <p class="field__hint" data-test="intent-focus-group-hint">
-        本区四项都是运行环境开关，且都以「开启意图聚焦」为前提。关闭意图聚焦时：
-        输入重写与术语替换的已选值保留（重新开启即恢复），下一步动作提示则会被一并关闭。
+        本区是运行环境开关，且都以「开启意图聚焦」为前提。关闭意图聚焦时：
+        模式、输入重写与术语替换的已选值保留（重新开启即恢复），下一步动作提示则会被一并关闭。
         「任务规划」与「下一步提示」互斥：勾选其一即自动关闭另一个。
       </p>
       <label class="soul-editor__switch">
@@ -224,6 +236,11 @@ function onFocusDepthChange(event: Event): void {
       <p class="field__hint" data-test="intent-focus-hint">
         每一轮对话在生成回答之前先做一次意图判定，把最相关的工具或技能作为本轮规划重点（注意：有本体技能时阶数配置才生效！）。
       </p>
+      <IntentFocusModeField
+        :model-value="focusMode"
+        :disabled="soul.intent_focus !== true"
+        @update:intent-focus-mode="onIntentFocusModeChange"
+      />
       <div
         class="soul-editor__depth"
         :class="{ 'soul-editor__depth--off': soul.intent_focus !== true }"
@@ -249,8 +266,7 @@ function onFocusDepthChange(event: Event): void {
         </label>
         <p class="field__hint" data-test="intent-focus-depth-hint">
           以命中的本体行为所属概念为起点，上游方向进聚焦提示，
-          下游方向进下一步动作提示；两侧各自最多走该阶数跳。
-          缺省 0 阶 = 只聚焦本身。
+          下游方向进下一步动作提示；两侧各自最多走该阶数跳。 缺省 0 阶 = 只聚焦本身。
         </p>
       </div>
       <label class="soul-editor__switch">
@@ -311,7 +327,9 @@ function onFocusDepthChange(event: Event): void {
       </p>
       <label
         class="soul-editor__count"
-        :class="{ 'soul-editor__count--off': soul.next_action_hints !== true || soul.intent_focus !== true }"
+        :class="{
+          'soul-editor__count--off': soul.next_action_hints !== true || soul.intent_focus !== true,
+        }"
         for="soul-next-action-hints-count"
       >
         <span>每轮最多提示条数</span>
@@ -360,22 +378,22 @@ function onFocusDepthChange(event: Event): void {
   font-size: var(--font-size-xs, 12px);
   font-weight: 400;
   color: var(--color-text-secondary);
-  background: var(--color-surface-muted, #f2f4f8);
+  background: var(--color-surface-muted);
 }
 
 .soul-editor__scope--prompt {
-  color: var(--color-primary, #2f6fed);
-  background: var(--color-primary-subtle, #eaf1ff);
+  color: var(--color-primary);
+  background: var(--color-primary-subtle);
 }
 
 .soul-editor__quick-start {
-  border: 1px solid var(--color-border, #dfe3ea);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-3);
 }
 
 .soul-editor__intent-focus {
-  border: 1px solid var(--color-border, #dfe3ea);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-3);
 }
@@ -404,7 +422,7 @@ function onFocusDepthChange(event: Event): void {
    行内文字与手型一并弱化——让"这个数字当前不生效"一眼可见 */
 .soul-editor__count input:disabled {
   color: var(--color-text-muted);
-  background: var(--color-bg-muted, #f2f4f8);
+  background: var(--color-bg-muted);
   cursor: not-allowed;
 }
 

@@ -57,3 +57,71 @@ describe('WorkspaceSpaceTree —— 「数据准备」空清单（全部屏蔽�
     expect(wrapper.text()).not.toContain('未开放「数据准备」目录')
   })
 })
+
+describe('WorkspaceSpaceTree —— 后台产出可见（清理 / 下载）', () => {
+  const rootFile = { filename: 'a.txt', size: 3, updated_at: '2026-12-19T00:00:00.000Z' }
+  const producedFile = {
+    filename: 'th_1_out.xlsx',
+    size: 8,
+    updated_at: '2026-12-19T00:00:00.000Z',
+  }
+
+  it('展开临时空间：根目录文件与「后台产出」子目录同屏；展开子目录可预览/下载/删除', async () => {
+    const wrapper = mount(WorkspaceSpaceTree, {
+      props: {
+        spaces: [
+          flatSpace('临时空间', [
+            dir('临时空间', [rootFile]),
+            dir('临时空间/后台产出', [producedFile]),
+          ]),
+        ],
+        expandedSpaces: ['临时空间'],
+        expandedDirs: ['临时空间/后台产出'],
+      },
+    })
+
+    expect(wrapper.text()).toContain('a.txt')
+    expect(wrapper.text()).toContain('后台产出')
+    expect(wrapper.text()).toContain('th_1_out.xlsx')
+
+    const removeBtn = wrapper
+      .findAll('button')
+      .find((btn) => btn.attributes('aria-label') === '删除 th_1_out.xlsx')
+    expect(removeBtn).toBeDefined()
+    await removeBtn!.trigger('click')
+    expect(wrapper.emitted('remove')?.[0]).toEqual([
+      { dir: '临时空间/后台产出', filename: 'th_1_out.xlsx' },
+    ])
+
+    const downloadBtn = wrapper
+      .findAll('button')
+      .find((btn) => btn.attributes('aria-label') === '下载 th_1_out.xlsx')
+    await downloadBtn!.trigger('click')
+    expect(wrapper.emitted('download')?.[0]).toEqual([
+      { dir: '临时空间/后台产出', filename: 'th_1_out.xlsx' },
+    ])
+  })
+
+  it('点击「后台产出」目录按钮 emit toggle-dir（可折叠/展开）', async () => {
+    const wrapper = mount(WorkspaceSpaceTree, {
+      props: {
+        spaces: [
+          flatSpace('临时空间', [
+            dir('临时空间', [rootFile]),
+            dir('临时空间/后台产出', [producedFile]),
+          ]),
+        ],
+        expandedSpaces: ['临时空间'],
+        expandedDirs: [],
+      },
+    })
+
+    expect(wrapper.text()).toContain('后台产出')
+    expect(wrapper.text()).not.toContain('th_1_out.xlsx')
+    const toggle = wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('后台产出'))
+    await toggle!.trigger('click')
+    expect(wrapper.emitted('toggle-dir')?.[0]).toEqual(['临时空间/后台产出'])
+  })
+})

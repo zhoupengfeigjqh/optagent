@@ -48,6 +48,32 @@ const envSchema = z.object({
    * 缺省空串 → 生成的 `url` 用相对路径 `/register?link=…`（仅供前端拼接展示）。
    */
   REGISTER_LINK_PUBLIC_BASE_URL: z.string().default(''),
+
+  /**
+   * ===== 知识库 POC（2026-12-15；2026-12-17 上传目录并入知识库数据目录）=====
+   *
+   * 知识库数据根目录（相对 admin-backend 工作目录解析）。
+   * 默认 `./.platform-data/knowledge` → 与知识库元数据同目录，即
+   * `<admin-backend>/.platform-data/knowledge`；容器内即 `/app/.platform-data/knowledge`（已在挂载卷里）。
+   * 每个知识库一个同名子目录，原始文件落在：`<根目录>/<知识库名称>/upload/<原始文件名>`。
+   */
+  KB_UPLOAD_ROOT: z.string().min(1).default('./.platform-data/knowledge'),
+  /**
+   * 外部检索/向量服务地址（Python 侧，负责 Milvus 读写 / embedding / 检索）。
+   * **必填**：知识库不提供本地检索兜底，未配置即拒绝启动；不可写空值。
+   */
+  VECTOR_SERVICE_URL: z.string().min(1),
+  VECTOR_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
+  /** 切片完成后推送向量入库（`POST /ingest`）的超时；CPU 侧批量 embedding 较慢，默认 120s */
+  KB_INGEST_TIMEOUT_MS: z.coerce.number().int().min(100).default(120_000),
+  /** 外部文档解析服务地址（PDF / 图片 OCR 等本地抽不出文本的格式） */
+  KB_PARSE_SERVICE_URL: z.string().min(1).optional(),
+  KB_PARSE_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(100).default(60_000),
+  /** LLM 标签生成（OpenAI 兼容 /chat/completions 完整地址）；留空 = 本地规则兜底 */
+  KB_LLM_API_URL: z.string().min(1).optional(),
+  KB_LLM_API_KEY: z.string().min(1).optional(),
+  KB_LLM_MODEL: z.string().min(1).default('deepseek-chat'),
+  KB_LLM_TIMEOUT_MS: z.coerce.number().int().min(100).default(30_000),
 });
 
 export interface AppConfig {
@@ -71,6 +97,20 @@ export interface AppConfig {
   registerLinkTtlSeconds: number;
   /** 028 阶段 2：注册链接对外基址；空串 = 相对路径 */
   registerLinkPublicBaseUrl: string;
+  /** 知识库上传根目录（绝对路径） */
+  kbUploadRoot: string;
+  /** 外部检索/向量服务地址（必填） */
+  vectorServiceUrl: string;
+  vectorServiceTimeoutMs: number;
+  kbIngestTimeoutMs: number;
+  /** 外部解析服务地址（PDF / 图片）；`null` = 该类文件标「待解析」 */
+  kbParseServiceUrl: string | null;
+  kbParseServiceTimeoutMs: number;
+  /** LLM 标签生成配置；`apiUrl === null` 时走本地规则 */
+  kbLlmApiUrl: string | null;
+  kbLlmApiKey: string | null;
+  kbLlmModel: string;
+  kbLlmTimeoutMs: number;
 }
 
 /** 028：MySQL 连接配置（`STORAGE_DRIVER=mysql` 时由 `loadConfig` 装配） */
@@ -106,7 +146,7 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
       .join('；');
     throw new ConfigError(
       `管理服务环境变量校验失败 → ${missing}。` +
-        '必填：PLATFORM_DATA_DIR / OPT_AGENT_ROOT（见 docker-compose.yml 的 admin-backend 服务）。',
+        '必填：PLATFORM_DATA_DIR / OPT_AGENT_ROOT / VECTOR_SERVICE_URL（见 docker-compose.yml 的 admin-backend 服务）。',
     );
   }
 
@@ -156,6 +196,16 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
         : null,
     registerLinkTtlSeconds: e.REGISTER_LINK_DEFAULT_TTL_SECONDS,
     registerLinkPublicBaseUrl: e.REGISTER_LINK_PUBLIC_BASE_URL,
+    kbUploadRoot: path.resolve(cwd, e.KB_UPLOAD_ROOT),
+    vectorServiceUrl: e.VECTOR_SERVICE_URL,
+    vectorServiceTimeoutMs: e.VECTOR_SERVICE_TIMEOUT_MS,
+    kbIngestTimeoutMs: e.KB_INGEST_TIMEOUT_MS,
+    kbParseServiceUrl: e.KB_PARSE_SERVICE_URL ?? null,
+    kbParseServiceTimeoutMs: e.KB_PARSE_SERVICE_TIMEOUT_MS,
+    kbLlmApiUrl: e.KB_LLM_API_URL ?? null,
+    kbLlmApiKey: e.KB_LLM_API_KEY ?? null,
+    kbLlmModel: e.KB_LLM_MODEL,
+    kbLlmTimeoutMs: e.KB_LLM_TIMEOUT_MS,
   };
   return Object.freeze(config);
 }

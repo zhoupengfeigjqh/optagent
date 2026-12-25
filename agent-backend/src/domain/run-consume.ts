@@ -6,6 +6,7 @@ import { buildPromptMessages } from './prompt-builder.js';
 import type { FinalizeTurn, RunFinalizer } from './run-finalize.js';
 import type { RunImpl } from './run-impl.js';
 import type { RunManagerDeps, StartRunOptions } from './run-manager.js';
+import { addUsage, isZeroUsage, UsageAccumulator, ZERO_USAGE } from './usage.js';
 
 /** `consumeTurn` 需要的编排侧能力（由 `RunManager` 提供，避免反向依赖整个 manager） */
 export interface ConsumeContext {
@@ -84,6 +85,9 @@ export async function consumeTurn(
     ...(naConfig ? { nextActionsMax: naConfig.max } : {}),
   };
   const intentFocus = ctx.deps.intentFocus;
+  // 一轮合计：意图聚焦（改写 / LLM 聚焦）与规划等辅助 LLM 调用都汇到这里，
+  // 收尾时与主对话 usage 相加后统一入账（usage_records 单行 + SSE + 消息）。
+  const auxUsage = new UsageAccumulator();
   const skipFocus =
     opts.skipIntentFocus === true ||
     (opts.guidance ?? '').trim() !== '' ||
@@ -120,6 +124,7 @@ export async function consumeTurn(
             skip: skipFocus,
             ...(opts.model ? { model: opts.model } : {}),
             signal: run.controller.signal,
+            onUsage: auxUsage.add,
           })
           .catch((err: unknown) => {
             ctx.deps.logger?.warn(
@@ -154,12 +159,26 @@ export async function consumeTurn(
         },
         '组装本轮上下文失败，本轮未开始（实例保留）',
       );
+      // 本轮虽未进入模型收尾，但并行发起的聚焦/改写可能已完成并消耗了 token，
+      // 已发生的调用照计（不写 assistant 行，只入 usage_records + error 事件）。
+      const promptFailureUsage = auxUsage.snapshot();
+      if (!isZeroUsage(promptFailureUsage)) {
+        ctx.finalizer.recordUsageOnly(turn, run.agentName, promptFailureUsage);
+      }
       run.emit({
         type: 'error',
         data: {
           error: { code: 'PROMPT_BUILD_FAILED', message: '读取会话上下文失败，请重试' },
           duration_seconds: toSeconds(ctx.now() - run.startedAt),
           agent_name: run.agentName,
+          ...(isZeroUsage(promptFailureUsage)
+            ? {}
+            : {
+                usage: {
+                  input_tokens: promptFailureUsage.inputTokens,
+                  output_tokens: promptFailureUsage.outputTokens,
+                },
+              }),
         },
       });
       // 本轮已失败：并行的聚焦请求必须一起取消。
@@ -207,6 +226,7 @@ export async function consumeTurn(
       ...(focusToolTips.length > 0 ? { focusToolTips } : {}),
       ...(focusPrompt !== undefined ? { focusPrompt } : {}),
       ...(focusPlanEligible ? {} : { planEligible: false }),
+      onUsage: auxUsage.add,
     })) {
       switch (ev.type) {
         case 'thinking_delta':
@@ -296,27 +316,36 @@ export async function consumeTurn(
             );
           }
           // 不能记成成功（否则 run.end 日志与用户所见相反）
-          outcome = (await ctx.finalizer.done(run, turn, ev.usage))
+          outcome = (await ctx.finalizer.done(run, turn, addUsage(ev.usage, auxUsage.snapshot())))
             ? { ok: true }
             : { ok: false, error_code: 'HISTORY_WRITE_FAILED' };
           return;
         }
-        case 'error':
+        case 'error': {
+          const totalUsage = addUsage(ev.usage ?? ZERO_USAGE, auxUsage.snapshot());
           if (ev.code === 'ABORTED') {
-            ctx.finalizer.aborted(run, turn, ev.usage);
+            ctx.finalizer.aborted(run, turn, totalUsage);
             outcome = { ok: false, error_code: 'ABORTED' };
             return;
           }
-          await ctx.finalizer.error(run, turn, ev);
+          await ctx.finalizer.error(run, turn, {
+            ...ev,
+            ...(ev.usage !== undefined || !isZeroUsage(totalUsage) ? { usage: totalUsage } : {}),
+          });
           outcome = { ok: false, error_code: ev.code };
           return;
+        }
       }
     }
     outcome = { ok: false, error_code: 'LLM_ERROR' };
-    await ctx.finalizer.error(run, turn, {
-      code: 'LLM_ERROR',
-      message: 'LLM 流异常结束',
-    });
+    {
+      const totalUsage = auxUsage.snapshot();
+      await ctx.finalizer.error(run, turn, {
+        code: 'LLM_ERROR',
+        message: 'LLM 流异常结束',
+        ...(isZeroUsage(totalUsage) ? {} : { usage: totalUsage }),
+      });
+    }
   } catch (err) {
     const alreadySettled = run.hasTerminalState();
     run.state = 'error';
@@ -336,9 +365,11 @@ export async function consumeTurn(
     // 崩溃同样落盘（2026-10-27）：user 行已在开跑时写入，这里只补 assistant 失败记录，
     // 避免"刷新后消息凭空出现"
     if (!alreadySettled) {
+      const totalUsage = auxUsage.snapshot();
       await ctx.finalizer.error(run, turn, {
         code: 'INTERNAL_ERROR',
         message: '内部错误，请重试',
+        ...(isZeroUsage(totalUsage) ? {} : { usage: totalUsage }),
       });
     }
   } finally {

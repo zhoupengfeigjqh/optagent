@@ -20,6 +20,7 @@ const TOOLS = [
 
 const SERVICE: McpServiceDetail = {
   name: 'ocr',
+  title: '',
   transport: 'http',
   description: 'OCR 识别服务',
   url: 'http://192.168.1.2:8000/mcp',
@@ -163,6 +164,21 @@ describe('McpCallConfigForm —— 编辑态', () => {
       ocr_image: { image: 'url' },
       parse_excel_files: { 'items[].excelFileUrl': 'url:from=items[].realRelativePath' },
     })
+  })
+
+  it('中文名：回显、修改并随保存提交；旧服务缺省展示空串', async () => {
+    const wrapper = mountForm({ ...SERVICE, title: '排产决策助手' })
+    await flushPromises()
+    const input = wrapper.find('#mcp-title')
+    expect((input.element as HTMLInputElement).value).toBe('排产决策助手')
+
+    await input.setValue('新的中文名')
+    await save(wrapper)
+    expect(submitted(wrapper).title).toBe('新的中文名')
+
+    const legacy = mountForm(SERVICE)
+    await flushPromises()
+    expect((legacy.find('#mcp-title').element as HTMLInputElement).value).toBe('')
   })
 
   it('stdio 传输时展示启动命令与参数输入，且不展示连接地址', async () => {

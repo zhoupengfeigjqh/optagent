@@ -3,6 +3,11 @@ import path from 'node:path';
 import type { ClarificationCandidateRecord } from './clarification.js';
 import type { IntentFocusDisposition } from './state.js';
 import type { BehaviorDirection, ConceptDirection, FocusOrigin } from './types.js';
+import {
+  DEFAULT_INTENT_FOCUS_MODE,
+  normalizeIntentFocusMode,
+  type IntentFocusMode,
+} from '../focus-mode.js';
 import { threadDir } from '../dirs.js';
 
 /** 单线程记录上限：字节 */
@@ -44,7 +49,8 @@ export interface FunctionFocusRecord {
   title: string;
   ontology_id: string;
   ontology_name: string | null;
-  score: number;
+  /** 判分；039 LLM 模式恒为 `null` */
+  score: number | null;
   related_concepts: string[];
 }
 
@@ -105,6 +111,12 @@ export interface IntentFocusRecord extends RewriteFocusRecord {
   input_truncated: boolean;
   disposition: IntentFocusDisposition;
   reason: string | null;
+  /**
+   * 039：意图聚焦模式（顶层字段，新写入行恒有）。
+   *
+   * 旧行缺键 → 读取按 `'non_llm'`（`recordIntentFocusMode` 归一），不回写。
+   */
+  intent_focus_mode?: IntentFocusMode;
   model: string | null;
   round_ms: number | null;
   candidates: number;
@@ -176,6 +188,13 @@ export type IntentFocusRecordDraft = Omit<
   IntentFocusRecord,
   'at' | 'seq' | 'schema_version' | keyof RewriteFocusRecord
 > & { at?: string } & Partial<RewriteFocusRecord>;
+
+/** 039：读取侧记录模式（缺键 / 非法值归一为 `'non_llm'`；不回写） */
+export function recordIntentFocusMode(
+  record: Pick<IntentFocusRecord, 'intent_focus_mode'>,
+): IntentFocusMode {
+  return normalizeIntentFocusMode(record.intent_focus_mode);
+}
 
 export interface IntentFocusStoreLogger {
   warn(msg: string): void;
@@ -340,6 +359,7 @@ export class IntentFocusStore {
       const record: IntentFocusRecord = {
         ...REWRITE_RECORD_DEFAULTS,
         ...draft,
+        intent_focus_mode: draft.intent_focus_mode ?? DEFAULT_INTENT_FOCUS_MODE,
         schema_version: RECORD_SCHEMA_VERSION,
         at: draft.at ?? new Date().toISOString(),
         seq,

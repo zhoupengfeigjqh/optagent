@@ -13,6 +13,7 @@ export function soulDesign(mission: string, extra: Partial<SoulDesign> = {}): So
     next_action_hints_count: SOUL_LIMITS.nextActionHintsDefault,
     intent_focus: false,
     intent_focus_depth: SOUL_LIMITS.focusDepthDefault,
+    intent_focus_mode: 'non_llm',
     input_rewrite: false,
     term_normalize: false,
     task_planning: false,

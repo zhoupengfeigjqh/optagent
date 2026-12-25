@@ -325,7 +325,7 @@ onMounted(() => {
     />
 
     <p class="users-area__hint">
-      通过专属注册链接注册的账户<strong>注册即授权</strong>（自动关联该链接对应的数字人）；
+      通过注册链接注册的账户<strong>注册即授权</strong>（自动关联该链接对应的数字人）；
       其他数字人在「授权详情」里勾选后点<strong>「确认」</strong>。授权只决定"允许使用什么"，点行内<strong>「部署」</strong>并确认后
       才会下发到运行环境；<strong>「停止」</strong>会撤回该账户的全部运行副本（授权与文件空间保留，
       用户立即无法使用，重新部署即可恢复）。
@@ -458,20 +458,20 @@ onMounted(() => {
   flex-wrap: wrap;
   margin-bottom: var(--space-3);
   padding: 8px 12px;
-  border: 1px solid #d8e5fd;
+  border: 1px solid var(--color-primary-soft-border);
   border-radius: var(--radius-sm);
   background: var(--color-primary-subtle);
-  color: #33507e;
+  color: var(--color-primary-ink);
   font-size: var(--font-size-sm);
 }
 
 .users-area__hint {
   margin: var(--space-4) 0 0;
   padding: var(--space-3);
-  border: 1px solid #d8e5fd;
+  border: 1px solid var(--color-primary-soft-border);
   border-radius: var(--radius-sm);
   background: var(--color-primary-subtle);
-  color: #33507e;
+  color: var(--color-primary-ink);
   font-size: var(--font-size-xs);
   line-height: 1.7;
 }

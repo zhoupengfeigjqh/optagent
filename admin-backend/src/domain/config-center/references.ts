@@ -6,9 +6,10 @@ export interface AgentRefSource {
   mcp_services: string[];
   skills: string[];
   ontologies: string[];
+  knowledge_bases: string[];
 }
 
-export type AnomalyCategory = 'mcp_service' | 'skill' | 'ontology';
+export type AnomalyCategory = 'mcp_service' | 'skill' | 'ontology' | 'knowledge';
 
 export interface Anomaly {
   category: AnomalyCategory;
@@ -30,6 +31,7 @@ const CATEGORY_LABEL: Record<AnomalyCategory, string> = {
   mcp_service: 'MCP 服务',
   skill: 'SKILL',
   ontology: '本体',
+  knowledge: '知识库',
 };
 
 export function detectAnomalies(design: AgentRefSource, index: ReferenceIndex): Anomaly[] {
@@ -61,6 +63,15 @@ export function detectAnomalies(design: AgentRefSource, index: ReferenceIndex): 
       });
     }
   }
+  for (const kb of design.knowledge_bases) {
+    if (!index.knowledgeBases.has(kb)) {
+      out.push({
+        category: 'knowledge',
+        target_name: kb,
+        detail: `引用的知识库 ${kb} 不在平台知识库列表中（可能已被删除）`,
+      });
+    }
+  }
   return out;
 }
 
@@ -75,6 +86,13 @@ export function agentsReferencingService(agents: AgentRefSource[], serviceName: 
 
 export function agentsReferencingSkill(agents: AgentRefSource[], skillName: string): string[] {
   return agents.filter((a) => a.skills.includes(skillName)).map((a) => a.name);
+}
+
+export function agentsReferencingKnowledge(agents: AgentRefSource[], kbName: string): string[] {
+  return agents
+    .filter((a) => a.knowledge_bases.includes(kbName))
+    .map((a) => a.name)
+    .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
 }
 
 export function expandToPairs(agentNames: string[], users: UserAgentLink[]): ReferencePair[] {

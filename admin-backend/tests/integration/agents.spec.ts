@@ -154,6 +154,44 @@ describe('POST /api/admin/agents', () => {
     expect(res.json().error.code).toBe('VALIDATION_FAILED');
   });
 
+  it('039：soul.intent_focus_mode 缺省保存为 non_llm 且响应恒含该键', async () => {
+    const soul = { ...soulDesign('你是助手') } as Record<string, unknown>;
+    delete soul.intent_focus_mode;
+    const res = await fx.app.inject({
+      method: 'POST',
+      url: '/api/admin/agents',
+      payload: { ...validBody, soul },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().soul.intent_focus_mode).toBe('non_llm');
+  });
+
+  it('039：soul.intent_focus_mode 非法值 → 400 VALIDATION_FAILED', async () => {
+    const res = await fx.app.inject({
+      method: 'POST',
+      url: '/api/admin/agents',
+      payload: {
+        ...validBody,
+        soul: { ...soulDesign('你是助手'), intent_focus_mode: 'LLM' },
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('039：soul.intent_focus_mode=llm 保存并原样回显', async () => {
+    const res = await fx.app.inject({
+      method: 'POST',
+      url: '/api/admin/agents',
+      payload: {
+        ...validBody,
+        soul: soulDesign('你是助手', { intent_focus: true, intent_focus_mode: 'llm' }),
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().soul.intent_focus_mode).toBe('llm');
+  });
+
   it('任务规划与下一步提示同开 → 400 VALIDATION_FAILED（互斥，2026-11-30）', async () => {
     const res = await fx.app.inject({
       method: 'POST',

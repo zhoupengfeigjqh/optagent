@@ -8,8 +8,10 @@ export const PLAN_RECORD_KEEP = 100;
 export interface PlanRecordStep {
   seq_id: number;
   task_name: string;
+  content: string;
   type: string;
   core_action: string;
+  depend_tools: string[];
   status: StepStatus;
   attempts: number;
 }

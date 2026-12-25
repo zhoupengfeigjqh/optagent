@@ -95,6 +95,7 @@ describe('启动期连不上库（T047）', () => {
           MYSQL_DATABASE: 'optagent_missing',
           PORT: '3987',
           AUTH_SECRET: 'test-secret-for-startup-32chars',
+          VECTOR_SERVICE_URL: 'http://127.0.0.1:1',
           PLATFORM_DATA_DIR: path.join(PROJECT_ROOT, '.platform-data'),
           OPT_AGENT_ROOT: path.join(PROJECT_ROOT, '..', 'agent-backend', '.opt-agent'),
         },

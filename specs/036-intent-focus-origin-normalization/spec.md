@@ -118,3 +118,9 @@
 - `hop` 字段保留不动，与新增 `direction` 并存；二者关系（`direction='self'` ⟺ `hop=0`）在契约中写明即可，不做冗余校验。
 - 现存 `FocusPath.direction`（`upstream`/`downstream`）与本次 `BehaviorDirection` 语义同源，保持同名同义，不引入第二套方向词。
 - 本次不改动判定逻辑、发散算法与卡片铸造规则，只改留档形状与一处裁剪标记。
+
+## 039 口径同步（2026-12-22）
+
+- 记录顶层新增 `intent_focus_mode: 'non_llm' | 'llm'`（新写入的 `skipped` / `unconfigured` / `focused` / `empty` / `degraded` 行全部携带；旧行缺键读取按 `non_llm` 兼容，不回写，`schema_version` 保持 2）。
+- `functions[].score` 放宽为 `number | null`（LLM 模式 `score = null`）；非 LLM 模式数值行为不变。
+- `origin` 词表不变（`judged | rule | user`）：LLM 语义选中的技能/概念/行为/函数记 `judged`，由函数派生的取数行为记 `rule`；模式通过顶层 `intent_focus_mode` 区分，不修改 `origin` 枚举。

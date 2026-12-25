@@ -2,7 +2,8 @@
   "items": {
     "ocr": {
       "name": "ocr",
-      "description": "图片文字解析",
+      "title": "图片解析",
+      "description": "提取图片中的文字内容",
       "transport": "http",
       "url": "http://localhost:8100/mcp",
       "command": null,
@@ -19,10 +20,36 @@
       ],
       "tool_labels": {},
       "headers": {},
-      "updated_at": "2026-10-27T12:59:33.094Z"
+      "updated_at": "2026-12-20T03:31:51.108Z"
+    },
+    "kitting": {
+      "name": "kitting",
+      "title": "齐套理货",
+      "description": "齐套缺口、共现分析和理货优化",
+      "transport": "http",
+      "url": "http://127.0.0.1:8201/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {
+        "kitting_preparation": {
+          "workbook_path": "url",
+          "inventory_path": "url"
+        }
+      },
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "kitting_preparation"
+      ],
+      "tool_labels": {
+        "kitting_preparation": "齐套理货"
+      },
+      "headers": {},
+      "updated_at": "2026-12-21T03:04:06.544Z"
     },
     "jev": {
       "name": "jev",
+      "title": "决策小模型",
       "description": "快速决策模型",
       "transport": "http",
       "url": "http://localhost:8101/mcp",
@@ -42,7 +69,7 @@
       ],
       "tool_labels": {},
       "headers": {},
-      "updated_at": "2026-10-27T04:02:20.010Z"
+      "updated_at": "2026-12-25T06:23:39.932Z"
     },
     "hd-algorithm": {
       "name": "hd-algorithm",
@@ -79,6 +106,7 @@
     },
     "bom-service": {
       "name": "bom-service",
+      "title": "BOM解析",
       "description": "柯昆BOM解析",
       "transport": "http",
       "url": "http://localhost:8102/mcp",
@@ -97,10 +125,11 @@
       ],
       "tool_labels": {},
       "headers": {},
-      "updated_at": "2026-12-02T08:56:57.843Z"
+      "updated_at": "2026-12-18T14:41:18.404Z"
     },
     "fresh-parse": {
       "name": "fresh-parse",
+      "title": "生鲜订单识别",
       "description": "生鲜名称解析服务",
       "transport": "http",
       "url": "http://localhost:8104/mcp",
@@ -121,10 +150,11 @@
       ],
       "tool_labels": {},
       "headers": {},
-      "updated_at": "2026-11-18T05:34:15.886Z"
+      "updated_at": "2026-12-25T06:23:19.551Z"
     },
     "onto_common_functions": {
       "name": "onto_common_functions",
+      "title": "本体公共函数",
       "description": "本体公共函数",
       "transport": "http",
       "url": "http://localhost:8007/mcp",
@@ -150,10 +180,11 @@
       ],
       "tool_labels": {},
       "headers": {},
-      "updated_at": "2026-11-24T08:40:57.355Z"
+      "updated_at": "2026-12-25T06:23:52.150Z"
     },
     "onto_functions": {
       "name": "onto_functions",
+      "title": "本体领域函数",
       "description": "本体函数",
       "transport": "http",
       "url": "http://localhost:8021/mcp",
@@ -174,10 +205,11 @@
       "headers": {
         "X-MCP-Token": "rLqoBFh53uiAYOlpzGu68fiQOAjGSK7Q"
       },
-      "updated_at": "2026-11-24T08:42:18.953Z"
+      "updated_at": "2026-12-25T06:24:00.317Z"
     },
     "onto_behaviors": {
       "name": "onto_behaviors",
+      "title": "本体领域行为",
       "description": "本体行为工具，包括查询和写入动作",
       "transport": "http",
       "url": "http://localhost:8022/mcp",
@@ -206,7 +238,101 @@
       "headers": {
         "X-MCP-Token": "Tkm5LHP6J1SJ2c2RSiRuwcS6XFDNGIdj"
       },
-      "updated_at": "2026-11-24T09:01:43.827Z"
+      "updated_at": "2026-12-25T06:24:09.750Z"
+    },
+    "devicefunction": {
+      "name": "devicefunction",
+      "title": "设备运维本体函数",
+      "description": "提供设备维护相关的检查和计算服务",
+      "transport": "http",
+      "url": "http://localhost:8020/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {},
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "checkDuplicateFaultEvent"
+      ],
+      "tool_labels": {},
+      "headers": {
+        "X-MCP-Token": "B9xC-55gSycaEuElL2YKi7bX_dV-uRjG"
+      },
+      "updated_at": "2026-12-21T02:58:03.961Z"
+    },
+    "deviceaction": {
+      "name": "deviceaction",
+      "title": "设备运维本体行为",
+      "description": "提供设备查询、异常信息查询以及异常上报等服务",
+      "transport": "http",
+      "url": "http://localhost:8025/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {},
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "QueryComponent",
+        "QueryDevice",
+        "QuerySensor",
+        "QueryParameter",
+        "QueryFaultPhenomenon",
+        "QueryFaultCause",
+        "QueryFaultEvent"
+      ],
+      "tool_labels": {},
+      "headers": {
+        "X-MCP-Token": "7EoPpEtCZZw7c1ZyDmB1CCeRdeW-ynMq"
+      },
+      "updated_at": "2026-12-21T03:12:09.247Z"
+    },
+    "wave-decision": {
+      "name": "wave-decision",
+      "title": "波次决策",
+      "description": "波次预切分、动态任务优先级排序和基于实时反馈的拥堵动态调控",
+      "transport": "http",
+      "url": "http://localhost:8106/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {
+        "wave_decision": {
+          "excel_url": "url"
+        }
+      },
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "wave_decision"
+      ],
+      "tool_labels": {
+        "wave_decision": "波次决策计算"
+      },
+      "headers": {},
+      "updated_at": "2026-12-21T04:05:22.025Z"
+    },
+    "predictive-maintenance": {
+      "name": "predictive-maintenance",
+      "title": "预测性维护分析",
+      "description": "基于多源传感器时序数据与工况标签，融合健康指数并预测剩余使用寿命（RUL），输出维护建议与时间窗口",
+      "transport": "http",
+      "url": "http://localhost:8107/mcp",
+      "command": null,
+      "args": null,
+      "file_args": {
+        "predictive_maintenance": {
+          "excel_url": "url"
+        }
+      },
+      "confirmation": "never",
+      "rules_fields": {},
+      "allowed_tools": [
+        "predictive_maintenance"
+      ],
+      "tool_labels": {
+        "predictive_maintenance": "预测性维护分析"
+      },
+      "headers": {},
+      "updated_at": "2026-12-24T03:01:13.736Z"
     }
   }
 }

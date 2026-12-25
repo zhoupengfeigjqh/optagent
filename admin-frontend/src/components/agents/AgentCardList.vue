@@ -139,7 +139,7 @@ function codeLabel(item: AgentListItem): string {
 .agent-card-list__tag {
   border-radius: var(--radius-sm);
   padding: 1px 7px;
-  background: #f2f3f5;
+  background: var(--color-bg-muted);
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
 }

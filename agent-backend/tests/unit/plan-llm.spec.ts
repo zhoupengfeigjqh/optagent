@@ -60,6 +60,19 @@ describe('createPlanLlm', () => {
     expect((calls[0] as { signal: AbortSignal }).signal).toBe(controller.signal);
   });
 
+  it('done 事件把 usage 交给 onUsage 回调（供本轮 token 合计）', async () => {
+    const { provider } = providerOf([
+      { type: 'content_delta', delta: '[]' },
+      { type: 'done', usage: { inputTokens: 12, outputTokens: 6 } },
+    ]);
+    const usages: Array<{ inputTokens: number; outputTokens: number }> = [];
+    const plan = createPlanLlm(provider, (usage) => usages.push(usage));
+
+    await plan({ system: 'S', messages: [], signal: new AbortController().signal });
+
+    expect(usages).toEqual([{ inputTokens: 12, outputTokens: 6 }]);
+  });
+
   it('无增量时返回空串（由解析层判失败并重试）', async () => {
     const { provider } = providerOf([]);
     const plan = createPlanLlm(provider);

@@ -278,6 +278,36 @@ describe('AgentDesignService', () => {
     expect(service.read('stale').soul.intent_focus).toBe(true);
   });
 
+  it('读取归一化（039）：缺 intent_focus_mode / 手改非法值 → 响应归 non_llm（磁盘不改写）', () => {
+    const writeMode = (value: unknown): void => {
+      const soul: Record<string, unknown> = { ...soulDesign('你是助手') };
+      if (value === undefined) delete soul.intent_focus_mode;
+      else soul.intent_focus_mode = value;
+      store.writeJson('agents/stale.json', {
+        name: 'stale',
+        soul,
+        mcp_services: [],
+        skills: [],
+        scenario: { scenario: '生产', data_prep_dirs: ['生产计划', '算法规则'] },
+        updated_at: '2026-12-22T00:00:00.000Z',
+      });
+    };
+
+    writeMode(undefined);
+    expect(service.read('stale').soul.intent_focus_mode).toBe('non_llm');
+    // 读取不回写磁盘
+    const rawAfter = store.readJson<{ soul: Record<string, unknown> }>('agents/stale.json');
+    expect(rawAfter?.soul.intent_focus_mode).toBeUndefined();
+
+    for (const broken of ['LLM', 1, null, true, {}]) {
+      writeMode(broken);
+      expect(service.read('stale').soul.intent_focus_mode).toBe('non_llm');
+    }
+
+    writeMode('llm');
+    expect(service.read('stale').soul.intent_focus_mode).toBe('llm');
+  });
+
   it('读取归一化（门控）：意图聚焦关闭时 next_action_hints 收敛为关（存量数据生效）', () => {
     const writeSoul = (soul: Record<string, unknown>): void => {
       store.writeJson('agents/stale.json', {

@@ -48,9 +48,26 @@ export interface AgentSkill {
   description: string
 }
 
-export interface McpServerRef {
+/** 037：单个工具的能力展示项 */
+export interface McpToolCapability {
+  name: string
+  label: string
+  description: string
+}
+
+/** 037：MCP 服务能力视图（详情与快照共用基础字段） */
+export interface McpServerCapability {
   name: string
   transport: string
+  title: string
+  description: string
+  tool_count: number | null
+  tools: McpToolCapability[]
+}
+
+/** 数字人详情 / 候选列表中的 MCP 服务；当前数字人可能带 status */
+export interface McpServerRef extends McpServerCapability {
+  status?: McpConnectionStatus
 }
 
 export interface AgentStarterTool {
@@ -104,9 +121,7 @@ export interface DigitalHuman {
  */
 export type McpConnectionStatus = 'connected' | 'failed' | 'unknown'
 
-export interface McpServiceStatus {
-  name: string
-  transport: string
+export interface McpServiceStatus extends McpServerCapability {
   status: McpConnectionStatus
 }
 

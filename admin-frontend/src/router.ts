@@ -19,14 +19,16 @@
 import { ref, type Ref } from 'vue'
 
 /**
- * 五个功能区（常驻一级导航，`FR-053`）。
+ * 六个功能区（常驻一级导航，`FR-053`）。
  *
  * 2026-11-24 按注册原型重构：删除「账号与授权」（028 阶段 2/3 的过渡页），改为
  * 「用户管理」（原型「账户管理」表格样式）；原授权审批收进用户管理的授权详情。
  * 2026-11-27 删除「数字人部署」功能区：账号维护已全部归入用户管理，部署改由
  * 账户增改触发生效，独立部署页（含部署历史与撤回）整体下架。
+ * 2026-12-18 新增「知识库管理」（知识库 POC）；
+ * 2026-12-19 「用户管理」移到末位，「数字人设计」置于「知识库管理」与「用户管理」之间。
  */
-export const ROUTE_NAMES = ['mcp', 'ontology', 'skills', 'agents', 'users'] as const
+export const ROUTE_NAMES = ['mcp', 'ontology', 'skills', 'agents', 'users', 'knowledge'] as const
 export type RouteName = (typeof ROUTE_NAMES)[number]
 
 /**
@@ -43,6 +45,7 @@ export const NAV_ITEMS: ReadonlyArray<{ name: RouteName; label: string }> = [
   { name: 'mcp', label: 'MCP 服务' },
   { name: 'ontology', label: '本体管理' },
   { name: 'skills', label: 'SKILL 管理' },
+  { name: 'knowledge', label: '知识库管理' },
   { name: 'agents', label: '数字人设计' },
   { name: 'users', label: '用户管理' },
 ]

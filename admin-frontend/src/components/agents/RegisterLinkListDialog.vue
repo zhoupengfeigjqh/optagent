@@ -243,10 +243,10 @@ watch(
 .register-links__intro {
   margin: 0 0 var(--space-3);
   padding: var(--space-3);
-  border: 1px solid #d8e5fd;
+  border: 1px solid var(--color-primary-soft-border);
   border-radius: var(--radius-md);
   background: var(--color-primary-subtle);
-  color: #33507e;
+  color: var(--color-primary-ink);
   font-size: var(--font-size-xs);
   line-height: 1.7;
 }

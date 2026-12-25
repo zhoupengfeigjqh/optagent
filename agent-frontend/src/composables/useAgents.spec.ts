@@ -156,7 +156,15 @@ describe('switchTo —— 失败不静默（FR-032：陈旧选中态不自动清
 })
 
 const mcp = (status: McpServiceStatus['status']): McpServiceStatus[] => [
-  { name: 'svc', transport: 'streamable-http', status },
+  {
+    name: 'svc',
+    transport: 'streamable-http',
+    status,
+    title: '',
+    description: '',
+    tool_count: null,
+    tools: [],
+  },
 ]
 
 describe('MCP 状态归属与发送前等待（2026-10-18）', () => {
