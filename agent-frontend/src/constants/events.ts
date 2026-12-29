@@ -7,8 +7,6 @@ export const SSE_EVENT = {
   /** 028 FR-034：计划进度（单行，只带当前步；不落盘、不进历史） */
   PLAN_PROGRESS: 'plan_progress',
   INTERACTION_REQUEST: 'interaction_request',
-  /** 031：意图聚焦的轮内澄清（与工具确认互斥，另一类弹窗） */
-  INTENT_CLARIFICATION_REQUEST: 'intent_clarification_request',
   DONE: 'done',
   ERROR: 'error',
 } as const

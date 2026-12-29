@@ -28,7 +28,6 @@ import ComposerToolbar from './ComposerToolbar.vue'
 import MentionPicker from './MentionPicker.vue'
 import MentionPopup from './MentionPopup.vue'
 import InteractionDialog from './InteractionDialog.vue'
-import IntentClarifyDialog from './IntentClarifyDialog.vue'
 import MessageList from './MessageList.vue'
 import PlanProgressBar from './PlanProgressBar.vue'
 import ProducedBell from './ProducedBell.vue'
@@ -73,12 +72,6 @@ const {
   interactionError,
   onSubmitInteraction,
   onRejectInteraction,
-  // 031：意图澄清（与 HITL 并列的另一类弹窗）
-  pendingClarification,
-  clarificationRemainingSeconds,
-  clarificationError,
-  onSubmitClarification,
-  onSkipClarification,
   onSend,
   onStop,
   onRegenerate,
@@ -507,16 +500,6 @@ function onAgentPanelMcp(agentName: string, server: Parameters<typeof openMcpFro
         :server-error="interactionError"
         @submit="onSubmitInteraction"
         @reject="onRejectInteraction"
-      />
-
-      <!-- 031：意图澄清（候选只渲染中文标题；倒计时归零按跳过收尾） -->
-      <IntentClarifyDialog
-        v-if="pendingClarification"
-        :clarification="pendingClarification"
-        :remaining-seconds="clarificationRemainingSeconds"
-        :server-error="clarificationError"
-        @submit="onSubmitClarification"
-        @skip="onSkipClarification"
       />
 
       <!-- 018：术语替换确认（只有手动输入且真的发生替换时才打开） -->

@@ -144,9 +144,10 @@
   2. step1 合法空/全部非法 → `disposition='empty'`，`reason='llm_no_skill'`；
   3. step2 候选概念为空 → 不调 LLM，`empty`，`llm_no_concept_candidates`；
   4. step2 合法空/全部非法 → `empty`，`llm_no_concept`；
-  5. step3 行为与函数同时为空 → `empty`，`llm_no_capability`；
+  5. step3 行为与函数同时为空且聚焦概念非空 → **不早退**，转为仅概念级聚焦成功（`focused`），只追加概念对象辅助提示词，无工具提示/规划资格/发散；仅概念为空时仍按 step2 早退；
   6. LLM 失败/超时/中止/非法 JSON → `degraded`，`llm_skill_failed` / `llm_concept_failed` / `llm_bad_json` / `llm_aborted`（可区分）。
 - 仅行为空或仅函数空不早退，照常继续。
+- 仅概念级聚焦：`toolTips=[]`、`planEligible=false`、不发散、不触发澄清；记录 `disposition='focused'`、`reason=null`、概念非空、行为/函数为空，日志 `intent-focus.done` 带 `concept_only: true`。
 - LLM 模式跳过澄清：不调用 `runClarificationStage`、不写 `clarification` 字段、不下发事件。031 澄清口径仅适用于 `non_llm` 模式。
 - 对象层以 step2 概念为直接来源：`buildFocusLayers` 增加可选的聚焦概念种子 + 关联概念过滤（`conceptSeeds` / `objectFilter`），LLM 模式传入；非 LLM 模式不传，行为不变。
 
@@ -154,6 +155,7 @@
 
 - 空分数与现有三层/提示/记录类型天然兼容（`FocusCapability.score` 已可空），只需放宽两处类型与一处记录字段，改动面小。
 - 早退直接返回统一空态，避免半成品提示误导主模型；记录保留原因与已完成步骤便于观测。
+- 仅概念级聚焦不早退：step2 已确认聚焦概念时，概念对象本身仍是 agent 理解业务对象的有效辅助上下文；但由于无行为/函数，不产工具提示、不给规划资格、不做发散，避免把概念误导为可执行能力。
 - 跳过澄清符合用户拍板，且澄清候选构建依赖 Laya 分数，LLM 模式无分数本来也无法复用分数排序。
 
 **Alternatives considered**:
@@ -193,7 +195,7 @@
 - 结构化日志事件：`intent-focus.llm.step`（step=skill/concept、status=done/empty/failed、duration_ms、candidate_count、selected_count）与 `intent-focus.degraded`（`alert: true`、stage、reason、thread_id、agent_name、intent_focus_mode）；不记录用户原文、概念描述全文、完整提示词或模型原始输出。
 - 中止：调用透传本轮 `input.signal`；`abort` 归类为 `llm_aborted`（不触发 `alert` 告警或按既有中止收尾），不留下悬挂计时器/监听器（`finally` 清理）。
 - 记录写入失败沿用 `FocusRecordWriter` + `IntentFocusStore` 双重兜底，仅告警，不影响对话与聚焦结果。
-- 用户可见行为：早退/降级 = 本轮无聚焦提示、无工具提示、无规划资格、无澄清（即功能表现等同当前"未聚焦"）；不在聊天界面新增错误弹窗（与现有聚焦降级一致）；原因与原始错误进日志可查。
+- 用户可见行为：早退/降级 = 本轮无聚焦提示、无工具提示、无规划资格、无澄清（即功能表现等同当前"未聚焦"）；仅概念级聚焦 = 仅有概念对象辅助提示词，仍无工具提示、无规划资格、无发散/澄清；不在聊天界面新增错误弹窗（与现有聚焦降级一致）；原因与原始错误进日志可查。
 
 **Rationale**:
 

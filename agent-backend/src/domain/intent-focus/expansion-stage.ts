@@ -1,8 +1,7 @@
 /**
  * 发散阶段（2026-12-01，从 runner.ts 抽出）。
  *
- * 发散起点 = **直接命中行为**所属对象；用户澄清选中的条目等同直接命中（FR-022），
- * 函数关联概念派生出的取数行为亦为起点（FR-034），因此三者都参与发散。
+ * 发散起点 = **直接命中行为**所属对象；函数关联概念派生出的取数行为亦为起点（FR-034）。
  * 上下游发散结果不进三层（FR-033），只作为独立图路径段呈现。
  */
 import { clampDepth, expandNeighborhood } from './expansion.js';
@@ -12,7 +11,6 @@ import type {
   CapabilityDecision,
   ExpansionResult,
   FocusLayers,
-  FocusOrigin,
   OntologyDefinition,
 } from './types.js';
 
@@ -23,7 +21,7 @@ const EMPTY_EXPANSION: ExpansionResult = {
   truncated: false,
 };
 
-/** 发散起点行为（判定命中 / 澄清选中 / 取数行为共用同一形状） */
+/** 发散起点行为（判定命中 / 取数行为共用同一形状） */
 export interface DirectBehavior {
   ontologyId: string;
   name: string;
@@ -76,9 +74,9 @@ export function runExpansionStage(input: {
 }
 
 /**
- * 发散起点全集：判定命中行为 + 取数行为 + 澄清选中行为。
+ * 发散起点全集：判定命中行为 + 取数行为。
  *
- * 取数行为由函数关联概念派生（FR-034），澄清选中项等同直接命中（FR-022）。
+ * 取数行为由函数关联概念派生（FR-034）。
  */
 export function expansionStartBehaviors(
   behaviors: readonly CapabilityDecision[],
@@ -92,19 +90,15 @@ export function expansionStartBehaviors(
       concept: decision.concept,
       score: decision.score,
     })),
-    ...behaviorStarts(layers, 'rule'),
-    ...behaviorStarts(layers, 'user'),
+    ...behaviorStarts(layers),
   ];
 }
 
-function behaviorStarts(
-  layers: FocusLayers,
-  origin: Exclude<FocusOrigin, 'judged'>,
-): DirectBehavior[] {
+function behaviorStarts(layers: FocusLayers): DirectBehavior[] {
   return layers.capabilities
     .filter(
       (capability) =>
-        capability.origin === origin &&
+        capability.origin === 'rule' &&
         capability.kind === 'behavior' &&
         // 无关联对象即无发散起点（不发散、也不留空概念告警）
         capability.objectNames.length > 0,

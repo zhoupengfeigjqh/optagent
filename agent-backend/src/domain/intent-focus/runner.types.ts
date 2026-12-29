@@ -8,7 +8,6 @@ import type { IntentFocusConfig } from '../../config.js';
 import type { ModelSelection, UsageInfo } from '../../types.js';
 import type { IntentFocusMode } from '../focus-mode.js';
 import type { DecideClient } from './batch-decider.js';
-import type { ClarificationOutcome, ClarificationRequestInput } from '../interaction-gate.js';
 import type { FocusLlm } from './llm-focus/types.js';
 import type { ReadHistory, RewriteLlm } from './rewrite.js';
 import type { IntentFocusRecordDraft } from './store.js';
@@ -56,14 +55,6 @@ export interface IntentFocusRunnerDeps {
   config?: IntentFocusConfig;
   /** 缺省 = 未装配 → 视为不可用 */
   client?: IntentFocusClient;
-  /**
-   * 澄清挂起闸门（2026-12-01）：缺省 = 澄清不可用。
-   *
-   * 澄清是增强而非前提：闸门缺省或抛错时，本轮按「只有领域层」继续，不中断。
-   */
-  gate?: {
-    requestClarification(input: ClarificationRequestInput): Promise<ClarificationOutcome>;
-  };
   store?: {
     append(
       userId: string,

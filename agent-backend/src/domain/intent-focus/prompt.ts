@@ -1,8 +1,18 @@
+import { LLM_FOCUS_DESCRIPTION_MAX_CHARS, truncateCodePoints } from './llm-focus/prompts.js';
 import { domainKeyOf } from './layers.js';
 import type { FocusPath } from './paths.js';
-import type { FocusDomain, FocusLayers, FocusObject } from './types.js';
+import type { FocusDomain, FocusLayers, FocusObject, OntologyDefinition } from './types.js';
 
 export const MAX_PROMPT_CHARS = 4000;
+
+export const CONCEPT_ONLY_PROMPT_PREFIX =
+  '［聚焦参考］以下为本轮聚焦到的本体概念对象，仅作背景知识，不是工具清单；可调用工具仍以工具清单为准。';
+
+export const CONCEPT_ONLY_PROMPT_USAGE = [
+  '使用要求：',
+  '1. 回答与选择工具时，优先结合上述概念对象理解用户问题中的业务对象与范围。',
+  '2. 上述条目只是概念背景，不是可调用工具；不得把概念名当作工具名调用。',
+].join('\n');
 
 /** 阶数 → 提示总长度上限：越深的发散允许越长的上下文（4000 / 5000 / 6000） */
 export function maxPromptChars(depth: number): number {
@@ -111,6 +121,100 @@ export function composeFocusPrompt(
   }
 
   return { prompt, truncated };
+}
+
+export interface ConceptOnlyPromptRef {
+  ontologyId: string;
+  name: string;
+}
+
+interface ConceptOnlyGroup {
+  ontologyId: string;
+  ontologyName: string | null;
+  lines: string[];
+}
+
+/**
+ * 039：LLM 聚焦「仅概念级」提示词。
+ *
+ * 只输出聚焦到的概念对象（所属本体 + 概念标题/标识/描述），不输出技能、行为、函数与图路径。
+ * 描述按 120 码点截断；总长度超过上限时从尾部依次丢弃概念条目。
+ */
+export function composeConceptOnlyPrompt(
+  concepts: readonly ConceptOnlyPromptRef[],
+  ontologies: readonly OntologyDefinition[],
+  options: { maxChars?: number } = {},
+): ComposedPrompt {
+  const ontologyNames = new Map<string, string | null>();
+  const definitions = new Map<string, { title: string; description: string }>();
+  for (const ontology of ontologies) {
+    if (!ontologyNames.has(ontology.ontologyId)) {
+      ontologyNames.set(ontology.ontologyId, ontology.ontologyName);
+    }
+    for (const concept of ontology.concepts) {
+      const key = `${ontology.ontologyId}\u0000${concept.name}`;
+      if (!definitions.has(key)) {
+        definitions.set(key, { title: concept.title, description: concept.description });
+      }
+    }
+  }
+
+  const groups: ConceptOnlyGroup[] = [];
+  const groupById = new Map<string, ConceptOnlyGroup>();
+  const seen = new Set<string>();
+  for (const ref of concepts) {
+    const key = `${ref.ontologyId}\u0000${ref.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let group = groupById.get(ref.ontologyId);
+    if (!group) {
+      group = {
+        ontologyId: ref.ontologyId,
+        ontologyName: ontologyNames.get(ref.ontologyId) ?? null,
+        lines: [],
+      };
+      groupById.set(ref.ontologyId, group);
+      groups.push(group);
+    }
+    const definition = definitions.get(key);
+    const title = clean(definition?.title || ref.name);
+    const description = truncateCodePoints(
+      clean(definition?.description ?? ''),
+      LLM_FOCUS_DESCRIPTION_MAX_CHARS,
+    );
+    const suffix = description === '' ? '' : `：${description}`;
+    group.lines.push(`- ${title}（${clean(ref.name)}）${suffix}`);
+  }
+  if (groups.length === 0) return { prompt: '', truncated: false };
+
+  const maxChars = options.maxChars ?? MAX_PROMPT_CHARS;
+  let prompt = renderConceptOnly(groups);
+  let truncated = false;
+  while (prompt.length > maxChars) {
+    const lastGroup = groups[groups.length - 1];
+    if (lastGroup === undefined) break;
+    if (lastGroup.lines.length > 1) {
+      lastGroup.lines.pop();
+    } else {
+      groups.pop();
+    }
+    truncated = true;
+    if (groups.length === 0) return { prompt: '', truncated };
+    prompt = renderConceptOnly(groups);
+  }
+  return { prompt, truncated };
+}
+
+function renderConceptOnly(groups: readonly ConceptOnlyGroup[]): string {
+  const blocks = groups.map((group) => {
+    const id = clean(group.ontologyId);
+    const name = group.ontologyName === null ? '' : clean(group.ontologyName);
+    const title = name === '' ? `本体（ontology_id=${id}）` : `本体 ${name}（ontology_id=${id}）`;
+    return [`知识领域：${title}`, ...group.lines].join('\n');
+  });
+  return [CONCEPT_ONLY_PROMPT_PREFIX, blocks.join('\n\n'), CONCEPT_ONLY_PROMPT_USAGE].join(
+    '\n\n',
+  );
 }
 
 function render(blocks: readonly DomainBlock[], paths: ReadonlyMap<string, PathLine[]>): string {

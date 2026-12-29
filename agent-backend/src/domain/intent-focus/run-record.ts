@@ -9,13 +9,8 @@
 import type { IntentFocusDisposition } from './state.js';
 import type { IntentFocusMode } from '../focus-mode.js';
 import type { IntentFocusRecordDraft, RewriteFocusRecord } from './store.js';
-import { buildRecordDraft, type ClarificationRecordInput, type ConceptEntry } from './record.js';
-import type {
-  CapabilitySelection,
-  ExpandedBehavior,
-  FocusLayers,
-  SkillDecision,
-} from './types.js';
+import { buildRecordDraft, type ConceptEntry } from './record.js';
+import type { CapabilitySelection, ExpandedBehavior, FocusLayers, SkillDecision } from './types.js';
 
 /** 一条记录的字段（避免每个分支都重复写十余个键） */
 export interface RecordFields {
@@ -45,8 +40,6 @@ export interface RecordFields {
   rewrite?: Partial<RewriteFocusRecord>;
   /** 031：三层快照（可选；缺省即不写该键） */
   layers?: FocusLayers;
-  /** 031：澄清留痕（可选；缺省即不写该键） */
-  clarification?: ClarificationRecordInput;
 }
 
 export interface FocusRecordWriterLogger {
@@ -109,7 +102,6 @@ export class FocusRecordWriter {
       error: fields.error,
       ...(fields.rewrite ? { rewrite: fields.rewrite } : {}),
       ...(fields.layers ? { layers: fields.layers } : {}),
-      ...(fields.clarification ? { clarification: fields.clarification } : {}),
     });
     try {
       await store.append(target.userId, target.agentName, target.threadId, draft);

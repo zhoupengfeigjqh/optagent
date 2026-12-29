@@ -1,20 +1,110 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭时留档与提示与改造前逐字一致（快照） 1`] = `
+exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭时留档与提示快照（042 对齐后） 1`] = `
 {
   "agent_name": "demo",
   "batches": 2,
-  "behaviors": [],
-  "candidates": 5,
-  "concepts": [],
+  "behaviors": [
+    {
+      "direction": "self",
+      "from_concept": null,
+      "hop": 0,
+      "name": "B1",
+      "ontology_id": "1",
+      "ontology_name": "原材料采购和库存",
+      "origin": "judged",
+      "score": null,
+      "title": "创建采购单",
+      "via_concept": "PurchaseRecord",
+    },
+    {
+      "direction": "self",
+      "from_concept": null,
+      "hop": 0,
+      "name": "Q1",
+      "ontology_id": "1",
+      "ontology_name": "原材料采购和库存",
+      "origin": "judged",
+      "score": null,
+      "title": "查询采购记录",
+      "via_concept": "PurchaseRecord",
+    },
+  ],
+  "candidates": 2,
+  "concepts": [
+    {
+      "direction": "self",
+      "hop": 0,
+      "name": "PurchaseRecord",
+      "ontology_id": "1",
+      "ontology_name": "原材料采购和库存",
+      "origin": "judged",
+      "score": 0.9,
+      "title": "原材料采购记录",
+      "via_concept": null,
+      "via_edges": [],
+    },
+  ],
   "depth": 0,
   "disposition": "focused",
   "error": null,
-  "functions": [],
+  "functions": [
+    {
+      "name": "F1",
+      "ontology_id": "1",
+      "ontology_name": "原材料采购和库存",
+      "related_concepts": [
+        "PurchaseRecord",
+      ],
+      "score": null,
+      "title": "校验采购单位一致性",
+    },
+  ],
   "input": "帮我创建一笔原材料采购单",
   "input_truncated": false,
+  "intent_focus_mode": "non_llm",
   "layers": {
-    "capabilities": [],
+    "capabilities": [
+      {
+        "domain_key": "1",
+        "kind": "behavior",
+        "name": "B1",
+        "object_names": [
+          "PurchaseRecord",
+        ],
+        "ontology_id": "1",
+        "op_type": "command",
+        "origin": "judged",
+        "score": null,
+        "title": "创建采购单",
+      },
+      {
+        "domain_key": "1",
+        "kind": "behavior",
+        "name": "Q1",
+        "object_names": [
+          "PurchaseRecord",
+        ],
+        "ontology_id": "1",
+        "op_type": "query",
+        "origin": "judged",
+        "score": null,
+        "title": "查询采购记录",
+      },
+      {
+        "domain_key": "1",
+        "kind": "function",
+        "name": "F1",
+        "object_names": [
+          "PurchaseRecord",
+        ],
+        "ontology_id": "1",
+        "op_type": null,
+        "origin": "judged",
+        "score": null,
+        "title": "校验采购单位一致性",
+      },
+    ],
     "domains": [
       {
         "is_ontology": true,
@@ -25,11 +115,23 @@ exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭�
         "skill_name": "onto-skill",
       },
     ],
-    "objects": [],
+    "objects": [
+      {
+        "domain_key": "1",
+        "name": "PurchaseRecord",
+        "ontology_id": "1",
+        "title": "原材料采购记录",
+      },
+    ],
   },
   "model": "laya-multilingual",
   "prompt": "［聚焦参考］以下为背景知识，不是工具清单；工具调用仍以工具清单为准。
-技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）",
+技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）
+
+对象 原材料采购记录（PurchaseRecord）
+· 写行为：创建采购单 B1
+· 读行为：查询采购记录 Q1
+· 函数：校验采购单位一致性 F1（对象：原材料采购记录）",
   "prompt_truncated": false,
   "reason": null,
   "schema_version": 2,
@@ -45,13 +147,43 @@ exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭�
     },
   ],
   "thread_id": "th_1",
-  "tool_tip_behaviors": [],
+  "tool_tip_behaviors": [
+    {
+      "direction": "self",
+      "from_concept": null,
+      "hop": 0,
+      "name": "B1",
+      "ontology_id": "1",
+      "ontology_name": "原材料采购和库存",
+      "origin": "judged",
+      "score": null,
+      "title": "创建采购单",
+      "via_concept": "PurchaseRecord",
+    },
+    {
+      "direction": "self",
+      "from_concept": null,
+      "hop": 0,
+      "name": "Q1",
+      "ontology_id": "1",
+      "ontology_name": "原材料采购和库存",
+      "origin": "judged",
+      "score": null,
+      "title": "查询采购记录",
+      "via_concept": "PurchaseRecord",
+    },
+  ],
   "truncated": false,
   "warnings": [],
 }
 `;
 
-exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭时留档与提示与改造前逐字一致（快照） 2`] = `
+exports[`027 输入重写：零调用组合与存量产物快照 > 开关关闭时留档与提示快照（042 对齐后） 2`] = `
 "［聚焦参考］以下为背景知识，不是工具清单；工具调用仍以工具清单为准。
-技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）"
+技能 onto-skill → 本体 原材料采购和库存（ontology_id=1）
+
+对象 原材料采购记录（PurchaseRecord）
+· 写行为：创建采购单 B1
+· 读行为：查询采购记录 Q1
+· 函数：校验采购单位一致性 F1（对象：原材料采购记录）"
 `;

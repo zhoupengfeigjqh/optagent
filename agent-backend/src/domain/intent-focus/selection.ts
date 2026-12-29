@@ -1,8 +1,6 @@
 import type {
-  CapabilityCandidate,
-  CapabilityDecision,
-  CapabilitySelection,
-  FunctionDecision,
+  ConceptCandidate,
+  ConceptDecision,
   SkillCandidate,
   SkillDecision,
 } from './types.js';
@@ -11,87 +9,78 @@ export function selectSkills(
   candidates: readonly SkillCandidate[],
   scores: Readonly<Record<string, number | undefined>>,
   threshold: number,
+  maxSelected?: number,
 ): SkillDecision[] {
+  const eligible = candidates.filter((candidate) => {
+    const score = scores[candidate.qid];
+    return typeof score === 'number' && score > threshold;
+  });
+  const cap = maxSelected === undefined ? eligible.length : Math.max(0, maxSelected);
+  const kept = new Set(
+    [...eligible]
+      .sort((left, right) => rankByScore(left.index, scores[left.qid], right.index, scores[right.qid]))
+      .slice(0, cap)
+      .map((candidate) => candidate.qid),
+  );
   return candidates.map((candidate) => {
     const score = scores[candidate.qid];
-    const selected = typeof score === 'number' && score > threshold;
+    const eligibleButCapped =
+      typeof score === 'number' && score > threshold && !kept.has(candidate.qid);
     return {
       header: candidate.header,
       isOntology: candidate.isOntologySkill,
       ontologyId: candidate.matchedOntologies[0]?.ontologyId ?? null,
       score: typeof score === 'number' ? score : null,
-      selected,
-      reason: selected ? null : typeof score === 'number' ? 'below_threshold' : 'missing_score',
+      selected: kept.has(candidate.qid),
+      reason: kept.has(candidate.qid)
+        ? null
+        : eligibleButCapped
+          ? 'cap_exceeded'
+          : typeof score === 'number'
+            ? 'below_threshold'
+            : 'missing_score',
     };
   });
 }
 
-export interface CapabilityThresholds {
-  behavior: number;
-  function: number;
-}
-
-export function selectCapabilities(
-  candidates: readonly CapabilityCandidate[],
+/**
+ * 非 LLM（Laya）模式 step2：概念过阈值筛选。
+ *
+ * 严格大于阈值；按分数降序、同分按本体原序稳定排序；最多保留 `maxSelected` 个。
+ */
+export function selectConcepts(
+  candidates: readonly ConceptCandidate[],
   scores: Readonly<Record<string, number | undefined>>,
-  thresholds: CapabilityThresholds,
-): CapabilitySelection {
-  const behaviors: CapabilityDecision[] = [];
-  const functions: FunctionDecision[] = [];
-
-  for (const candidate of candidates) {
-    const score = scores[candidate.qid];
-    const threshold = candidate.kind === 'function' ? thresholds.function : thresholds.behavior;
-    if (typeof score !== 'number' || score <= threshold) continue;
-    if (candidate.kind === 'function') {
-      functions.push({
-        name: candidate.name,
-        title: candidate.title,
-        ontologyId: candidate.ontologyId,
-        ontologyName: candidate.ontologyName,
-        score,
-        relatedConcepts: candidate.relatedConcepts,
-        index: candidate.index,
-      });
-    } else {
-      behaviors.push({
-        name: candidate.name,
-        title: candidate.title,
-        ontologyId: candidate.ontologyId,
-        ontologyName: candidate.ontologyName,
-        concept: candidate.concept,
-        score,
-        index: candidate.index,
-      });
-    }
-  }
-
-  return {
-    behaviors: dedupe(behaviors.sort(byScoreThenIndex)),
-    functions: dedupe(functions.sort(byScoreThenIndex)),
-    conceptQueries: [],
-  };
+  threshold: number,
+  maxSelected: number,
+): ConceptDecision[] {
+  const eligible = candidates
+    .map((candidate) => ({ candidate, score: scores[candidate.qid] }))
+    .filter(
+      (entry): entry is { candidate: ConceptCandidate; score: number } =>
+        typeof entry.score === 'number' && entry.score > threshold,
+    )
+    .sort((left, right) => rankByScore(left.candidate.index, left.score, right.candidate.index, right.score))
+    .slice(0, Math.max(0, maxSelected));
+  return eligible.map(({ candidate, score }) => ({
+    ontologyId: candidate.ontologyId,
+    ontologyName: candidate.ontologyName,
+    name: candidate.name,
+    title: candidate.title,
+    description: candidate.description,
+    score,
+    index: candidate.index,
+  }));
 }
 
-function keyOf(item: { ontologyId: string; name: string }): string {
-  return `${item.ontologyId}\u0000${item.name}`;
-}
-
-function dedupe<T extends { ontologyId: string; name: string }>(items: readonly T[]): T[] {
-  const seen = new Set<string>();
-  const result: T[] = [];
-  for (const item of items) {
-    const key = keyOf(item);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(item);
-  }
-  return result;
-}
-
-function byScoreThenIndex<T extends { score: number | null; index: number }>(a: T, b: T): number {
-  const scoreA = a.score ?? Number.NEGATIVE_INFINITY;
-  const scoreB = b.score ?? Number.NEGATIVE_INFINITY;
-  if (scoreA !== scoreB) return scoreB - scoreA;
-  return a.index - b.index;
+function rankByScore(
+  leftIndex: number,
+  leftScore: number | undefined,
+  rightIndex: number,
+  rightScore: number | undefined,
+): number {
+  const left = leftScore ?? Number.NEGATIVE_INFINITY;
+  const right = rightScore ?? Number.NEGATIVE_INFINITY;
+  if (left !== right) return right - left;
+  return leftIndex - rightIndex;
 }

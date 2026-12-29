@@ -11,11 +11,6 @@ import type {
   Usage,
 } from '../api/types'
 import type { ThreadNextSteps } from '../api/threads'
-import type {
-  ClarificationSubmitRequest,
-  ClarificationSubmitResponse,
-  IntentClarificationSnapshot,
-} from '../api/clarification-types'
 import type { RunPhase, ToolStatus } from '../constants/events'
 import type { InteractionSubmitBody } from './useInteractionGate'
 import type { ToastStore } from './useToast'
@@ -72,11 +67,6 @@ export interface ChatStreamDeps {
     threadId: string,
     body: InteractionSubmitBody,
   ) => Promise<InteractionSubmitResponse>
-  /** 031：澄清提交（与工具确认并列，另一套错误码） */
-  submitClarification?: (
-    threadId: string,
-    body: ClarificationSubmitRequest,
-  ) => Promise<ClarificationSubmitResponse>
   toast?: ToastStore
   storage?: Storage | null
   now?: () => number
@@ -110,13 +100,6 @@ export interface ChatStreamStore {
   restoreInteraction(snapshot: InteractionSnapshot): void
   submitInteraction(args: Record<string, unknown>): Promise<{ close: boolean; message?: string }>
   rejectInteraction(): Promise<void>
-  /** 031：意图澄清挂起（与 `pendingInteraction` 并列、互斥） */
-  pendingClarification: Readonly<Ref<IntentClarificationSnapshot | null>>
-  /** 031：剩余秒数倒计时（逐秒更新） */
-  clarificationRemainingSeconds: Readonly<Ref<number>>
-  restoreClarification(snapshot: IntentClarificationSnapshot): void
-  submitClarification(selected: string[]): Promise<{ close: boolean; message?: string }>
-  skipClarification(): Promise<void>
   send(payload: {
     content: string
     /** 033：重试时带回上一轮的幂等键；缺省由 `send` 现场生成 */

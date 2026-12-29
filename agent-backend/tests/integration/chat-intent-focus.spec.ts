@@ -8,7 +8,7 @@ import { loadConfig, type IntentFocusConfig } from '../../src/config';
 import type { AppContext } from '../../src/context.js';
 import { agentDir, threadDir } from '../../src/domain/dirs.js';
 import { HistoryStore } from '../../src/domain/history.js';
-import { IntentFocusRunner } from '../../src/domain/intent-focus/runner.js';
+import { IntentFocusRunner, type IntentFocusClient } from '../../src/domain/intent-focus/runner.js';
 import { IntentFocusStore } from '../../src/domain/intent-focus/store.js';
 import {
   RunManager,
@@ -37,8 +37,7 @@ const CONFIG: IntentFocusConfig = {
   apiKey: 'dev-key',
   timeoutMs: 10_000,
   skillThreshold: 0.6,
-  ontologyBehaviorThreshold: 0.6,
-  ontologyFunctionThreshold: 0.6,
+  ontologyConceptThreshold: 0.6,
   maxSkills: 32,
   maxCapabilities: 96,
   rewriteKeywords: ['上述', '它'],
@@ -51,22 +50,27 @@ const ONTOLOGY_YAML = [
   '  ontology_name: 原材料采购和库存',
   '  scenario_id: 2',
   '  scenario_name: 生产调度',
+  'concepts:',
+  '  - name: PurchaseRecord',
+  '    title: 原材料采购记录',
+  '    description: 一笔原材料采购单记录',
   'functions:',
   '  - name: F1',
   '    title: 校验采购单位一致性',
+  '    related_concepts: [PurchaseRecord]',
   'behaviors:',
   '  - name: B1',
   '    title: 创建采购单',
   '    op_type: command',
+  '    related_concept: PurchaseRecord',
   '  - name: Q1',
   '    title: 查询采购记录',
   '    op_type: query',
+  '    related_concept: PurchaseRecord',
   '  - name: Q2',
   '    title: 查询原材料',
   '    op_type: query',
-  'rules:',
-  '  - behavior: B1',
-  '    data_supplements: [Q1, Q2]',
+  '    related_concept: RawMaterial',
 ].join('\n');
 
 function makeClient(result?: LayaDecideResult) {
@@ -81,8 +85,7 @@ function makeClient(result?: LayaDecideResult) {
         const text = question.instructions;
         if (text.includes('原材料采购和库存本体技能')) scores[qid] = 0.9;
         else if (text.includes('普通技能')) scores[qid] = 0.2;
-        else if (text.includes('创建采购单')) scores[qid] = 0.9;
-        else if (text.includes('校验采购单位一致性')) scores[qid] = 0.7;
+        else if (text.includes('与概念「') && text.includes('原材料采购记录')) scores[qid] = 0.9;
         else scores[qid] = 0.05;
       }
       return { ok: true as const, scores, model: 'laya-multilingual' };
@@ -340,7 +343,7 @@ describe('RunManager × 意图聚焦：时序、跳过、降级与留档', () =>
       error: null,
     });
     expect(record!.skills.find((skill) => skill.name === 'onto-skill')!.selected).toBe(true);
-    expect(record!.behaviors.map((item) => item.name)).toEqual(['B1']);
+    expect(record!.behaviors.map((item) => item.name)).toEqual(['B1', 'Q1']);
     expect(record!.functions.map((item) => item.name)).toEqual(['F1']);
     expect(record).not.toHaveProperty('data_supplements');
   });
@@ -530,16 +533,13 @@ describe('RunManager × 意图聚焦：时序、跳过、降级与留档', () =>
     freshRoot();
     writeAgent(true);
 
-    const results: LayaDecideResult[] = [
-      { ok: true, scores: { s1: 0.9, s2: 0.1 }, model: 'laya-multilingual' },
-      { ok: true, scores: { s1: 0.1, s2: 0.1 }, model: 'laya-multilingual' },
-    ];
     let call = 0;
-    const client = {
-      decide: async () => {
-        const index = Math.floor(call / 2);
+    const client: { decide: IntentFocusClient['decide'] } = {
+      decide: async (_state, questions) => {
         call += 1;
-        return results[Math.min(index, results.length - 1)]!;
+        const scores: Record<string, number> = {};
+        for (const qid of Object.keys(questions)) scores[qid] = call <= 2 ? 0.9 : 0.1;
+        return { ok: true, scores, model: 'laya-multilingual' };
       },
     };
     const manager = managerWith(makeRunner(client));
@@ -636,7 +636,7 @@ describe('027 输入重写：零调用组合与存量产物快照', () => {
         counters.judge += 1;
         const scores: Record<string, number> = {};
         for (const [qid, question] of Object.entries(questions)) {
-          scores[qid] = qid === 'need_rewrite' ? 0.95 : question.instructions.includes('本体技能') ? 0.9 : 0.05;
+          scores[qid] = qid === 'need_rewrite' ? 0.95 : question.instructions.includes('本体技能') || question.instructions.includes('与概念「') ? 0.9 : 0.05;
         }
         return { ok: true as const, scores, model: 'laya-multilingual' };
       },
@@ -776,7 +776,7 @@ describe('027 输入重写：零调用组合与存量产物快照', () => {
     });
   });
 
-  it('开关关闭时留档与提示与改造前逐字一致（快照）', async () => {
+  it('开关关闭时留档与提示快照（042 对齐后）', async () => {
     freshRoot();
     writeAgent(false);
     const { manager, recorder } = setup();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { selectCapabilities, selectSkills } from '../../src/domain/intent-focus/selection.js';
+import { selectConcepts, selectSkills } from '../../src/domain/intent-focus/selection.js';
 import type {
-  CapabilityCandidate,
+  ConceptCandidate,
   OntologyDefinition,
   SkillCandidate,
 } from '../../src/domain/intent-focus/types.js';
@@ -29,159 +29,93 @@ function ontology(): OntologyDefinition {
   };
 }
 
-const TITLES: Record<string, string> = {
-  B1: '创建采购单',
-  B2: '取消采购单',
-  Q1: '查询采购记录',
-  Q2: '查询原材料',
-  Q3: '查询供应商',
-};
-
-function candidates(
-  names: string[],
-  ontologyId = '1',
-  ontologyName = '原材料采购和库存',
-): CapabilityCandidate[] {
-  return names.map((name, index) => ({
-    qid: `c${index + 1}`,
-    kind: name.startsWith('F') ? 'function' : 'behavior',
-    name,
-    title: TITLES[name] ?? name,
-    description: '',
-    ontologyId,
-    ontologyName,
-    concept: name.startsWith('F') ? null : 'PurchaseRecord',
-    relatedConcepts: name.startsWith('F') ? ['PurchaseRecord'] : [],
+describe('selectSkills · 042 选中上限（对齐 LLM 模式最多 3 个）', () => {
+  const ontologyDef = ontology();
+  const skillCandidates: SkillCandidate[] = ['a', 'b', 'c', 'd'].map((name, index) => ({
+    qid: `s${index + 1}`,
+    header: {
+      name,
+      description: name.toUpperCase(),
+      dirName: name,
+      metadata: { ontologyId: '1', ontologyName: '本体', scenarioId: null, scenarioName: null },
+    },
+    matchedOntologies: [ontologyDef],
+    isOntologySkill: true,
     index,
   }));
-}
 
-const ALL = candidates(['B1', 'B2', 'Q1', 'Q2', 'Q3']);
-
-const T = { behavior: 0.6, function: 0.6 } as const;
-
-describe('selectCapabilities · 阈值与顺序', () => {
-  it('严格大于阈值：等于阈值不入，高于才入', () => {
-    const result = selectCapabilities(ALL, { c1: 0.6, c2: 0.61, c3: 0.9, c4: 0, c5: 0 }, T);
-    expect(result.behaviors.map((item) => item.name)).toEqual(['Q1', 'B2']);
-    expect(result.behaviors[0]!.score).toBe(0.9);
+  it('超过上限的高分技能标记 cap_exceeded，且按分数降序取前 N', () => {
+    const decisions = selectSkills(
+      skillCandidates,
+      { s1: 0.7, s2: 0.9, s3: 0.95, s4: 0.9 },
+      0.6,
+      3,
+    );
+    expect(decisions.map((d) => d.selected)).toEqual([false, true, true, true]);
+    expect(decisions[0]).toMatchObject({ selected: false, reason: 'cap_exceeded' });
+    expect(decisions.every((d) => d.reason !== 'below_threshold')).toBe(true);
   });
 
-  it('分数降序、同分按原序', () => {
-    const result = selectCapabilities(ALL, { c1: 0.7, c2: 0.9, c3: 0.7, c4: 0.7, c5: 0 }, T);
-    expect(result.behaviors.map((item) => item.name)).toEqual(['B2', 'B1', 'Q1', 'Q2']);
+  it('低分仍标 below_threshold；缺失分数标 missing_score', () => {
+    const decisions = selectSkills(skillCandidates.slice(0, 3), { s1: 0.5, s2: 0.9 }, 0.6, 3);
+    expect(decisions.map((d) => d.reason)).toEqual(['below_threshold', null, 'missing_score']);
+  });
+});
+
+describe('selectConcepts · 042 非 LLM step2', () => {
+  const candidates: ConceptCandidate[] = [
+    {
+      qid: 'k1',
+      ontologyId: '1',
+      ontologyName: '原材料采购和库存',
+      name: 'A',
+      title: '概念A',
+      description: '',
+      index: 0,
+    },
+    {
+      qid: 'k2',
+      ontologyId: '1',
+      ontologyName: '原材料采购和库存',
+      name: 'B',
+      title: '概念B',
+      description: '描述B',
+      index: 1,
+    },
+    {
+      qid: 'k3',
+      ontologyId: '1',
+      ontologyName: '原材料采购和库存',
+      name: 'C',
+      title: '概念C',
+      description: '',
+      index: 2,
+    },
+    {
+      qid: 'k4',
+      ontologyId: '1',
+      ontologyName: '原材料采购和库存',
+      name: 'D',
+      title: '概念D',
+      description: '',
+      index: 3,
+    },
+  ];
+
+  it('严格大于阈值；分数降序、同分原序；最多保留 maxSelected', () => {
+    const selected = selectConcepts(
+      candidates,
+      { k1: 0.9, k2: 0.6, k3: 0.9, k4: 0.95 },
+      0.6,
+      2,
+    );
+    expect(selected.map((c) => c.name)).toEqual(['D', 'A']);
+    expect(selected.map((c) => c.score)).toEqual([0.95, 0.9]);
   });
 
   it('缺失分数的候选不入选', () => {
-    const result = selectCapabilities(ALL, { c1: 0.9 }, T);
-    expect(result.behaviors.map((item) => item.name)).toEqual(['B1']);
-  });
-
-  it('未入选行为不会被任何规则补入（规则链路已删除）', () => {
-    const result = selectCapabilities(
-      ALL,
-      { c1: 0.9, c2: 0.1, c3: 0.05, c4: 0.05, c5: 0.05 },
-      T,
-    );
-    expect(result.behaviors.map((item) => item.name)).toEqual(['B1']);
-  });
-});
-
-describe('selectCapabilities · 去重', () => {
-  it('同一 ontology_id + name 只留一项，保留最高分', () => {
-    const list: CapabilityCandidate[] = [
-      ...ALL,
-      {
-        qid: 'c9',
-        kind: 'behavior',
-        name: 'B1',
-        title: '创建采购单',
-        description: '',
-        ontologyId: '1',
-        ontologyName: '原材料采购和库存',
-        concept: null,
-        relatedConcepts: [],
-        index: 9,
-      },
-    ];
-    const result = selectCapabilities(list, { c1: 0.7, c9: 0.95 }, T);
-    expect(result.behaviors.map((item) => item.name)).toEqual(['B1']);
-    expect(result.behaviors[0]!.score).toBe(0.95);
-  });
-
-  it('跨本体同名各自保留（去重键含 ontology_id）', () => {
-    const other: CapabilityCandidate[] = [
-      {
-        qid: 'c6',
-        kind: 'behavior',
-        name: 'B1',
-        title: '创建采购单',
-        description: '',
-        ontologyId: '2',
-        ontologyName: '另一个本体',
-        concept: null,
-        relatedConcepts: [],
-        index: 0,
-      },
-    ];
-    const result = selectCapabilities([...ALL, ...other], { c1: 0.9, c6: 0.95 }, T);
-    const b1 = result.behaviors.filter((item) => item.name === 'B1');
-    expect(b1).toHaveLength(2);
-    expect(b1.map((item) => item.ontologyId)).toEqual(['2', '1']);
-  });
-});
-
-describe('selectCapabilities · 上限', () => {
-  it('选择阶段不二次截断（上限只在候选构造阶段按 max_capabilities 施加）', () => {
-    const behaviors = Array.from({ length: 100 }, (_, i) => ({
-      name: `X${i}`,
-      title: `行为${i}`,
-      description: '',
-      opType: 'command' as const,
-    }));
-    const big: OntologyDefinition = { ...ontology(), behaviors: [...ontology().behaviors, ...behaviors] };
-    const list = candidates(big.behaviors.map((item) => item.name));
-    const scores: Record<string, number> = {};
-    for (const candidate of list) scores[candidate.qid] = 0.9;
-
-    const result = selectCapabilities(list, scores, T);
-    expect(result.behaviors).toHaveLength(list.length);
-    expect(result.behaviors[0]!.name).toBe(list[0]!.name);
-  });
-});
-
-describe('selectCapabilities · 行为与函数各自阈值（2026-11-20）', () => {
-  const MIXED = candidates(['B1', 'F1', 'F2']);
-
-  it('两类结果分开保存，互不串味', () => {
-    const result = selectCapabilities(MIXED, { c1: 0.9, c2: 0.9, c3: 0.9 }, T);
-
-    expect(result.behaviors.map((item) => item.name)).toEqual(['B1']);
-    expect(result.functions.map((item) => item.name)).toEqual(['F1', 'F2']);
-    expect(result.conceptQueries).toEqual([]);
-  });
-
-  it('同一分数可一侧入选、另一侧落选（阈值独立）', () => {
-    const result = selectCapabilities(MIXED, { c1: 0.75, c2: 0.75, c3: 0.75 }, {
-      behavior: 0.8,
-      function: 0.7,
-    });
-
-    expect(result.behaviors).toEqual([]);
-    expect(result.functions.map((item) => item.name)).toEqual(['F1', 'F2']);
-  });
-
-  it('函数用严格大于：等于函数阈值即丢弃', () => {
-    const result = selectCapabilities(MIXED, { c2: 0.7 }, { behavior: 0.6, function: 0.7 });
-
-    expect(result.functions).toEqual([]);
-  });
-
-  it('函数结果保留 related_concepts（取数入口），行为结果不带该字段', () => {
-    const result = selectCapabilities(MIXED, { c1: 0.9, c2: 0.9 }, T);
-
-    expect(result.functions[0]!.relatedConcepts).toEqual(['PurchaseRecord']);
-    expect(result.behaviors[0]).not.toHaveProperty('relatedConcepts');
+    const selected = selectConcepts(candidates, { k1: 0.9 }, 0.6, 10);
+    expect(selected.map((c) => c.name)).toEqual(['A']);
   });
 });
 

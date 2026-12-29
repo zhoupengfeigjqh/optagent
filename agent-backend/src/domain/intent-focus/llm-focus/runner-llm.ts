@@ -5,29 +5,30 @@
  * rewrite 不触发（空关键词表）、记录 `model` 为请求模型名或 `'default'`。
  */
 import { INTENT_FOCUS_DEFAULTS, type IntentFocusConfig } from '../../../config.js';
-import { agentDir } from '../../dirs.js';
 import type { IntentFocusMode } from '../../focus-mode.js';
-import { buildFocusToolTips } from '../../next-actions.js';
-import { loadSkillHeaders, type SkillHeader } from '../../skill-header.js';
-import { buildSkillCandidates } from '../candidates.js';
-import { clampDepth } from '../expansion.js';
 import { buildOntologyIndexView } from '../ontology-index.js';
-import { loadOntologyIndex } from '../ontology-loader.js';
-import type { RecordTarget } from '../run-record.js';
 import type { FocusOutcomeWriter } from '../run-outcomes.js';
-import { buildLlmLayers, focusedConceptEntries, runFocusTail } from '../run-tail.js';
-import type { IntentFocusInput, IntentFocusResult, IntentFocusRunnerDeps } from '../runner.types.js';
-import { runRewriteStage, toRewriteRecordFields } from '../rewrite.js';
+import type { RecordTarget } from '../run-record.js';
+import {
+  buildLlmLayers,
+  finishConceptOnlyFocus,
+  finishFocusedFocus,
+  focusedConceptEntries,
+} from '../run-tail.js';
+import {
+  EMPTY_RESULT,
+  focusDirAndDepth,
+  prepareFocusSetup,
+  runFocusRewrite,
+} from '../run-shared.js';
+import type {
+  IntentFocusInput,
+  IntentFocusResult,
+  IntentFocusRunnerDeps,
+} from '../runner.types.js';
 import { EMPTY_REASON, decideDisposition } from '../state.js';
 import type { CapabilitySelection, OntologyIndex, SkillCandidate } from '../types.js';
-import { selectOntologySkillCandidates } from './prompts.js';
 import { runLlmFocus, type LlmFocusRunOutcome } from './run.js';
-
-const EMPTY_RESULT: IntentFocusResult = {
-  prompt: '',
-  toolTips: [],
-  planEligible: false,
-};
 
 export interface LlmModeContext {
   deps: IntentFocusRunnerDeps;
@@ -47,8 +48,7 @@ export function llmFallbackConfig(): IntentFocusConfig {
     apiKey: '',
     timeoutMs: INTENT_FOCUS_DEFAULTS.timeoutMs,
     skillThreshold: INTENT_FOCUS_DEFAULTS.skillThreshold,
-    ontologyBehaviorThreshold: INTENT_FOCUS_DEFAULTS.ontologyBehaviorThreshold,
-    ontologyFunctionThreshold: INTENT_FOCUS_DEFAULTS.ontologyFunctionThreshold,
+    ontologyConceptThreshold: INTENT_FOCUS_DEFAULTS.ontologyConceptThreshold,
     maxSkills: INTENT_FOCUS_DEFAULTS.maxSkills,
     maxCapabilities: INTENT_FOCUS_DEFAULTS.maxCapabilities,
     rewriteKeywords: [],
@@ -70,8 +70,7 @@ export async function runLlmMode(
   const mode: IntentFocusMode = 'llm';
   const model = input.model?.model ?? 'default';
   const config = ctx.deps.config ?? llmFallbackConfig();
-  const dir = agentDir(ctx.deps.root, input.userId, input.agentName);
-  const depth = clampDepth(ctx.deps.getDepth?.(input.userId, input.agentName) ?? 0);
+  const { dir, depth } = focusDirAndDepth(ctx.deps, input);
 
   try {
     return await runLlmModeInner(
@@ -114,9 +113,8 @@ async function runLlmModeInner(
   mode: IntentFocusMode,
 ): Promise<IntentFocusResult> {
   const { deps, outcomes, now } = ctx;
-  const headers = loadSkillHeaders(dir);
-  const index = loadOntologyIndex(dir);
-  const warnings = [...headers.warnings, ...index.warnings];
+  const setup = prepareFocusSetup(dir, config.maxSkills);
+  const { headers, index, warnings, skillResult, candidates } = setup;
 
   if (headers.skills.length === 0) {
     await outcomes.write(target, state, inputTruncated, {
@@ -130,15 +128,7 @@ async function runLlmModeInner(
     return EMPTY_RESULT;
   }
 
-  // LLM 模式候选技能 = 可聚焦本体技能（非本体技能完全排除，不占候选上限）
-  const ontologyHeaders = headers.skills.filter(
-    (header): header is SkillHeader =>
-      header.metadata.ontologyId !== null && header.metadata.ontologyName !== null,
-  );
-  const skillResult = buildSkillCandidates(ontologyHeaders, index, config.maxSkills);
-  const ontologyCandidates = selectOntologySkillCandidates(skillResult.candidates);
-
-  if (ontologyCandidates.length === 0) {
+  if (candidates.length === 0) {
     await outcomes.write(target, state, inputTruncated, {
       ...decideDisposition({
         kind: 'ok',
@@ -159,30 +149,17 @@ async function runLlmModeInner(
     return EMPTY_RESULT;
   }
 
-  const rewrite = await runRewriteStage(
-    {
-      config,
-      enabled: deps.isRewriteEnabled?.(input.userId, input.agentName) === true,
-      ...(deps.rewriteLlm ? { rewriteLlm: deps.rewriteLlm } : {}),
-      ...(deps.readHistory ? { readHistory: deps.readHistory } : {}),
-      ...(deps.logger ? { logger: deps.logger } : {}),
-      now,
-    },
-    {
-      userId: input.userId,
-      agentName: input.agentName,
-      threadId: input.threadId,
-      userInput: input.userInput,
-      deadline: startedAt + config.timeoutMs,
-      ...(input.model ? { model: input.model } : {}),
-      ...(input.signal ? { signal: input.signal } : {}),
-      ...(input.onUsage ? { onUsage: input.onUsage } : {}),
-    },
-  );
-  const rewriteFields = toRewriteRecordFields(rewrite);
-  const focusState = rewrite.state;
+  const rewrite = await runFocusRewrite({
+    deps,
+    input,
+    config,
+    deadline: startedAt + config.timeoutMs,
+    now,
+  });
+  const rewriteFields = rewrite.rewriteFields;
+  const focusState = rewrite.focusState;
 
-  const outcome = await callFocusLlm(ctx, target, input, config, ontologyCandidates, index, focusState);
+  const outcome = await callFocusLlm(ctx, target, input, config, candidates, index, focusState);
 
   if (!outcome.focused || !outcome.selection) {
     const early = outcome.earlyExit ?? {
@@ -201,7 +178,7 @@ async function runLlmModeInner(
       intentFocusMode: mode,
       model,
       roundMs: now() - startedAt,
-      candidateCount: ontologyCandidates.length,
+      candidateCount: candidates.length,
       batches: 0,
       truncated: skillResult.truncated,
       depth,
@@ -216,7 +193,7 @@ async function runLlmModeInner(
       rewrite: rewriteFields,
       error: early.kind === 'degraded' ? (early.message ?? early.reason) : null,
     });
-    outcomes.log(target, 'done', early.reason, ontologyCandidates.length, 0, now() - startedAt, mode);
+    outcomes.log(target, 'done', early.reason, candidates.length, 0, now() - startedAt, mode);
     return EMPTY_RESULT;
   }
 
@@ -233,87 +210,62 @@ async function runLlmModeInner(
   );
   const ontologyView = buildOntologyIndexView(outcome.selection.selectedOntologies);
   const directConcepts = focusedConceptEntries(outcome.selection.concepts, ontologyView);
-  const tail = runFocusTail({
-    layers,
-    selection: selectionCaps,
-    selectedOntologies: outcome.selection.selectedOntologies,
-    ontologyView,
-    depth,
-  });
   const roundMs = now() - startedAt;
-  const allWarnings = [...warnings, ...outcome.warnings, ...tail.warnings];
+  const allWarnings = [...warnings, ...outcome.warnings];
 
-  await outcomes.write(target, state, inputTruncated, {
-    ...decideDisposition({
-      kind: 'ok',
+  if (outcome.selection.conceptOnly) {
+    return finishConceptOnlyFocus(ctx, {
+      input,
+      state,
+      inputTruncated,
+      target,
+      depth,
+      mode,
+      model,
+      roundMs,
       skillCount: headers.skills.length,
-      focusableCount: ontologyCandidates.length,
+      focusableCount: candidates.length,
       selectedCount: outcome.selectedSkillCandidates.length,
-    }),
-    intentFocusMode: mode,
+      candidateCount: candidates.length,
+      batches: 0,
+      truncated: skillResult.truncated,
+      skills: outcome.selection.skills,
+      capabilities: selectionCaps,
+      concepts: directConcepts,
+      focusedConcepts: outcome.selection.concepts,
+      selectedOntologies: outcome.selection.selectedOntologies,
+      layers,
+      warnings: allWarnings,
+      rewrite: rewriteFields,
+      error: null,
+    });
+  }
+
+  return finishFocusedFocus(ctx, {
+    input,
+    state,
+    inputTruncated,
+    target,
+    depth,
+    mode,
     model,
     roundMs,
-    candidateCount: ontologyCandidates.length,
+    skillCount: headers.skills.length,
+    focusableCount: candidates.length,
+    selectedCount: outcome.selectedSkillCandidates.length,
+    candidateCount: candidates.length,
     batches: 0,
-    truncated: skillResult.truncated || tail.expansion.truncated,
-    depth,
+    truncated: skillResult.truncated,
     skills: outcome.skills,
     capabilities: selectionCaps,
-    concepts: [
-      ...directConcepts,
-      ...tail.expansion.upstream.concepts.map((concept) => ({
-        ontologyId: concept.ontologyId,
-        ontologyName: concept.ontologyName,
-        name: concept.name,
-        title: concept.title,
-        direction: 'upstream' as const,
-        hop: concept.hop,
-        viaConcept: concept.viaConcept,
-        edges: concept.edges.map((edge) => ({ from: edge.from, relation: edge.relation })),
-      })),
-    ],
-    upstreamBehaviors: tail.expansion.upstream.behaviors,
-    downstreamBehaviors: tail.expansion.downstream.behaviors,
-    prompt: tail.prompt,
-    promptTruncated: tail.promptTruncated,
+    layers,
+    selectedOntologies: outcome.selection.selectedOntologies,
+    ontologyView,
+    directConcepts,
     warnings: allWarnings,
     rewrite: rewriteFields,
     error: null,
-    layers,
-    // LLM 模式不触发澄清：记录不写 clarification 键
   });
-
-  deps.logger?.info(
-    {
-      event: 'intent-focus.done',
-      thread_id: input.threadId,
-      agent_name: input.agentName,
-      intent_focus_mode: mode,
-      stage: 'prompt',
-      reason: null,
-      depth,
-      skills_selected: outcome.selectedSkillCandidates.length,
-      concepts: directConcepts.length + tail.expansion.upstream.concepts.length,
-      behaviors: selectionCaps.behaviors.length,
-      functions: selectionCaps.functions.length,
-      concept_queries: selectionCaps.conceptQueries.length,
-      focus_paths: tail.focusPaths.length,
-      upstream_behaviors: tail.expansion.upstream.behaviors.length,
-      downstream_behaviors: tail.expansion.downstream.behaviors.length,
-      prompt_chars: tail.prompt.length,
-      round_ms: roundMs,
-    },
-    `意图聚焦（LLM）：入选 ${outcome.selectedSkillCandidates.length} 个技能、` +
-      `${selectionCaps.behaviors.length} 个行为、${selectionCaps.functions.length} 个函数、` +
-      `${selectionCaps.conceptQueries.length} 个取数行为（阶数 ${depth}：上游 +` +
-      `${tail.expansion.upstream.behaviors.length}，下游 +${tail.expansion.downstream.behaviors.length}）`,
-  );
-
-  return {
-    prompt: tail.prompt,
-    toolTips: buildFocusToolTips(selectionCaps, tail.expansion.downstream.behaviors),
-    planEligible: tail.planEligible,
-  };
 }
 
 async function callFocusLlm(

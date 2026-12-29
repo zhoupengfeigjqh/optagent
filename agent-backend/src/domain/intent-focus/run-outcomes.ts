@@ -5,24 +5,6 @@
  */
 import { decideDisposition, type IntentFocusDisposition } from './state.js';
 import type { IntentFocusMode } from '../focus-mode.js';
-import type { ClarificationRecordInput } from './record.js';
-import type {
-  ClarificationLogEvent,
-  ClarificationLogOutcome,
-} from './clarification-logging.js';
-import {
-  CLARIFICATION_LOG_EVENTS,
-  CLARIFICATION_LOG_REQUESTED,
-} from './clarification-logging.js';
-import type { ClarificationOutcome } from '../interaction-gate.js';
-
-/** 闸门结局 → 日志结局（异常降级无结局，按失败处理） */
-function toClarificationLogOutcome(outcome: ClarificationOutcome | null): ClarificationLogOutcome {
-  if (outcome === null) return 'failed';
-  if (outcome.kind === 'submit') return 'selected';
-  if (outcome.kind === 'expired') return 'expired';
-  return outcome.reason === 'aborted' ? 'aborted' : 'skipped';
-}
 import type { ConceptEntry } from './record.js';
 import type { FocusRecordWriter, RecordFields, RecordTarget } from './run-record.js';
 import type { RewriteFocusRecord } from './store.js';
@@ -58,8 +40,6 @@ export interface FocusOutcome {
   depth?: number;
   /** 031：三层快照（可选） */
   layers?: FocusLayers;
-  /** 031：澄清留痕（可选） */
-  clarification?: ClarificationRecordInput;
 }
 
 export interface FocusOutcomeLogger {
@@ -175,56 +155,6 @@ export class FocusOutcomeWriter {
     this.deps.logger?.info(payload, msg);
   }
 
-  /**
-   * 澄清事件日志（2026-12-01）：发起 + 结局两条。
-   *
-   * 失败走 warn 且带 alert：澄清失败意味着本轮少了一层聚焦，不能静默。
-   */
-  clarificationRound(
-    target: RecordTarget,
-    result: {
-      triggered: boolean;
-      outcome: ClarificationOutcome | null;
-      candidate_count: number;
-      wait_ms: number;
-    },
-  ): void {
-    if (!result.triggered) return;
-    const outcome = toClarificationLogOutcome(result.outcome);
-    const fields = {
-      outcome,
-      candidate_count: result.candidate_count,
-      wait_ms: result.wait_ms,
-    };
-    this.clarification(target, CLARIFICATION_LOG_REQUESTED, fields);
-    this.clarification(target, CLARIFICATION_LOG_EVENTS[outcome], fields);
-  }
-
-  private clarification(
-    target: RecordTarget,
-    event: ClarificationLogEvent,
-    fields: {
-      outcome: ClarificationLogOutcome;
-      candidate_count: number;
-      wait_ms: number;
-    },
-  ): void {
-    const payload = {
-      event,
-      req_id: target.messageId ?? target.threadId,
-      thread_id: target.threadId,
-      agent_name: target.agentName,
-      outcome: fields.outcome,
-      candidate_count: fields.candidate_count,
-      wait_ms: fields.wait_ms,
-    };
-    if (fields.outcome === 'failed') {
-      this.deps.logger?.warn({ ...payload, alert: true }, '意图聚焦澄清失败');
-      return;
-    }
-    this.deps.logger?.info(payload, '意图聚焦澄清');
-  }
-
   degraded(
     target: RecordTarget,
     stage: string,
@@ -270,6 +200,5 @@ function toRecordFields(outcome: FocusOutcome): RecordFields {
     error: outcome.error ?? null,
     ...(outcome.rewrite ? { rewrite: outcome.rewrite } : {}),
     ...(outcome.layers ? { layers: outcome.layers } : {}),
-    ...(outcome.clarification ? { clarification: outcome.clarification } : {}),
   };
 }

@@ -10,21 +10,11 @@ import type {
   UsageStore,
 } from '../types.js';
 import type { HistoryStore } from './history.js';
-import type {
-  ClarificationSnapshot,
-  InteractionSink,
-  InteractionSnapshot,
-} from './interaction-gate.js';
-import { validateClarificationSelection } from './clarification.js';
+import type { InteractionSink, InteractionSnapshot } from './interaction-gate.js';
 import { validateInteractionArgs } from './interaction-schema.js';
 import { genMessageId } from './message-format.js';
 import type { NextActionsStore } from './next-actions.js';
-import type {
-  ResolveClarificationResult,
-  ResolveInteractionResult,
-  RunState,
-  SsePayload,
-} from './run-events.js';
+import type { ResolveInteractionResult, RunState, SsePayload } from './run-events.js';
 import { RunFinalizer } from './run-finalize.js';
 import { RunImpl, type Run } from './run-impl.js';
 import { buildStoredUserMessage, consumeTurn } from './run-consume.js';
@@ -32,7 +22,7 @@ import type { IntentFocusPort } from './intent-focus/runner.js';
 import type { FocusToolTip } from './intent-focus/types.js';
 import type { ToolEventStore } from './tool-events.js';
 
-export type { ResolveClarificationResult, ResolveInteractionResult, RunState, SsePayload, Run };
+export type { ResolveInteractionResult, RunState, SsePayload, Run };
 
 export interface AgentRunRequest {
   threadId: string;
@@ -329,71 +319,6 @@ export class RunManager {
     const run = this.active.get(threadId);
     if (!run) return null;
     return run.gate.snapshot();
-  }
-
-  /**
-   * 澄清落定（2026-12-01）。
-   *
-   * 与 `resolveInteraction` **并列**：澄清的载荷是候选 id 列表，不是工具参数，
-   * 因此不复用工具的 schema 校验路径。幂等：重复提交返回首次结果，不二次并入。
-   */
-  resolveClarification(
-    threadId: string,
-    clarificationId: string,
-    action: 'submit' | 'reject',
-    selected: readonly string[] = [],
-  ): ResolveClarificationResult {
-    const run = this.active.get(threadId);
-    if (!run) {
-      return { ok: false, code: 'CLARIFICATION_NOT_FOUND', message: '该会话没有进行中的澄清' };
-    }
-    const pending = run.gate.pendingOf(clarificationId);
-    if (!pending || !pending.payload.clarification) {
-      return {
-        ok: false,
-        code: 'CLARIFICATION_NOT_FOUND',
-        message: `澄清不存在：${clarificationId}`,
-      };
-    }
-    if (pending.state === 'expired') {
-      return { ok: false, code: 'CLARIFICATION_EXPIRED', message: '该澄清等待已超时，请重新发起' };
-    }
-    if (action === 'submit') {
-      const errors = validateClarificationSelection(
-        {
-          options: pending.payload.clarification.options,
-          minSelect: pending.payload.clarification.min_select,
-        },
-        selected,
-      );
-      if (errors.length > 0) {
-        const messages = errors.map((error) => error.message);
-        return {
-          ok: false,
-          code: 'CLARIFICATION_INVALID',
-          message: messages.join('；'),
-          errors: messages,
-        };
-      }
-    }
-    const settled = run.gate.settleClarification(clarificationId, action, selected);
-    if (settled.result === 'not-found') {
-      return {
-        ok: false,
-        code: 'CLARIFICATION_NOT_FOUND',
-        message: `澄清不存在：${clarificationId}`,
-      };
-    }
-    if (settled.result === 'expired') {
-      return { ok: false, code: 'CLARIFICATION_EXPIRED', message: '该澄清等待已超时，请重新发起' };
-    }
-    return { ok: true, result: settled.result };
-  }
-
-  pendingClarificationOf(threadId: string): ClarificationSnapshot | null {
-    const run = this.active.get(threadId);
-    if (!run) return null;
-    return run.gate.clarificationSnapshot();
   }
 
   stopAll(): void {

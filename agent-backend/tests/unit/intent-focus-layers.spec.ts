@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildFocusLayers, domainKeyOf, mergeClarified } from '../../src/domain/intent-focus/layers.js';
+import { buildFocusLayers, domainKeyOf } from '../../src/domain/intent-focus/layers.js';
 import type { FocusLayersInput } from '../../src/domain/intent-focus/layers.js';
-import { buildOntologyIndexView } from '../../src/domain/intent-focus/ontology-index.js';
-import type { ClarificationCandidateInput } from '../../src/domain/intent-focus/clarification.js';
 import type {
   CapabilityDecision,
   ConceptQueryDecision,
@@ -161,7 +159,11 @@ describe('buildFocusLayers · 领域归集', () => {
   it('按分数降序排列', () => {
     const layers = buildFocusLayers(
       input({
-        skills: [skill('a', { score: 0.5 }), skill('b', { score: 0.9 }), skill('c', { score: 0.7 })],
+        skills: [
+          skill('a', { score: 0.5 }),
+          skill('b', { score: 0.9 }),
+          skill('c', { score: 0.7 }),
+        ],
       }),
     );
     expect(layers.domains.map((domain) => domain.skillName)).toEqual(['b', 'c', 'a']);
@@ -344,10 +346,7 @@ describe('buildFocusLayers · 功能层', () => {
     const layers = buildFocusLayers(
       input({
         skills: [skill('onto', { score: 0.9 })],
-        behaviors: [
-          behavior('B1', '行为一', null, 0.6),
-          behavior('B2', '行为二', null, 0.9),
-        ],
+        behaviors: [behavior('B1', '行为一', null, 0.6), behavior('B2', '行为二', null, 0.9)],
         functions: [fnDecision('F1', '函数一', [], 0.7)],
       }),
     );
@@ -361,9 +360,7 @@ describe('buildFocusLayers · 三层不变量（data-model §1.5）', () => {
       skills: [skill('onto', { score: 0.9 })],
       behaviors: [behavior('CreatePurchaseRecord', '创建原材料采购单', 'PurchaseRecord')],
       functions: [fnDecision('SumQty', '统计数量', ['PurchaseRecord'])],
-      conceptQueries: [
-        queryDecision('QueryRawMaterials', '查询原材料基本信息', 'RawMaterial'),
-      ],
+      conceptQueries: [queryDecision('QueryRawMaterials', '查询原材料基本信息', 'RawMaterial')],
     }),
   );
   const domainKeys = new Set(layers.domains.map((domain) => domainKeyOf(domain)));
@@ -392,13 +389,16 @@ describe('buildFocusLayers · 三层不变量（data-model §1.5）', () => {
   });
 
   it('不变量 4：同 (本体, 名称, 类别) 只登记一条', () => {
-    const keys = layers.capabilities.map((entry) => `${entry.ontologyId}\u0000${entry.name}\u0000${entry.kind}`);
+    const keys = layers.capabilities.map(
+      (entry) => `${entry.ontologyId}\u0000${entry.name}\u0000${entry.kind}`,
+    );
     expect(new Set(keys).size).toBe(keys.length);
   });
 
   it('不变量 5：行为至多 1 个对象，函数可多个', () => {
     for (const capability of layers.capabilities) {
-      if (capability.kind === 'behavior') expect(capability.objectNames.length).toBeLessThanOrEqual(1);
+      if (capability.kind === 'behavior')
+        expect(capability.objectNames.length).toBeLessThanOrEqual(1);
     }
   });
 });
@@ -452,196 +452,6 @@ describe('三层只含直接命中（FR-033）', () => {
   });
 });
 
-describe('mergeClarified · 澄清选中并入三层', () => {
-  const layers = buildFocusLayers(input({ skills: [skill('onto-skill', { score: 0.9 })] }));
-  const view = buildOntologyIndexView([ONTOLOGY]);
-
-  function candidate(
-    overrides: Partial<ClarificationCandidateInput> = {},
-  ): ClarificationCandidateInput {
-    return {
-      name: 'CreatePurchaseRecord',
-      title: '创建原材料采购单',
-      kind: 'behavior',
-      ontologyId: 'ont-1',
-      ontologyName: '原材料采购和库存',
-      score: 0.4,
-      objectNames: ['PurchaseRecord'],
-      opType: 'command',
-      ...overrides,
-    };
-  }
-
-  it('选中项绕过阈值并入，来源标 clarified 并补全关联对象', () => {
-    const merged = mergeClarified(
-      layers,
-      ['b:ont-1::CreatePurchaseRecord'],
-      [candidate()],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.capabilities).toHaveLength(1);
-    expect(merged.capabilities[0]).toMatchObject({
-      name: 'CreatePurchaseRecord',
-      origin: 'user',
-      score: 0.4,
-      opType: 'command',
-      objectNames: ['PurchaseRecord'],
-    });
-    expect(merged.objects).toEqual([
-      {
-        name: 'PurchaseRecord',
-        title: '原材料采购记录',
-        ontologyId: 'ont-1',
-        domainKey: 'ont-1',
-      },
-    ]);
-  });
-
-  it('两条勾选共享同一对象：对象只补一次', () => {
-    const merged = mergeClarified(
-      layers,
-      ['b:ont-1::CreatePurchaseRecord', 'b:ont-1::QueryPurchaseRecords'],
-      [candidate(), candidate({ name: 'QueryPurchaseRecords', opType: 'query', score: 0.3 })],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.capabilities).toHaveLength(2);
-    expect(merged.objects.map((object) => object.name)).toEqual(['PurchaseRecord']);
-  });
-
-  it('本体未写标题的对象以概念名兜底', () => {
-    const merged = mergeClarified(
-      layers,
-      ['b:ont-1::CreatePurchaseRecord'],
-      [candidate({ objectNames: ['UnknownConcept'] })],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.objects[0]).toMatchObject({ name: 'UnknownConcept', title: 'UnknownConcept' });
-  });
-
-  it('未知 id 与跨本体候选一律跳过（不产生孤立条目）', () => {
-    const unknownId = mergeClarified(layers, ['b:ont-1::Nope'], [candidate()], view, [ONTOLOGY]);
-    expect(unknownId.capabilities).toEqual([]);
-    expect(unknownId.objects).toEqual([]);
-
-    const plainLayers = buildFocusLayers(
-      input({ skills: [skill('plain-skill', { isOntology: false, score: 0.9 })] }),
-    );
-    const foreignOntology = mergeClarified(
-      plainLayers,
-      ['b:ont-1::CreatePurchaseRecord'],
-      [candidate()],
-      view,
-      [ONTOLOGY],
-    );
-    expect(foreignOntology.capabilities).toEqual([]);
-    expect(foreignOntology.objects).toEqual([]);
-  });
-
-  it('无关联对象的勾选项只并入能力条目', () => {
-    const merged = mergeClarified(
-      layers,
-      ['f:ont-1::SumQty'],
-      [candidate({ name: 'SumQty', kind: 'function', opType: null, objectNames: [] })],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.objects).toEqual([]);
-    expect(merged.capabilities[0]).toMatchObject({ kind: 'function', opType: null });
-  });
-
-  /**
-   * FR-022：选中的函数与判定命中的函数同等待遇——补出关联对象的取数行为。
-   */
-  it('选中函数补出其关联对象的取数行为', () => {
-    const merged = mergeClarified(
-      layers,
-      ['f:ont-1::SumQty'],
-      [candidate({ name: 'SumQty', title: '统计数量', kind: 'function', opType: null, score: 0.35 })],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.capabilities.map((entry) => [entry.name, entry.origin])).toEqual([
-      ['SumQty', 'user'],
-      ['QueryPurchaseRecords', 'rule'],
-    ]);
-    expect(merged.capabilities[1]).toMatchObject({
-      kind: 'behavior',
-      opType: 'query',
-      score: null,
-      objectNames: ['PurchaseRecord'],
-    });
-  });
-
-  it('勾选项的关联对象重复时只登记一次', () => {
-    const merged = mergeClarified(
-      layers,
-      ['b:ont-1::CreatePurchaseRecord'],
-      [candidate({ objectNames: ['PurchaseRecord', 'PurchaseRecord'] })],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.objects.map((object) => object.name)).toEqual(['PurchaseRecord']);
-    expect(merged.capabilities[0]?.objectNames).toEqual(['PurchaseRecord']);
-  });
-
-  it('三层里已有的函数条目不影响行为的去重集合', () => {
-    const withFunction = buildFocusLayers(
-      input({
-        skills: [skill('onto-skill', { score: 0.9 })],
-        functions: [fnDecision('SumQty', '统计数量', ['PurchaseRecord'], 0.7)],
-      }),
-    );
-    const merged = mergeClarified(
-      withFunction,
-      ['b:ont-1::CreatePurchaseRecord'],
-      [candidate()],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.capabilities.map((entry) => entry.name)).toEqual(['CreatePurchaseRecord']);
-  });
-
-  it('勾选项未写标题时以标识名兜底', () => {
-    const merged = mergeClarified(
-      layers,
-      ['b:ont-1::CreatePurchaseRecord'],
-      [candidate({ title: '' })],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.capabilities[0]).toMatchObject({ title: 'CreatePurchaseRecord' });
-  });
-
-  it('同一取数行为已在场时不重复补', () => {
-    const withQuery = buildFocusLayers(
-      input({
-        skills: [skill('onto-skill', { score: 0.9 })],
-        behaviors: [behavior('QueryPurchaseRecords', '查询原材料采购单信息', 'PurchaseRecord', 0.9)],
-      }),
-    );
-    const merged = mergeClarified(
-      withQuery,
-      ['f:ont-1::SumQty'],
-      [candidate({ name: 'SumQty', title: '统计数量', kind: 'function', opType: null })],
-      view,
-      [ONTOLOGY],
-    );
-
-    expect(merged.capabilities.map((entry) => entry.name)).toEqual(['SumQty']);
-  });
-});
-
 describe('buildFocusLayers · 概念种子与对象过滤（039 LLM 模式）', () => {
   it('conceptSeeds 先登记对象并映射到领域（即使没有关联能力）', () => {
     const layers = buildFocusLayers(
@@ -691,10 +501,7 @@ describe('buildFocusLayers · 概念种子与对象过滤（039 LLM 模式）', 
         functions: [fnDecision('SumQty', '统计数量', ['PurchaseRecord', 'RawMaterial'], 0.8)],
       }),
     );
-    expect(layers.objects.map((object) => object.name)).toEqual([
-      'PurchaseRecord',
-      'RawMaterial',
-    ]);
+    expect(layers.objects.map((object) => object.name)).toEqual(['PurchaseRecord', 'RawMaterial']);
     expect(layers.capabilities.every((entry) => entry.score !== null)).toBe(true);
   });
 
@@ -702,10 +509,7 @@ describe('buildFocusLayers · 概念种子与对象过滤（039 LLM 模式）', 
     const layers = buildFocusLayers(
       input({
         skills: [skill('onto', { score: null })],
-        behaviors: [
-          behavior('B1', '行为一', null, null),
-          behavior('B2', '行为二', null, null),
-        ],
+        behaviors: [behavior('B1', '行为一', null, null), behavior('B2', '行为二', null, null)],
       }),
     );
     expect(layers.capabilities.map((entry) => entry.name)).toEqual(['B1', 'B2']);

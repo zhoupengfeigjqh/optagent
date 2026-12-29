@@ -14,7 +14,7 @@ import type {
   SkillCandidate,
   SkillDecision,
 } from '../types.js';
-import { extractLlmCapabilities } from './extract.js';
+import { extractCapabilitiesFromConcepts } from '../capability-extract.js';
 import { conceptSelectionKey, parseConceptSelection, parseSkillSelection } from './parse.js';
 import {
   buildConceptCandidateGroups,
@@ -267,14 +267,9 @@ export async function runLlmFocus(input: LlmFocusRunInput): Promise<LlmFocusRunO
   const concepts = parsedConcepts.data;
 
   // ---------- step3：确定性提取 ----------
-  const extraction = extractLlmCapabilities(concepts, selectedOntologies);
-  if (extraction.behaviors.length === 0 && extraction.functions.length === 0) {
-    return {
-      ...partial,
-      concepts,
-      earlyExit: { kind: 'empty', reason: 'llm_no_capability' },
-    };
-  }
+  const extraction = extractCapabilitiesFromConcepts(concepts, selectedOntologies);
+  // 概念非空但行为/函数同时为空：概念级聚焦成功，后续只追加概念对象提示
+  const conceptOnly = extraction.behaviors.length === 0 && extraction.functions.length === 0;
 
   const selection: LlmFocusSelection = {
     skills,
@@ -283,6 +278,7 @@ export async function runLlmFocus(input: LlmFocusRunInput): Promise<LlmFocusRunO
     behaviors: extraction.behaviors,
     functions: extraction.functions,
     conceptQueries: extraction.conceptQueries,
+    conceptOnly,
     selectedOntologies,
     warnings: [],
   };

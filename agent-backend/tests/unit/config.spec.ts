@@ -126,7 +126,7 @@ describe('loadConfig - 013 意图聚焦判定模型', () => {
     expect('intentFocus' in config).toBe(false);
   });
 
-  it('可省略项走缺省：model / timeout_ms / 三个阈值 / 上限', () => {
+  it('可省略项走缺省：model / timeout_ms / 两个阈值 / 上限', () => {
     const config = loadConfig({ env: okEnv, configPath: writeConfig(minimal) });
 
     expect(config.intentFocus).toEqual({
@@ -135,8 +135,7 @@ describe('loadConfig - 013 意图聚焦判定模型', () => {
       apiKey: 'laya-dev-key',
       timeoutMs: 30000,
       skillThreshold: 0.8,
-      ontologyBehaviorThreshold: 0.8,
-      ontologyFunctionThreshold: 0.8,
+      ontologyConceptThreshold: 0.8,
       maxSkills: 32,
       maxCapabilities: 96,
       rewriteKeywords: [],
@@ -144,32 +143,29 @@ describe('loadConfig - 013 意图聚焦判定模型', () => {
     });
   });
 
-  it('016：行为/函数阈值与候选上限可配置（YAML 单点生效）', () => {
+  it('016：候选上限可配置（YAML 单点生效）', () => {
     const config = loadConfig({
       env: okEnv,
-      configPath: writeConfig(
-        `${minimal}  ontology_behavior_threshold: 0.65\n  ontology_function_threshold: 0.55\n` +
-          `  max_skills: 16\n  max_capabilities: 48\n`,
-      ),
+      configPath: writeConfig(`${minimal}  max_skills: 16\n  max_capabilities: 48\n`),
     });
 
-    expect(config.intentFocus?.ontologyBehaviorThreshold).toBe(0.65);
-    expect(config.intentFocus?.ontologyFunctionThreshold).toBe(0.55);
     expect(config.intentFocus?.maxSkills).toBe(16);
     expect(config.intentFocus?.maxCapabilities).toBe(48);
   });
 
-  it('016：阈值越界 / 上限非整数时拒绝启动', () => {
-    expect(messageOf(`${minimal}  ontology_behavior_threshold: 1.5\n`)).toContain(
-      'intent_focus.ontology_behavior_threshold',
-    );
-    expect(messageOf(`${minimal}  ontology_function_threshold: -0.1\n`)).toContain(
-      'intent_focus.ontology_function_threshold',
-    );
+  it('016：候选上限越界 / 非整数时拒绝启动', () => {
     expect(messageOf(`${minimal}  max_skills: 0\n`)).toContain('intent_focus.max_skills');
     expect(messageOf(`${minimal}  max_capabilities: 2.5\n`)).toContain(
       'intent_focus.max_capabilities',
     );
+  });
+
+  it('042：行为/函数阈值已下线，配置即拒绝启动并提示删除', () => {
+    for (const key of ['ontology_behavior_threshold', 'ontology_function_threshold']) {
+      const message = messageOf(`${minimal}  ${key}: 0.8\n`);
+      expect(message).toContain('已下线');
+      expect(message).toContain(key);
+    }
   });
 
   it('2026-11-20：旧键 ontology_threshold 不再接受（严格校验，启动即失败）', () => {

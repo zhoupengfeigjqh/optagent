@@ -20,7 +20,6 @@ const DETAIL_FIXTURE: ThreadDetail = {
   total: 0,
   running: false,
   pending_interaction: null,
-  pending_clarification: null,
   messages: [],
 }
 

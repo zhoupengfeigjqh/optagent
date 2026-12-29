@@ -2,7 +2,6 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
 
 import type { ThreadsApi } from '../api/threads'
-import type { IntentClarificationSnapshot } from '../api/clarification-types'
 import type {
   Conversation,
   ErrorInfo,
@@ -31,8 +30,6 @@ export interface ThreadsDeps {
   currentAgentName: Readonly<Ref<string | null>>
   toast?: ToastStore
   pageSize?: number
-  /** 031：把线程详情里的未决澄清回填到澄清闸门（断连 / 刷新页面后仍可见） */
-  restoreClarification?: (snapshot: IntentClarificationSnapshot) => void
 }
 
 export interface ThreadsStore {
@@ -184,10 +181,6 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
       total.value = detail.total
       running.value = detail.running
       pendingInteraction.value = detail.pending_interaction
-      // 031：断连 / 刷新页面后，未决澄清仍要能看到
-      if (detail.pending_clarification) {
-        deps.restoreClarification?.(detail.pending_clarification)
-      }
     } catch (cause) {
       error.value = toErrorInfo(cause)
     }
@@ -364,9 +357,6 @@ export function createThreadsStore(deps: ThreadsDeps): ThreadsStore {
       messages.value = [...byId.values()]
     } else {
       messages.value = detail.messages
-    }
-    if (detail.pending_clarification) {
-      deps.restoreClarification?.(detail.pending_clarification)
     }
   }
 

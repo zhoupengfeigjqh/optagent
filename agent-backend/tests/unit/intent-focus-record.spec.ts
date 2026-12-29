@@ -1,25 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildRecordDraft, type RecordInput } from '../../src/domain/intent-focus/record.js';
 import { composeFocusPrompt } from '../../src/domain/intent-focus/prompt.js';
-import type { ClarificationCandidateRecord } from '../../src/domain/intent-focus/clarification.js';
 import type {
   CapabilityDecision,
   CapabilitySelection,
   FocusLayers,
   SkillDecision,
 } from '../../src/domain/intent-focus/types.js';
-
-const CLARIFICATION_CANDIDATE: ClarificationCandidateRecord = {
-  id: 'b:ont-1::B1',
-  kind: 'behavior',
-  name: 'B1',
-  title: '创建采购单',
-  op_type: 'command',
-  ontology_id: 'ont-1',
-  ontology_name: '原材料采购和库存',
-  object_names: ['PurchaseRecord'],
-  score: 0.8,
-};
 
 function skill(selected: boolean): SkillDecision {
   return {
@@ -88,7 +75,8 @@ describe('buildRecordDraft', () => {
       ontology_id: '1',
       ontology_name: '本体',
       score: 0.9,
-      origin: 'judged', direction: 'self',
+      origin: 'judged',
+      direction: 'self',
       hop: 0,
       via_concept: null,
       from_concept: null,
@@ -147,7 +135,8 @@ describe('buildRecordDraft', () => {
       ontology_id: '1',
       ontology_name: '本体',
       score: null,
-      origin: 'rule', direction: 'self',
+      origin: 'rule',
+      direction: 'self',
       hop: 0,
       via_concept: 'Supplier',
       from_concept: null,
@@ -168,7 +157,8 @@ describe('buildRecordDraft', () => {
           ontologyName: '本体',
           name: 'C0',
           title: '概念0',
-          origin: 'judged', direction: 'self',
+          origin: 'judged',
+          direction: 'self',
           hop: 0,
           viaConcept: null,
         },
@@ -177,7 +167,8 @@ describe('buildRecordDraft', () => {
           ontologyName: '本体',
           name: 'C1',
           title: '概念1',
-          origin: 'judged', direction: 'upstream',
+          origin: 'judged',
+          direction: 'upstream',
           hop: 1,
           viaConcept: 'C0',
         },
@@ -209,7 +200,9 @@ describe('buildRecordDraft', () => {
     });
 
     expect(draft.depth).toBe(1);
-    expect(draft.concepts.map((item) => [item.name, item.origin, item.hop, item.via_concept])).toEqual([
+    expect(
+      draft.concepts.map((item) => [item.name, item.origin, item.hop, item.via_concept]),
+    ).toEqual([
       ['C0', 'judged', 0, null],
       ['C1', 'judged', 1, 'C0'],
     ]);
@@ -328,7 +321,7 @@ describe('留档扩展（031）', () => {
         domainKey: 'ont-1',
         score: 0.8,
         objectNames: ['PurchaseRecord'],
-        origin: 'user',
+        origin: 'rule',
       },
     ],
   };
@@ -386,79 +379,10 @@ describe('留档扩展（031）', () => {
           domain_key: 'ont-1',
           score: 0.8,
           object_names: ['PurchaseRecord'],
-          origin: 'user',
+          origin: 'rule',
         },
       ],
     });
-  });
-
-  it('clarification 六字段落盘：选择结局', () => {
-    const draft = buildRecordDraft({
-      ...BASE,
-      clarification: {
-        triggered: true,
-        outcome: { kind: 'submit', selected: ['b:ont-1::B1'] },
-        candidates: [CLARIFICATION_CANDIDATE],
-        selected: ['b:ont-1::B1'],
-        waitMs: 1_200,
-      },
-    });
-
-    expect(draft.clarification).toEqual({
-      triggered: true,
-      outcome: 'selected',
-      candidate_count: 1,
-      // 留档候选保留数据层全量字段（弹窗渲染只取 label）
-      candidates: [CLARIFICATION_CANDIDATE],
-      selected: ['b:ont-1::B1'],
-      wait_ms: 1_200,
-    });
-  });
-
-  it('clarification 结局：跳过 / 超时 / 中断时 selected 为空数组', () => {
-    const skipped = buildRecordDraft({
-      ...BASE,
-      clarification: {
-        triggered: true,
-        outcome: { kind: 'reject', reason: 'user' },
-        candidates: [CLARIFICATION_CANDIDATE],
-        selected: [],
-        waitMs: 100,
-      },
-    });
-    expect(skipped.clarification?.outcome).toBe('skipped');
-    expect(skipped.clarification?.selected).toEqual([]);
-
-    const expired = buildRecordDraft({
-      ...BASE,
-      clarification: {
-        triggered: true,
-        outcome: { kind: 'expired' },
-        candidates: [],
-        selected: [],
-        waitMs: 300_000,
-      },
-    });
-    expect(expired.clarification?.outcome).toBe('expired');
-
-    const aborted = buildRecordDraft({
-      ...BASE,
-      clarification: {
-        triggered: true,
-        outcome: { kind: 'reject', reason: 'aborted' },
-        candidates: [],
-        selected: [],
-        waitMs: 10,
-      },
-    });
-    expect(aborted.clarification?.outcome).toBe('aborted');
-  });
-
-  it('未触发澄清时该键缺席', () => {
-    const draft = buildRecordDraft({ ...BASE });
-
-    expect(draft.clarification).toBeUndefined();
-    expect('clarification' in draft).toBe(false);
   });
 
   it('既有字段与改造前同构', () => {
@@ -475,13 +399,6 @@ describe('留档扩展（031）', () => {
     const draft = buildRecordDraft({
       ...BASE,
       layers: LAYERS,
-      clarification: {
-        triggered: true,
-        outcome: { kind: 'submit', selected: ['b:ont-1::B1'] },
-        candidates: [CLARIFICATION_CANDIDATE],
-        selected: ['b:ont-1::B1'],
-        waitMs: 10,
-      },
     });
 
     const prompt = composeFocusPrompt(LAYERS, { paths: [], maxChars: 2_000 });

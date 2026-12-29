@@ -49,8 +49,7 @@ export interface FocusLlm {
 export type LlmEmptyReason =
   | 'llm_no_skill'
   | 'llm_no_concept_candidates'
-  | 'llm_no_concept'
-  | 'llm_no_capability';
+  | 'llm_no_concept';
 
 /** LLM 模式降级原因码（写入 `reason`；与 `state.ts` 的 LLM_DEGRADED_REASONS 同源） */
 export type LlmDegradedReason =
@@ -79,6 +78,8 @@ export interface LlmFocusSelection {
   functions: FunctionDecision[];
   /** 由函数关联概念派生的取数行为 */
   conceptQueries: ConceptQueryDecision[];
+  /** 只聚焦到概念（行为/函数均为空）时为真，提示词只追加概念对象 */
+  conceptOnly: boolean;
   /** 选中的本体（与 selectedSkillCandidates 同源去重） */
   selectedOntologies: OntologyDefinition[];
   warnings: string[];

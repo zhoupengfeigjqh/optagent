@@ -2,11 +2,15 @@
  * 单元测试：发散起点集合的顺序（036 FR-009）。
  *
  * 起点顺序决定下游发散结果顺序，进而影响卡片候选顺序；这里锁死
- * 「判定命中 → rule 起点 → user 起点」，避免后人只改筛选条件而打乱拼接。
+ * 「判定命中 → rule 起点」，避免后人只改筛选条件而打乱拼接。
  */
 import { describe, expect, it } from 'vitest';
 import { expansionStartBehaviors } from '../../src/domain/intent-focus/expansion-stage.js';
-import type { CapabilityDecision, FocusCapability, FocusLayers } from '../../src/domain/intent-focus/types.js';
+import type {
+  CapabilityDecision,
+  FocusCapability,
+  FocusLayers,
+} from '../../src/domain/intent-focus/types.js';
 
 const ONT = 'ont-1';
 
@@ -42,19 +46,18 @@ function layers(capabilities: FocusCapability[]): FocusLayers {
 }
 
 describe('expansionStartBehaviors 顺序', () => {
-  it('判定命中 → rule 起点 → user 起点', () => {
+  it('判定命中 → rule 起点', () => {
     const starts = expansionStartBehaviors(
       [decision('Direct'), decision('Direct2')],
       layers([
-        capability({ name: 'Clarified', origin: 'user' }),
         capability({ name: 'Rule', origin: 'rule' }),
         capability({ name: 'JudgedOnly', origin: 'judged' }),
       ]),
     );
-    expect(starts.map((entry) => entry.name)).toEqual(['Direct', 'Direct2', 'Rule', 'Clarified']);
+    expect(starts.map((entry) => entry.name)).toEqual(['Direct', 'Direct2', 'Rule']);
   });
 
-  it('仅 rule / user 来源作为额外起点，judged 能力不重复计入', () => {
+  it('仅 rule 来源作为额外起点，judged 能力不重复计入', () => {
     const starts = expansionStartBehaviors(
       [decision('Direct')],
       layers([capability({ name: 'JudgedOnly', origin: 'judged' })]),
@@ -65,18 +68,15 @@ describe('expansionStartBehaviors 顺序', () => {
   it('无关联对象的能力不作为起点', () => {
     const starts = expansionStartBehaviors(
       [],
-      layers([
-        capability({ name: 'Rule', origin: 'rule', objectNames: [] }),
-        capability({ name: 'Clarified', origin: 'user', objectNames: [] }),
-      ]),
+      layers([capability({ name: 'Rule', origin: 'rule', objectNames: [] })]),
     );
     expect(starts).toEqual([]);
   });
 
-  it('函数类澄清不进入行为起点（走 functions 通道）', () => {
+  it('函数类能力不进入行为起点（走 functions 通道）', () => {
     const starts = expansionStartBehaviors(
       [],
-      layers([capability({ name: 'Fn', kind: 'function', origin: 'user' })]),
+      layers([capability({ name: 'Fn', kind: 'function', origin: 'rule' })]),
     );
     expect(starts).toEqual([]);
   });

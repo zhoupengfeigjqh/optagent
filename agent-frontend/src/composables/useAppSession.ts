@@ -9,7 +9,6 @@ import { createNextStepsApi } from '../api/next-steps'
 import { createProducedApi } from '../api/produced'
 import { createScheduledTasksApi } from '../api/scheduled-tasks'
 import { createThreadsApi } from '../api/threads'
-import { createClarificationApi } from '../api/clarification'
 import { createAgentsStore, type AgentsStore } from './useAgents'
 import { useEmptyDataHint, type EmptyDataHint } from './useEmptyDataHint'
 import { createChatStreamStore, type ChatStreamStore } from './useChatStream'
@@ -113,7 +112,6 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
 
   const filesApi = createFilesApi(client)
   const threadsApi = createThreadsApi(client)
-  const clarificationApi = createClarificationApi(client)
   const agentsApi = createAgentsApi(client)
   const modelsApi = createModelsApi(client)
 
@@ -164,8 +162,6 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     activeThreadId,
     currentAgentName,
     toast,
-    // chat 在下方装配；用间接引用避免初始化顺序耦合（refresh 只在交互后触发）
-    restoreClarification: (snapshot) => chat.restoreClarification(snapshot),
   })
 
   /**
@@ -204,7 +200,6 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     sendFeedback: (threadId, messageId, value) =>
       threadsApi.feedback(threadId, messageId, value).then(() => undefined),
     submitInteraction: (threadId, body) => threadsApi.submitInteraction(threadId, body),
-    submitClarification: (threadId, body) => clarificationApi.submitClarification(threadId, body),
     toast,
     storage,
     now,

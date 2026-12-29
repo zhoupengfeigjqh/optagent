@@ -1,9 +1,5 @@
 
 import type { ThreadNextSteps } from './threads'
-import type {
-  IntentClarificationRequestData,
-  IntentClarificationSnapshot,
-} from './clarification-types'
 import type { InteractionRequestData, InteractionSnapshot } from './interaction-types'
 
 /**
@@ -247,8 +243,6 @@ export interface ThreadDetail extends Conversation {
   messages: Message[]
   running: boolean
   pending_interaction: InteractionSnapshot | null
-  /** 意图澄清挂起（2026-12-01）：与 `pending_interaction` 并列、语义独立 */
-  pending_clarification: IntentClarificationSnapshot | null
 }
 
 export interface ThreadCreateResponse {
@@ -362,7 +356,6 @@ export type StreamEvent =
   | { type: 'tool_call_end'; data: ToolCallEndEventData }
   | { type: 'plan_progress'; data: PlanProgressEventData }
   | { type: 'interaction_request'; data: InteractionRequestData }
-  | { type: 'intent_clarification_request'; data: IntentClarificationRequestData }
   | { type: 'done'; data: DoneEventData }
   | { type: 'error'; data: StreamErrorEventData }
 

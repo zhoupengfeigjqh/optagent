@@ -1,6 +1,4 @@
 import { buildOntologyIndexView, type OntologyIndexView } from './ontology-index.js';
-import { clarificationCandidateId, type ClarificationCandidateInput } from './clarification.js';
-import { resolveConceptQueries, type ConceptQuerySource } from './concept-queries.js';
 import type {
   CapabilityDecision,
   ConceptQueryDecision,
@@ -114,7 +112,6 @@ function ontologyDomainKeys(domains: readonly FocusDomain[]): Map<string, string
 /**
  * 对象登记器：同一 (本体, 概念) 只产出一个对象条目。
  *
- * 三层构建与澄清并入共用，避免两处各自维护去重集合。
  */
 function makeObjectAdder(
   objects: FocusObject[],
@@ -223,80 +220,4 @@ function buildDomains(
       score: skill.score,
       order,
     }));
-}
-
-/**
- * 并入用户澄清选中的条目（2026-12-01）。
- *
- * 用户选择**绕过阈值**：来源标记 `clarified`，并补全其关联对象
- * （对象人读名取本体 `concepts[].title`，缺失时以概念名兜底）。
- *
- * 选中的函数与**判定命中的函数同等待遇**：一并补出其关联对象的取数行为
- * （否则「等同直接命中」只对行为成立，对函数不成立）。
- */
-export function mergeClarified(
-  layers: FocusLayers,
-  selectedIds: readonly string[],
-  candidates: readonly ClarificationCandidateInput[],
-  view: OntologyIndexView,
-  ontologies: readonly OntologyDefinition[],
-): { capabilities: FocusCapability[]; objects: FocusObject[] } {
-  const domainKeyByOntology = ontologyDomainKeys(layers.domains);
-  const capabilities: FocusCapability[] = [];
-  const objects: FocusObject[] = [];
-  const addObject = makeObjectAdder(objects, view, domainKeyByOntology);
-  const taken = new Map<string, { ontologyId: string; name: string }>();
-  for (const entry of layers.capabilities) {
-    if (entry.kind === 'behavior') taken.set(`${entry.ontologyId}\u0000${entry.name}`, entry);
-  }
-  const clarifiedFunctions: ConceptQuerySource[] = [];
-
-  for (const id of selectedIds) {
-    const candidate = candidates.find((entry) => clarificationCandidateId(entry) === id);
-    if (!candidate) continue;
-    const domainKey = domainKeyByOntology.get(candidate.ontologyId);
-    if (domainKey === undefined) continue;
-
-    const objectNames: string[] = [];
-    for (const concept of candidate.objectNames) {
-      const object = addObject(candidate.ontologyId, concept);
-      if (object && !objectNames.includes(object.name)) objectNames.push(object.name);
-    }
-
-    capabilities.push({
-      name: candidate.name,
-      title: candidate.title === '' ? candidate.name : candidate.title,
-      kind: candidate.kind,
-      opType:
-        candidate.kind === 'function'
-          ? null
-          : candidate.opType === 'command'
-            ? 'command'
-            : 'query',
-      ontologyId: candidate.ontologyId,
-      domainKey,
-      score: candidate.score,
-      objectNames,
-      origin: 'user',
-    });
-    if (candidate.kind === 'function') {
-      clarifiedFunctions.push({
-        ontologyId: candidate.ontologyId,
-        ontologyName: candidate.ontologyName,
-        relatedConcepts: objectNames,
-      });
-      continue;
-    }
-    taken.set(`${candidate.ontologyId}\u0000${candidate.name}`, candidate);
-  }
-
-  const queries = resolveConceptQueries(clarifiedFunctions, ontologies, [...taken.values()]);
-  for (const query of queries) {
-    // 补出项的本体与选中函数同源，领域键必然已在（外层已校验）
-    const domainKey = domainKeyByOntology.get(query.ontologyId)!;
-    const object = addObject(query.ontologyId, query.concept);
-    capabilities.push(conceptQueryCapability(query, domainKey, view, object));
-  }
-
-  return { capabilities, objects };
 }

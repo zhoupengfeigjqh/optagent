@@ -8,7 +8,6 @@ import type {
   Usage,
 } from './types'
 import { SSE_EVENT } from '../constants/events'
-import type { ClarificationOption } from './clarification-types'
 import { normalizeNextSteps } from './next-steps'
 import { postSseStream, type SseRequestOptions } from './sse'
 
@@ -126,39 +125,6 @@ export function decodeStreamEvent(raw: RawSseEvent): StreamEvent | null {
           timeout_seconds: asNumber(payload.timeout_seconds, 300),
           ...(toolDescription !== '' ? { tool_description: toolDescription } : {}),
           ...(rulesField !== '' ? { rules_field: rulesField } : {}),
-        },
-      }
-    }
-
-    case SSE_EVENT.INTENT_CLARIFICATION_REQUEST: {
-      // 澄清：结构非法 → 整条丢弃（不产生半截弹窗）
-      const rawOptions = Array.isArray(payload.options) ? payload.options : null
-      if (rawOptions === null) {
-        return null
-      }
-      const options: ClarificationOption[] = []
-      for (const option of rawOptions) {
-        const optionRecord = asRecord(option)
-        const id = asString(optionRecord?.id)
-        const label = asString(optionRecord?.label)
-        if (id === '' || label === '') {
-          return null
-        }
-        options.push({ id, label })
-      }
-      const clarificationId = asString(payload.clarification_id)
-      if (clarificationId === '' || options.length === 0) {
-        return null
-      }
-      return {
-        type: 'intent_clarification_request',
-        data: {
-          clarification_id: clarificationId,
-          title: asString(payload.title, '请问你想聚焦哪方面信息（可多选）'),
-          options,
-          min_select: asNumber(payload.min_select, 1),
-          allow_skip: payload.allow_skip !== false,
-          timeout_seconds: asNumber(payload.timeout_seconds, 300),
         },
       }
     }

@@ -170,12 +170,13 @@ export interface LlmFocusSelection {
   behaviors: CapabilityDecision[];         // step3 确定性提取，score=null，index=顺序号
   functions: FunctionDecision[];           // step3 确定性提取，score=null，relatedConcepts 保留原值
   conceptQueries: ConceptQueryDecision[];  // 仅按聚焦概念派生
+  conceptOnly: boolean;                    // 行为/函数均为空（仅概念级聚焦）时为 true
   selectedOntologies: OntologyDefinition[];
   warnings: string[];
 }
 
 export type LlmFocusEarlyExit =
-  | { kind: 'empty'; reason: 'llm_no_skill' | 'llm_no_concept_candidates' | 'llm_no_concept' | 'llm_no_capability' }
+  | { kind: 'empty'; reason: 'llm_no_skill' | 'llm_no_concept_candidates' | 'llm_no_concept' }
   | { kind: 'degraded'; reason: 'llm_skill_failed' | 'llm_concept_failed' | 'llm_bad_json' | 'llm_aborted' | 'llm_budget_exhausted'; detail?: string };
 ```
 
@@ -250,7 +251,27 @@ export interface FocusLlm {
 
 - 行为 `concept === null` 或函数 `relatedConcepts = []`：不命中（不入选）。
 - 多概念函数：只要交集非空即入选；对象层只加入属于 `S` 的概念。
-- step3 行为集合与函数集合同时为空 → `llm_no_capability` 早退（在派生取数行为前判断；取数行为依赖函数，若函数为空不会凭空产生）。
+- step3 行为集合与函数集合同时为空且聚焦概念 `S` 非空 → **仅概念级聚焦成功**（`conceptOnly=true`）：不早退，不进入行为/函数发散；只把 `S` 的概念对象追加为辅助提示词（规则见 §5.4.1）；`toolTips=[]`、`planEligible=false`；记录 `disposition='focused'`、`reason=null`、`concepts` 为聚焦概念、`behaviors`/`functions` 为空。
+- 仅行为或函数一侧为空（另一侧非空）→ 按原有完整流程继续。
+
+#### 5.4.1 仅概念级聚焦提示词
+
+- 数据：step2 聚焦概念（按返回顺序、去重）+ 所属本体定义；字段取本体 `concepts[]` 的 `name`、`title`、`description`。
+- 格式（追加到 agent 系统提示词；不调用额外 LLM）：
+
+```text
+［聚焦参考］以下为本轮聚焦到的本体概念对象，仅作背景知识，不是工具清单；可调用工具仍以工具清单为准。
+
+知识领域：本体 订单排程（ontology_id=order-scheduling）
+- 订单（Order）：订单概念，表示客户下达的生产订单
+
+使用要求：
+1. 回答与选择工具时，优先结合上述概念对象理解用户问题中的业务对象与范围。
+2. 上述条目只是概念背景，不是可调用工具；不得把概念名当作工具名调用。
+```
+
+- 按本体分组（组顺序为概念首次出现顺序），概念行 `- 标题（name）`，有描述时追加 `：描述`；描述按 120 码点截断；总长度超过上限时从尾部丢弃概念条目（`prompt_truncated=true`）。
+- 不输出技能/领域标题、行为、函数、图路径与工具提示；记录 `prompt` 为该提示词，日志 `intent-focus.done` 带 `concept_only: true`。
 
 ### 5.5 模式状态流转
 
@@ -269,8 +290,10 @@ mode=llm
   ├─ step2 选概念
   │    ├─ 合法空/全部非法 → empty(llm_no_concept)
   │    └─ 失败/超时/非法 JSON/中止 → degraded(llm_*)
-  ├─ step3 确定性提取 → 行为与函数同时为空 → empty(llm_no_capability)
-  └─ 共用尾部（概念种子对象层；跳过澄清；发散 depth=0 跳过；提示/卡片/落档/返回）
+  ├─ step3 确定性提取
+  │    ├─ 行为与函数同时为空（概念非空）→ 仅概念级聚焦：概念对象提示，toolTips=[]、planEligible=false
+  │    └─ 否则 → 共用尾部（概念种子对象层；跳过澄清；发散 depth=0 跳过；提示/卡片/落档/返回）
+  └─ 仅概念级聚焦：落档 focused（concepts 非空、behaviors/functions 为空）；不发散、不触发任务规划/澄清
 ```
 
 所有早退/降级写一条记录（含 `intent_focus_mode='llm'`、`disposition`、`reason`、`error`（如有）、已完成步骤的技能/概念等可得数据），返回统一 `EMPTY_RESULT`。
@@ -306,7 +329,8 @@ export interface FunctionFocusRecord {
 - `skills[]`：LLM 模式列出本轮 step1 候选本体技能（`score: null`，`selected` 标记，`reason` 为 `llm_selected` / `llm_not_selected`）；非本体技能不出现。非 LLM 模式记录含全部既有技能判定，不变。
 - `concepts[]`：LLM 模式为 step2 聚焦概念（`direction='self'`, `hop=0`, `origin='judged'`）+ 上游发散概念；`origin` 字段保持既有类型。
 - `behaviors[]` / `functions[]`：step3 结果 + 取数行为 + 上下游发散；`score` 在 LLM 模式为 `null`。
-- `layers`：成功时包含三层快照；LLM 模式 `objects` 来自 step2 聚焦概念（及上游发散概念），`capabilities[].score` 可空。
+- `layers`：成功时包含三层快照；LLM 模式 `objects` 来自 step2 聚焦概念（及上游发散概念），`capabilities[].score` 可空；仅概念级聚焦时 `capabilities` 为空数组、`objects` 为聚焦概念。
+- 仅概念级聚焦：`disposition='focused'`、`reason=null`、`concepts` 为聚焦概念（`direction='self'`）、`behaviors`/`functions`/`tool_tip_behaviors` 为空、`prompt` 概念对象提示词、`prompt_truncated` 反映概念提示词裁剪、无 `clarification` 字段；日志 `intent-focus.done` 默认 `stage='prompt'`、`reason=null` 并带 `concept_only: true`。
 - `clarification`：LLM 模式不写该键。
 - `model`：LLM 模式记录实际生效模型名，**固定为非空字符串**：请求携带 `ModelSelection.model` 时写该值，未指定时统一写 `'default'`（`ModelSelection.model ?? 'default'`）；非 LLM 模式保持 Laya `config.model`（类型仍 `string | null` 兼容旧行与既有缺省）。测试锁定 LLM 模式 `model` 恒为字符串且只在未指定时为 `'default'`。
 
@@ -321,12 +345,11 @@ export interface FunctionFocusRecord {
 | step1 合法空 / 全部非法 | `empty` | `llm_no_skill` | 是（step1） |
 | step2 候选概念集合为空 | `empty` | `llm_no_concept_candidates` | 否（step2 未发起） |
 | step2 合法空 / 全部非法 | `empty` | `llm_no_concept` | 是（step1+2） |
-| step3 行为与函数同时为空 | `empty` | `llm_no_capability` | 是（step1+2） |
 | LLM 调用失败 / 结构非法 | `degraded` | `llm_skill_failed` / `llm_concept_failed` / `llm_bad_json` | 是 |
 | 用户中止 | `degraded` | `llm_aborted` | 是 |
 | 预算耗尽（剩余预算不足） | `degraded` | `llm_budget_exhausted` | 否/部分 |
 
-> 说明：`llm_bad_json` 按所在步骤也可细分记录于 `error`/日志 stage；`disposition` 语义沿用 016/036：`empty` 为合法无命中、`degraded` 为调用/解析失败。`below_threshold` 仅保留给非 LLM 模式。
+> 说明：`llm_bad_json` 按所在步骤也可细分记录于 `error`/日志 stage；`disposition` 语义沿用 016/036：`empty` 为合法无命中、`degraded` 为调用/解析失败。`below_threshold` 仅保留给非 LLM 模式。step3 行为与函数同时为空且概念非空时**不早退、不产生 `llm_no_capability`**：记录 `disposition='focused'`、`reason=null`、`concepts` 为聚焦概念、`behaviors`/`functions` 为空、`prompt` 为仅概念对象提示词。
 
 ### 6.3 合并记录示例（LLM 模式核心字段）
 
@@ -427,6 +450,6 @@ export interface FunctionFocusRecord {
 | 行为用 `concept` 或 `related_concept` | 两种均能按聚焦概念提取 |
 | 函数关联 `[A, B]` 仅 A 被选 | 函数入选；对象层仅 A；取数行为仅按 A 派生；记录 `related_concepts: ["A","B"]` |
 | step3 仅行为命中无函数 | 继续后续流程（不早退） |
-| step3 行为与函数均空 | 早退 `empty / llm_no_capability`，无提示/卡片/规划/澄清 |
+| step3 行为与函数均空（概念非空） | 仅概念级聚焦成功：只追加概念对象提示词；`toolTips=[]`、`planEligible=false`、不发散/规划/澄清；记录 `focused`、概念非空、行为/函数为空 |
 | LLM 超时/非法 JSON/中止 | 早退 `degraded / llm_*`，回答正常，记录写失败不影响对话 |
 | 旧 `intent-focus.jsonl` 无 `intent_focus_mode` | 读取不报错，语义按 `non_llm` |

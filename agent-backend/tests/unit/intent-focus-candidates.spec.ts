@@ -1,37 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   batchQuestions,
-  buildCapabilityCandidates,
-  buildCapabilityQuestions,
+  buildConceptCandidates,
+  buildConceptQuestions,
   buildSkillCandidates,
   buildSkillQuestions,
 } from '../../src/domain/intent-focus/candidates.js';
 import type {
-  CapabilityCandidate,
   OntologyDefinition,
   OntologyIndex,
   SkillHeaderLike,
 } from '../../src/domain/intent-focus/types.js';
-
-function candidate(
-  qid: string,
-  kind: CapabilityCandidate['kind'],
-  overrides: Partial<CapabilityCandidate> = {},
-): CapabilityCandidate {
-  return {
-    qid,
-    kind,
-    name: qid,
-    title: '',
-    description: '',
-    ontologyId: '1',
-    ontologyName: null,
-    concept: null,
-    relatedConcepts: [],
-    index: 0,
-    ...overrides,
-  };
-}
 
 function header(overrides: Partial<SkillHeaderLike['metadata']> & { name?: string } = {}): SkillHeaderLike {
   return {
@@ -141,137 +120,71 @@ describe('buildSkillCandidates', () => {
   });
 });
 
-describe('buildCapabilityCandidates', () => {
-  const skills = buildSkillCandidates(
+describe('buildConceptCandidates / buildConceptQuestions', () => {
+  const conceptOntology = ontology({
+    concepts: [
+      { name: 'PurchaseRecord', title: '原材料采购记录', description: '一笔原材料采购单记录' },
+      { name: 'RawMaterial', title: '原材料', description: '' },
+    ],
+  });
+  const conceptSkills = buildSkillCandidates(
     [header({ name: 'onto', ontologyId: '1', ontologyName: '原材料采购和库存' })],
-    index([ontology()]),
+    index([conceptOntology]),
     32,
   ).candidates;
 
-  it('行为与函数一并收集，函数排在同本体的行为之后（2026-11-20）', () => {
-    const result = buildCapabilityCandidates(skills, index([ontology()]), 96);
+  it('从选中本体技能关联本体提取概念，qid 为 k1... 并保持原序', () => {
+    const result = buildConceptCandidates(conceptSkills, index([conceptOntology]), 96);
+    expect(result.candidates.map((candidate) => candidate.qid)).toEqual(['k1', 'k2']);
     expect(result.candidates.map((candidate) => candidate.name)).toEqual([
-      'CreatePurchaseRecord',
-      'QueryPurchaseRecords',
-      'sumRawNotArrivalQty',
+      'PurchaseRecord',
+      'RawMaterial',
     ]);
-    // 共用一套题号：两类混批，不能出现同号不同项
-    expect(result.candidates.map((candidate) => candidate.qid)).toEqual(['c1', 'c2', 'c3']);
-    expect(result.candidates.map((candidate) => candidate.kind)).toEqual([
-      'behavior',
-      'behavior',
-      'function',
-    ]);
-    expect(result.candidates[2]!.relatedConcepts).toEqual(['PurchaseRecord']);
-    expect(result.candidates[0]!.relatedConcepts).toEqual([]);
-    expect(result.candidates[2]!.concept).toBeNull();
+    expect(result.truncated).toBe(false);
   });
 
-  it('题面按类别降级：行为 description 优先，函数 title 优先，不含 op_type', () => {
-    const result = buildCapabilityCandidates(skills, index([ontology()]), 96);
-    const questions = buildCapabilityQuestions(result.candidates);
-    expect(questions.c1!.instructions).toBe('需要行为「创建一笔新的原材料采购记录」');
-    expect(questions.c2!.instructions).toBe('需要行为「查询原材料采购单信息」');
-    // 函数描述是实现说明，标题才是"算得出什么"
-    expect(questions.c3!.instructions).toBe('需要函数「原材料未到位数」');
-    expect(JSON.stringify(questions)).not.toContain('command');
-  });
-
-  it('降级兜底：行为取标题、函数取描述，两者皆空取 name', () => {
-    const questions = buildCapabilityQuestions([
-      candidate('b1', 'behavior'),
-      candidate('f1', 'function', { title: '未到位数', description: '按采购单汇总' }),
-      candidate('f2', 'function', { title: '', description: '按采购单汇总' }),
-      candidate('f3', 'function', { title: '   ', description: '' }),
+  it('同 ontology_id 多本体文件按 (ontology_id, name) 去重，达到上限截断', () => {
+    const duplicate = ontology({
+      filePath: '/o/1-copy.yaml',
+      concepts: [
+        { name: 'PurchaseRecord', title: '重复', description: '' },
+        { name: 'Supplier', title: '供应商', description: '' },
+      ],
+    });
+    const result = buildConceptCandidates(
+      conceptSkills,
+      index([conceptOntology, duplicate]),
+      2,
+    );
+    expect(result.candidates.map((candidate) => candidate.name)).toEqual([
+      'PurchaseRecord',
+      'RawMaterial',
     ]);
-
-    expect(questions.b1!.instructions).toBe('需要行为「b1」');
-    expect(questions.f1!.instructions).toBe('需要函数「未到位数」');
-    expect(questions.f2!.instructions).toBe('需要函数「按采购单汇总」');
-    expect(questions.f3!.instructions).toBe('需要函数「f3」');
+    expect(result.truncated).toBe(true);
   });
 
-  it('题面文本统一截断到 40 字', () => {
-    const questions = buildCapabilityQuestions([
+  it('题面为 输入与概念「标题：描述」相关，无描述只用标题，统一 40 字截断', () => {
+    const questions = buildConceptQuestions(
+      buildConceptCandidates(conceptSkills, index([conceptOntology]), 96).candidates,
+    );
+    expect(questions.k1!.instructions).toBe('输入与概念「原材料采购记录：一笔原材料采购单记录」相关');
+    expect(questions.k2!.instructions).toBe('输入与概念「原材料」相关');
+    expect(questions.k1!.criteria).toEqual({ true: '相关', false: '不相关' });
+
+    const long = buildConceptQuestions([
       {
-        qid: 'x1',
-        kind: 'behavior',
-        name: 'N',
-        title: 'T',
-        description: '描'.repeat(60),
+        qid: 'k1',
         ontologyId: '1',
         ontologyName: null,
-        concept: null,
-        relatedConcepts: [],
+        name: 'X',
+        title: '长标题',
+        description: '甲'.repeat(80),
         index: 0,
       },
     ]);
-    expect(questions.x1!.instructions).toBe(`需要行为「${'描'.repeat(40)}」`);
-  });
-
-  it('非本体技能不贡献行为候选', () => {
-    const plain = buildSkillCandidates([header({ name: 'plain' })], index([ontology()]), 32).candidates;
-    expect(buildCapabilityCandidates(plain, index([ontology()]), 96).candidates).toEqual([]);
-  });
-
-  it('候选层按 ontology_id + kind + name 去重：同本体多文件不重复出题', () => {
-    const copy = ontology({ filePath: '/o/1-copy.yaml' });
-    const result = buildCapabilityCandidates(skills, index([ontology(), copy]), 96);
-    expect(result.candidates.map((candidate) => candidate.qid)).toEqual(['c1', 'c2', 'c3']);
-    expect(result.candidates.map((candidate) => candidate.name)).toEqual([
-      'CreatePurchaseRecord',
-      'QueryPurchaseRecords',
-      'sumRawNotArrivalQty',
-    ]);
-  });
-
-  it('同名的行为与函数各自成题（去重键带 kind）', () => {
-    const sameName: OntologyDefinition = ontology({
-      behaviors: [
-        { name: 'X', title: '行为 X', description: '', opType: 'query', concept: 'C' },
-      ],
-      functions: [{ name: 'X', title: '函数 X', description: '', relatedConcepts: ['C'] }],
-    });
-    const only = buildSkillCandidates(
-      [header({ name: 'a', ontologyId: '1', ontologyName: '原材料采购和库存' })],
-      index([sameName]),
-      32,
-    ).candidates;
-    const result = buildCapabilityCandidates(only, index([sameName]), 96);
-
-    expect(result.candidates.map((candidate) => candidate.kind)).toEqual(['behavior', 'function']);
-    expect(result.candidates.map((candidate) => candidate.qid)).toEqual(['c1', 'c2']);
-  });
-
-  it('共用 max_capabilities：行为先占，函数被截断并标 truncated', () => {
-    const result = buildCapabilityCandidates(skills, index([ontology()]), 2);
-
-    expect(result.candidates.map((candidate) => candidate.name)).toEqual([
-      'CreatePurchaseRecord',
-      'QueryPurchaseRecords',
-    ]);
-    expect(result.truncated).toBe(true);
-  });
-
-  it('同名但不同本体各自保留（去重键含 ontology_id）', () => {
-    const other = ontology({ ontologyId: '2', filePath: '/o/2.yaml' });
-    const both = buildSkillCandidates(
-      [
-        header({ name: 'a', ontologyId: '1', ontologyName: '原材料采购和库存' }),
-        header({ name: 'b', ontologyId: '2', ontologyName: '另一个本体' }),
-      ],
-      index([ontology(), other]),
-      32,
-    ).candidates;
-    const result = buildCapabilityCandidates(both, index([ontology(), other]), 96);
-    const creates = result.candidates.filter((candidate) => candidate.name === 'CreatePurchaseRecord');
-    expect(creates.map((candidate) => candidate.ontologyId)).toEqual(['1', '2']);
-  });
-
-  it('上限按配置截断（原序）', () => {
-    const result = buildCapabilityCandidates(skills, index([ontology()]), 1);
-    expect(result.candidates.map((candidate) => candidate.name)).toEqual(['CreatePurchaseRecord']);
-    expect(result.truncated).toBe(true);
+    const label = long.k1!.instructions;
+    expect(label).toContain('长标题：');
+    expect(label.length).toBeLessThanOrEqual('输入与概念「」相关'.length + 40);
   });
 });
 

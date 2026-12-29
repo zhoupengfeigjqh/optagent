@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ClarificationCandidateRecord } from './clarification.js';
 import type { IntentFocusDisposition } from './state.js';
 import type { BehaviorDirection, ConceptDirection, FocusOrigin } from './types.js';
 import {
@@ -65,6 +64,8 @@ export interface ConceptFocusRecord {
   hop: number;
   via_concept: string | null;
   via_edges: Array<{ from: string; relation: string }>;
+  /** 042：非 LLM（Laya）模式保留概念判定分；LLM/发散概念/旧行缺省不写该键 */
+  score?: number | null;
 }
 
 export interface RewriteFocusRecord {
@@ -135,8 +136,6 @@ export interface IntentFocusRecord extends RewriteFocusRecord {
   error: string | null;
   /** 031：三层聚焦快照（可选；缺省即不写该键，旧行天然兼容） */
   layers?: FocusLayersRecord;
-  /** 031：澄清留痕（可选；缺省即不写该键，旧行天然兼容） */
-  clarification?: ClarificationFocusRecord;
 }
 
 /** 031：三层快照的留档形状（只写不读） */
@@ -172,16 +171,6 @@ export interface FocusCapabilityRecord {
   score: number | null;
   object_names: string[];
   origin: FocusOrigin;
-}
-
-/** 031：澄清留痕的六个字段 */
-export interface ClarificationFocusRecord {
-  triggered: boolean;
-  outcome: 'selected' | 'skipped' | 'expired' | 'aborted';
-  candidate_count: number;
-  candidates: ClarificationCandidateRecord[];
-  selected: string[];
-  wait_ms: number;
 }
 
 export type IntentFocusRecordDraft = Omit<
@@ -285,8 +274,6 @@ function mapLegacySource(
       return { origin: 'judged', direction: 'self' };
     case 'concept_query':
       return { origin: 'rule', direction: 'self' };
-    case 'clarified':
-      return { origin: 'user', direction: 'self' };
     case 'upstream':
       return { origin: 'judged', direction: 'upstream' };
     case 'downstream':

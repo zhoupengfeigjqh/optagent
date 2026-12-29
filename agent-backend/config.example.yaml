@@ -16,8 +16,7 @@ models:
 #   api_key: $DECIS_API_KEY           # 必填；不回落 DEEPSEEK_API_KEY
 #   timeout_ms: 30000                 # 300~30000 毫秒；整轮预算，超时降级不重试
 #   skill_threshold: 0.8              # 0~1；可被 INTENT_FOCUS_SKILL_THRESHOLD 覆盖
-#   ontology_behavior_threshold: 0.8  # 0~1；可被 INTENT_FOCUS_ONTOLOGY_BEHAVIOR_THRESHOLD 覆盖
-#   ontology_function_threshold: 0.8  # 0~1；可被 INTENT_FOCUS_ONTOLOGY_FUNCTION_THRESHOLD 覆盖
+#   ontology_concept_threshold: 0.8   # 042：非 LLM 模式概念层阈值（0~1，严格大于才入选）
 #   max_skills: 32                    # 1~256
 #   max_capabilities: 96              # 1~96；行为与函数候选合计上限
 #
@@ -40,7 +39,8 @@ models:
 #                                     # 每个词加引号最稳；启动摘要会打印实际条数，0 条即未配置
 #   rewrite_timeout_ms: 5000          # 300~10000 毫秒；不得大于 timeout_ms
 # 注：① 会话首轮（无完整问答历史）不判也不改写；② `rewrite_threshold` 已下线，
-#     配置它会直接拒绝启动（Laya 指代判定不再参与本环节）。
+#     配置它会直接拒绝启动（Laya 指代判定不再参与本环节）；③ `ontology_behavior_threshold` /
+#     `ontology_function_threshold` 已下线（2026-12-29，行为/函数改为确定性提取），配置会拒绝启动。
 #
 # 规划资格（028，2026-11-29）：纯规则，无配置项。开启 task_planning 且本轮选中本体 skill、
 # 并直接命中本体行为或函数（含函数）才发起规划；plan_threshold / plan_timeout_ms 已下线，

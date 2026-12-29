@@ -65,11 +65,12 @@ export const EMPTY_REASON = {
   noSkills: 'no_skills',
   noFocusableSkills: 'no_focusable_skills',
   belowThreshold: 'below_threshold',
+  // 042：非 LLM 概念层候选为空
+  noConceptCandidates: 'no_concept_candidates',
   // 039：LLM 模式早退原因码
   llmNoSkill: 'llm_no_skill',
   llmNoConceptCandidates: 'llm_no_concept_candidates',
   llmNoConcept: 'llm_no_concept',
-  llmNoCapability: 'llm_no_capability',
 } as const;
 
 /** 039：LLM 模式空结果原因码集合 */
@@ -77,7 +78,6 @@ export const LLM_EMPTY_REASONS: ReadonlySet<string> = new Set([
   EMPTY_REASON.llmNoSkill,
   EMPTY_REASON.llmNoConceptCandidates,
   EMPTY_REASON.llmNoConcept,
-  EMPTY_REASON.llmNoCapability,
 ]);
 
 /** 039：LLM 模式降级原因码集合 */

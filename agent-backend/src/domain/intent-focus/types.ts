@@ -96,6 +96,28 @@ export interface CapabilityCandidate {
   index: number;
 }
 
+/** 非 LLM（Laya）模式 step2：本体概念候选（逐候选 noul 判定） */
+export interface ConceptCandidate {
+  qid: string;
+  ontologyId: string;
+  ontologyName: string | null;
+  name: string;
+  title: string;
+  description: string;
+  index: number;
+}
+
+/** 非 LLM（Laya）模式 step2：过阈值的聚焦概念（保留判分供留档/观测） */
+export interface ConceptDecision {
+  ontologyId: string;
+  ontologyName: string | null;
+  name: string;
+  title: string;
+  description: string;
+  score: number;
+  index: number;
+}
+
 export interface SkillDecision {
   header: SkillHeaderLike;
   isOntology: boolean;
@@ -151,9 +173,8 @@ export interface FocusToolTip {
   ontology_name: string | null;
 }
 
-
 /** 谁决定了该条目进入本轮；与 `BehaviorDirection` 正交，勿再把方向塞进这里 */
-export type FocusOrigin = 'judged' | 'rule' | 'user';
+export type FocusOrigin = 'judged' | 'rule';
 
 /** 相对判定起点的位置；`self` 等价于 `hop === 0` */
 export type BehaviorDirection = 'self' | 'upstream' | 'downstream';
@@ -240,8 +261,6 @@ export interface FocusObject {
 
 export type FocusCapabilityKind = 'behavior' | 'function';
 
-
-
 /** 功能（行为 / 函数）；函数恒为 `opType: null` */
 export interface FocusCapability {
   name: string;
@@ -264,6 +283,3 @@ export interface FocusLayers {
   objects: FocusObject[];
   capabilities: FocusCapability[];
 }
-
-/** 澄清结局；`skipped` / `expired` / `aborted` 在业务上等价于「无用户选择」 */
-export type ClarificationOutcome = 'selected' | 'skipped' | 'expired' | 'aborted';

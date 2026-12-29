@@ -17,7 +17,6 @@ function detailOf(threadId: string, overrides: Partial<ThreadDetail> = {}): Thre
     messages: [],
     running: true,
     pending_interaction: null,
-    pending_clarification: null,
     ...overrides,
   }
 }

@@ -3,16 +3,21 @@
  *
  * 只做确定性组装：截断（120 码点）、去重、排序由本体索引顺序决定；不含分数与阈值。
  */
+import {
+  FOCUS_DESCRIPTION_MAX_CHARS,
+  FOCUS_MAX_SELECTED_CONCEPTS,
+  FOCUS_MAX_SELECTED_SKILLS,
+} from '../focus-limits.js';
 import type { OntologyDefinition, SkillCandidate } from '../types.js';
 
 /** 概念 title / description 以及技能 description 的截断上限（Unicode 码点） */
-export const LLM_FOCUS_DESCRIPTION_MAX_CHARS = 120;
+export const LLM_FOCUS_DESCRIPTION_MAX_CHARS = FOCUS_DESCRIPTION_MAX_CHARS;
 
 /** step1 最多选中的技能数 */
-export const LLM_FOCUS_MAX_SELECTED_SKILLS = 3;
+export const LLM_FOCUS_MAX_SELECTED_SKILLS = FOCUS_MAX_SELECTED_SKILLS;
 
 /** step2 最多选中的概念数 */
-export const LLM_FOCUS_MAX_SELECTED_CONCEPTS = 10;
+export const LLM_FOCUS_MAX_SELECTED_CONCEPTS = FOCUS_MAX_SELECTED_CONCEPTS;
 
 export const SKILL_SYSTEM_PROMPT = `你是意图聚焦助手，只负责判断本轮输入需要哪些本体技能。
 

@@ -127,22 +127,6 @@ const interactionBodySchema = {
   },
 } as const;
 
-/**
- * 澄清提交体（2026-12-01）。
- *
- * 这里**不写** `additionalProperties: false`：Fastify 默认 removeAdditional 会把多余字段
- * 静默删掉，strict 就成了空话。未知字段由 handler 显式拒绝（见下）。
- */
-const clarificationBodySchema = {
-  type: 'object',
-  required: ['clarification_id', 'action'],
-  properties: {
-    clarification_id: { type: 'string', minLength: 1 },
-    action: { type: 'string', enum: ['submit', 'reject'] },
-    selected: { type: 'array', items: { type: 'string' } },
-  },
-} as const;
-
 function validateAttachments(
   root: string,
   userId: string,
@@ -473,56 +457,6 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
           throw new ApiError(409, 'INTERACTION_EXPIRED', result.message);
         }
         throw new ApiError(400, 'SCHEMA_VALIDATION_FAILED', result.message);
-      }
-      return reply.status(202).send({ accepted: true, result: result.result });
-    },
-  );
-
-  // 意图聚焦的轮内澄清提交（2026-12-01）：与工具确认**并列**，错误码各自独立；
-  // 幂等（重复提交返回首次结果，不二次并入）。
-  app.post(
-    '/api/threads/:id/clarification',
-    { schema: { body: clarificationBodySchema } },
-    async (req, reply) => {
-      const userId = getCurrentUser().userId;
-      const { id: threadId } = req.params as { id: string };
-      const { agentName } = resolveAgentScope(ctx, userId, {
-        route: 'POST /api/threads/:id/clarification',
-      });
-      ctx.threadStore.get(userId, agentName, threadId);
-      const body = req.body as {
-        clarification_id: string;
-        action: 'submit' | 'reject';
-        selected?: string[];
-      };
-      // Fastify 默认 removeAdditional：多余字段会被静默删掉，故此处显式拒绝
-      const unknownFields = Object.keys(body).filter(
-        (key) => key !== 'clarification_id' && key !== 'action' && key !== 'selected',
-      );
-      if (unknownFields.length > 0) {
-        throw new ApiError(
-          400,
-          'VALIDATION_FAILED',
-          `请求体含未知字段：${unknownFields.join('、')}`,
-        );
-      }
-      if (body.action === 'submit' && body.selected === undefined) {
-        throw new ApiError(400, 'VALIDATION_FAILED', '提交澄清时必须提供 selected');
-      }
-      const result = ctx.runManager.resolveClarification(
-        threadId,
-        body.clarification_id,
-        body.action,
-        body.selected ?? [],
-      );
-      if (!result.ok) {
-        if (result.code === 'CLARIFICATION_NOT_FOUND') {
-          throw new ApiError(404, 'CLARIFICATION_NOT_FOUND', result.message);
-        }
-        if (result.code === 'CLARIFICATION_EXPIRED') {
-          throw new ApiError(409, 'CLARIFICATION_EXPIRED', result.message);
-        }
-        throw new ApiError(400, 'CLARIFICATION_INVALID', result.message);
       }
       return reply.status(202).send({ accepted: true, result: result.result });
     },

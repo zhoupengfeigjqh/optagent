@@ -48,7 +48,7 @@ export class BatchDecider {
     state: string,
     batches: readonly QuestionMap[],
     deadline: number,
-    stage: 'skill' | 'capability',
+    stage: 'skill' | 'concept' | 'capability',
   ): Promise<DecideOutcome> {
     const scores: Record<string, number> = {};
     const failures: string[] = [];

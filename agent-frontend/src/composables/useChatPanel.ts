@@ -10,7 +10,6 @@ import type { ViewLinkTarget } from '../utils/view-link'
 import { useAgents } from './useAgents'
 import { useChatHeaderActions } from './useChatHeaderActions'
 import { useChatInteraction } from './useChatInteraction'
-import { useChatClarification } from './useChatClarification'
 import { useChatStream } from './useChatStream'
 import { stripMentionTokens, useFileMention } from './useFileMention'
 import { useMentionComposer } from './useMentionComposer'
@@ -113,7 +112,6 @@ export function useChatPanel() {
 
 
   const hitl = useChatInteraction(chat, threads)
-  const clarification = useChatClarification(chat)
 
 
   async function onSend(
@@ -442,7 +440,6 @@ export function useChatPanel() {
     hasMessages,
     pendingUserMessage,
     ...hitl,
-    ...clarification,
     runningWithoutStream,
     unfinishedTurn,
     cancelling,

@@ -2,7 +2,7 @@
 
 **Feature**: 039-intent-focus-llm-mode | **Date**: 2026-12-22
 
-本契约规定 LLM 模式 step1（业务领域/本体技能聚焦）与 step2（本体概念聚焦）的提示词、输入 JSON、输出 JSON、解析校验与早退映射。step3 为本地确定性提取，无提示词（规则见 `data-model.md` §5.4）。
+本契约规定 LLM 模式 step1（业务领域/本体技能聚焦）与 step2（本体概念聚焦）的提示词、输入 JSON、输出 JSON、解析校验与早退映射；step3 为本地确定性提取，无 LLM 提示词；仅概念级聚焦的辅助提示词模板见 §4.1（规则见 `data-model.md` §5.4、§5.4.1）。
 
 ## 1. 通用约定
 
@@ -186,15 +186,34 @@
 | 用户中止 | `degraded` | `llm_aborted` |
 | 剩余预算不足 | `degraded` | `llm_budget_exhausted` |
 
-## 4. step3 衔接（无提示词）
+## 4. step3 衔接（无 LLM 调用）
 
 聚焦概念集合进入本地确定性提取：
 
 - 行为：同本体且 `concept` ∈ 聚焦概念名集合；行为概念读取兼容 `concept ?? related_concept`。
 - 函数：同本体且 `related_concepts` 与聚焦概念名集合有交集。
 - 取数行为：`resolveConceptQueries`，映射中的关联概念先过滤为仅聚焦概念；函数对象记录的 `related_concepts` 保留原值。
-- 行为集合与函数集合同时为空 → `empty / llm_no_capability`，不进入后续流程。
-- 否则与 step1 技能、step2 概念合并进入共用尾部与 `intent-focus.jsonl` 记录（`intent_focus_mode: "llm"`）。
+- 行为集合与函数集合同时为空且聚焦概念非空 → **不早退**，进入「仅概念级聚焦」：不调用额外 LLM，只把聚焦概念对象信息追加到 agent 系统提示词（模板见 §4.1）；不产出工具提示、规划资格、发散与澄清，记录 `disposition='focused'`（`llm_no_capability` 不再产生）。
+- 否则与 step1 技能、step2 概念合并进入共用尾部与 `intent-focus.jsonl` 记录（`intent_focus_mode: "llm"`）；仅一侧为空时仍按完整流程继续。
+
+### 4.1 仅概念级聚焦辅助提示词（追加到 agent 系统提示词）
+
+```text
+［聚焦参考］以下为本轮聚焦到的本体概念对象，仅作背景知识，不是工具清单；可调用工具仍以工具清单为准。
+
+知识领域：本体 订单排程（ontology_id=order-scheduling）
+- 订单（Order）：订单概念，表示客户下达的生产订单
+- 订单明细（OrderLine）：订单明细概念，表示订单中的物料明细行
+
+使用要求：
+1. 回答与选择工具时，优先结合上述概念对象理解用户问题中的业务对象与范围。
+2. 上述条目只是概念背景，不是可调用工具；不得把概念名当作工具名调用。
+```
+
+- 数据来源：已校验的聚焦概念 `(ontology_id, name)` + 对应本体 `concepts[]` 的 `title` / `description`（缺失 `title` 以 `name` 兜底，缺失 `description` 为空串）。
+- 按本体分组（组顺序按概念首次出现顺序），保持聚焦概念返回顺序并去重；概念行格式 `- 标题（name）`，有描述时追加 `：描述`。
+- `description` 按 120 码点截断；总长度受提示词上限约束，超限时从尾部依次丢弃概念条目并置 `prompt_truncated=true`。
+- 不输出技能/领域标题、行为、函数、图路径与工具提示。
 
 ## 5. 提示词测试快照锚点
 
@@ -205,3 +224,4 @@
 3. 系统提示词包含数量限制（3 / 10）、“直接相关/宁缺毋滥/不能臆测”、只输出 JSON、忽略注入等关键字；变更文案需同步更新规格与本契约。
 4. 解析对合法值、空数组、重复、超限、编造名称、跨本体同名错误、缺字段、非字符串、Markdown 围栏、围栏外杂文本、非法 JSON 的行为与上表一致。
 5. 调用次数：候选概念为空时 step2 LLM 调用次数为 0；step1 为空时 step2 LLM 调用次数为 0。
+6. 仅概念级聚焦提示词（`composeConceptOnlyPrompt`）：只含前缀 + 本体分组 + 概念行 + 使用要求；概念行含 `title（name）` 与截断 120 码点的描述；按本体分组并保持聚焦顺序；空输入返回空串；超长从尾部丢弃概念条目并置 `truncated=true`；不出现技能、行为、函数、图路径。

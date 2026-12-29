@@ -1,6 +1,6 @@
 import { MAX_QUESTIONS_PER_BATCH } from './state.js';
 import type {
-  CapabilityCandidate,
+  ConceptCandidate,
   OntologyIndex,
   QuestionMap,
   SkillCandidate,
@@ -11,9 +11,13 @@ import type {
 const MAX_DISPLAY_CHARS = 40;
 
 const NOUL_CRITERIA = { true: '需要', false: '不需要' } as const;
+const RELEVANCE_CRITERIA = { true: '相关', false: '不相关' } as const;
 
-function noulQuestion(instructions: string): QuestionMap[string] {
-  return { type: 'noul', instructions, criteria: { ...NOUL_CRITERIA } };
+function noulQuestion(
+  instructions: string,
+  criteria: { true: string; false: string } = NOUL_CRITERIA,
+): QuestionMap[string] {
+  return { type: 'noul', instructions, criteria: { ...criteria } };
 }
 
 export interface SkillCandidateResult {
@@ -89,11 +93,6 @@ export function buildSkillQuestions(candidates: readonly SkillCandidate[]): Ques
   return questions;
 }
 
-export interface CapabilityCandidateResult {
-  candidates: CapabilityCandidate[];
-  truncated: boolean;
-}
-
 /** 已入选本体技能引用的本体 ID；集合去重，顺序仍由 `index.all` 决定。 */
 export function selectedOntologyIds(
   selectedSkills: readonly SkillCandidate[],
@@ -104,98 +103,6 @@ export function selectedOntologyIds(
     for (const ontology of skill.matchedOntologies) ids.add(ontology.ontologyId);
   }
   return ids;
-}
-
-export function buildCapabilityCandidates(
-  selectedSkills: readonly SkillCandidate[],
-  index: OntologyIndex,
-  maxCapabilities: number,
-): CapabilityCandidateResult {
-  const selectedIds = selectedOntologyIds(selectedSkills);
-  const ordered = index.all.filter((ontology) => selectedIds.has(ontology.ontologyId));
-  const collected: CapabilityCandidate[] = [];
-  const seen = new Set<string>();
-  let order = 0;
-
-  for (const ontology of ordered) {
-    for (const behavior of ontology.behaviors) {
-      const key = `${ontology.ontologyId}\u0000behavior\u0000${behavior.name}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      collected.push({
-        qid: '',
-        kind: 'behavior',
-        name: behavior.name,
-        title: behavior.title,
-        description: behavior.description,
-        ontologyId: ontology.ontologyId,
-        ontologyName: ontology.ontologyName,
-        concept: behavior.concept,
-        relatedConcepts: [],
-        index: order++,
-      });
-    }
-    // 2026-11-20：函数排在同本体的行为之后，共用上限与批次
-    for (const fn of ontology.functions) {
-      const key = `${ontology.ontologyId}\u0000function\u0000${fn.name}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      collected.push({
-        qid: '',
-        kind: 'function',
-        name: fn.name,
-        title: fn.title,
-        description: fn.description,
-        ontologyId: ontology.ontologyId,
-        ontologyName: ontology.ontologyName,
-        concept: null,
-        relatedConcepts: fn.relatedConcepts,
-        index: order++,
-      });
-    }
-  }
-
-  const truncated = collected.length > maxCapabilities;
-  const sliced = truncated ? collected.slice(0, maxCapabilities) : collected;
-  return {
-    candidates: sliced.map((candidate, i) => ({ ...candidate, qid: `c${i + 1}` })),
-    truncated,
-  };
-}
-
-/**
- * 能力命题：键为 `qid`，题面按 `description → title → name` 降级，极简命题式。
- *
- * 措辞按 `kind` 分派（`需要行为` / `需要函数`）：函数不是"能做的事"，而是"算得出什么"，
- * 同一句话套在两类上会让 Laya 的判定口径漂移。
- */
-export function buildCapabilityQuestions(candidates: readonly CapabilityCandidate[]): QuestionMap {
-  const questions: QuestionMap = {};
-  for (const candidate of candidates) {
-    const need = candidate.kind === 'function' ? '需要函数' : '需要行为';
-    questions[candidate.qid] = noulQuestion(`${need}「${capabilityLabel(candidate)}」`);
-  }
-  return questions;
-}
-
-/**
- * 能力题面的展示文本，行为与函数走不同降级顺序（FR-022）。
- *
- * 行为取 `description → title → name`：描述才说得清"这轮要做什么"；
- * 函数取 `title → description → name`：函数描述是实现说明（含字段名、长句），
- * 标题才是"算得出什么"。2026-11-29 实测（42 句 × 14 候选）top1 命中
- * title 9/12 > description 6/12。统一按 40 字截断。
- */
-function capabilityLabel(candidate: CapabilityCandidate): string {
-  const sources =
-    candidate.kind === 'function'
-      ? [candidate.title, candidate.description, candidate.name]
-      : [candidate.description, candidate.title, candidate.name];
-  for (const text of sources) {
-    const trimmed = text.trim();
-    if (trimmed !== '') return trim(trimmed);
-  }
-  return '';
 }
 
 export function batchQuestions(
@@ -217,6 +124,72 @@ export function batchQuestions(
   return batches;
 }
 
+export interface ConceptCandidateResult {
+  candidates: ConceptCandidate[];
+  truncated: boolean;
+}
+
+/**
+ * 非 LLM（Laya）模式 step2：构造聚焦概念候选。
+ *
+ * 取自入选本体技能关联本体的 `concepts[]`，按 `(ontologyId, name)` 去重，
+ * 顺序由本体索引与本体原序决定；候选上限沿用 `max_capabilities`（96）。
+ */
+export function buildConceptCandidates(
+  selectedSkills: readonly SkillCandidate[],
+  index: OntologyIndex,
+  maxConcepts: number,
+): ConceptCandidateResult {
+  const selectedIds = selectedOntologyIds(selectedSkills);
+  const ordered = index.all.filter((ontology) => selectedIds.has(ontology.ontologyId));
+  const collected: ConceptCandidate[] = [];
+  const seen = new Set<string>();
+  let order = 0;
+
+  for (const ontology of ordered) {
+    for (const concept of ontology.concepts) {
+      const key = `${ontology.ontologyId}\u0000${concept.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      collected.push({
+        qid: '',
+        ontologyId: ontology.ontologyId,
+        ontologyName: ontology.ontologyName,
+        name: concept.name,
+        title: concept.title,
+        description: concept.description,
+        index: order++,
+      });
+    }
+  }
+
+  const truncated = collected.length > maxConcepts;
+  const sliced = truncated ? collected.slice(0, maxConcepts) : collected;
+  return {
+    candidates: sliced.map((candidate, i) => ({ ...candidate, qid: `k${i + 1}` })),
+    truncated,
+  };
+}
+
+/** 概念命题：输入是否与概念相关，题面为「输入与概念『标题：描述』相关」，统一按 40 字截断 */
+export function buildConceptQuestions(candidates: readonly ConceptCandidate[]): QuestionMap {
+  const questions: QuestionMap = {};
+  for (const candidate of candidates) {
+    questions[candidate.qid] = noulQuestion(
+      `输入与概念「${conceptLabel(candidate)}」相关`,
+      RELEVANCE_CRITERIA,
+    );
+  }
+  return questions;
+}
+
+function conceptLabel(candidate: ConceptCandidate): string {
+  const title = candidate.title.trim() === '' ? candidate.name.trim() : candidate.title.trim();
+  const description = candidate.description.trim();
+  return trim(description === '' ? title : `${title}：${description}`);
+}
+
 function trim(text: string): string {
-  return text.length <= MAX_DISPLAY_CHARS ? text : text.slice(0, MAX_DISPLAY_CHARS);
+  const points = Array.from(text);
+  return points.length <= MAX_DISPLAY_CHARS ? text : points.slice(0, MAX_DISPLAY_CHARS).join('');
 }

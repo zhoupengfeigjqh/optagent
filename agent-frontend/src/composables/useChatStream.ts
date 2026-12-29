@@ -12,7 +12,6 @@ import type {
   Usage,
 } from '../api/types'
 import { RUN_PHASE, type RunPhase, type ToolStatus } from '../constants/events'
-import type { IntentClarificationSnapshot } from '../api/clarification-types'
 import { toErrorInfo, toUserMessage } from '../utils/error-message'
 import { isAbortError } from '../api/sse'
 import {
@@ -30,7 +29,6 @@ import type {
   ToolCallState,
 } from './useChatStream.types'
 import { useInteractionGate } from './useInteractionGate'
-import { useClarificationGate } from './useClarificationGate'
 import { useChatHeartbeat } from './useChatHeartbeat'
 import { useClientMessageId } from './useClientMessageId'
 import { createTurnLifecycle } from './useChatTurnLifecycle'
@@ -87,8 +85,6 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
   const pendingUserMessage = ref<PendingUserMessage | null>(null)
   const lastRetryableTurn = ref<PendingUserMessage | null>(null)
   const pendingInteraction = ref<InteractionSnapshot | null>(null)
-  /** 031：意图澄清挂起（与 `pendingInteraction` 两个独立 ref，两类弹窗互斥） */
-  const pendingClarification = ref<IntentClarificationSnapshot | null>(null)
   const startedAt = ref<number | null>(null)
   /**
    * 032：本轮首字延迟（发送时刻 → 首个 `content` 事件）。
@@ -104,7 +100,7 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
   const now = deps.now ?? ((): number => Date.now())
   const heartbeat = useChatHeartbeat({
     phase,
-    suspended: () => pendingInteraction.value !== null || pendingClarification.value !== null,
+    suspended: () => pendingInteraction.value !== null,
     now,
   })
   const stalled = heartbeat.stalled
@@ -185,7 +181,6 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     pendingUserMessage.value = null
     lastRetryableTurn.value = null
     pendingInteraction.value = null
-    pendingClarification.value = null
     startedAt.value = null
     firstTokenMs.value = null
     planProgress.value = []
@@ -199,7 +194,6 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
 
   function applyTerminal(event: StreamEvent): void {
     pendingInteraction.value = null
-    pendingClarification.value = null
     if (event.type === 'done') {
       usage.value = event.data.usage
       durationSeconds.value = event.data.duration_seconds
@@ -336,14 +330,6 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
                 remaining_seconds: event.data.timeout_seconds,
               }
               break
-            case 'intent_clarification_request':
-              // 031：意图聚焦的轮内澄清 → 另一类弹窗（与工具确认互斥）
-              pendingClarification.value = {
-                ...event.data,
-                remaining_seconds: event.data.timeout_seconds,
-              }
-              clarificationGate.startCountdown(event.data.timeout_seconds)
-              break
             default:
               applyTerminal(event)
               break
@@ -358,7 +344,6 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
       if (phase.value === RUN_PHASE.STREAMING) {
         error.value = { code: 'NETWORK_ERROR', message: '' }
         pendingInteraction.value = null
-        pendingClarification.value = null
         phase.value = RUN_PHASE.FAILED
       }
     } catch (cause) {
@@ -430,7 +415,6 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     // 先断开本地流，避免继续渲染；后端本轮不落盘
     controller?.abort()
     pendingInteraction.value = null
-    pendingClarification.value = null
     // 本地立即进入中止态，不等待读取循环退出（幂等：后续 AbortError / done(stop) 结果一致）
     phase.value = RUN_PHASE.ABORTED
     await pending
@@ -442,17 +426,6 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     activeThreadId: deps.activeThreadId,
     submit: deps.submitInteraction,
     toast: deps.toast,
-  })
-
-  const clarificationGate = useClarificationGate({
-    pendingClarification,
-    activeThreadId: deps.activeThreadId,
-    submit: deps.submitClarification,
-    toast: deps.toast,
-    // 倒计时归零即按跳过收尾并关闭弹窗
-    onExpired: () => {
-      void clarificationGate.skipClarification()
-    },
   })
 
   async function recover(): Promise<void> {
@@ -488,11 +461,6 @@ export function createChatStreamStore(deps: ChatStreamDeps): ChatStreamStore {
     restoreInteraction: gate.restoreInteraction,
     submitInteraction: gate.submitInteraction,
     rejectInteraction: gate.rejectInteraction,
-    pendingClarification,
-    clarificationRemainingSeconds: clarificationGate.remainingSeconds,
-    restoreClarification: clarificationGate.restoreClarification,
-    submitClarification: clarificationGate.submitClarification,
-    skipClarification: clarificationGate.skipClarification,
     beginPreparing: lifecycle.begin,
     clearPreparing: lifecycle.clear,
     send,

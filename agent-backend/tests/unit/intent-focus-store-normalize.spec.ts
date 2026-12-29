@@ -31,7 +31,6 @@ describe('normalizeRecord（v1 → v2）', () => {
     ['direct', 'judged', 'self'],
     ['auto', 'judged', 'self'],
     ['concept_query', 'rule', 'self'],
-    ['clarified', 'user', 'self'],
     ['upstream', 'judged', 'upstream'],
     ['downstream', 'judged', 'downstream'],
   ])('行为条目 %s → origin=%s / direction=%s', (source, origin, direction) => {
@@ -53,9 +52,7 @@ describe('normalizeRecord（v1 → v2）', () => {
   });
 
   it('概念条目的 downstream 回退为 self（概念不发散下游）', () => {
-    const record = normalizeRecord(
-      legacyRow({ concepts: [{ name: 'C', source: 'downstream' }] }),
-    );
+    const record = normalizeRecord(legacyRow({ concepts: [{ name: 'C', source: 'downstream' }] }));
     expect(record.concepts[0]).toMatchObject({ origin: 'judged', direction: 'self' });
   });
 

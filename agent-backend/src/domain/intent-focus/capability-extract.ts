@@ -1,28 +1,32 @@
 /**
- * 039 意图聚焦 LLM 模式：step3 确定性能力提取（不调用 LLM）。
+ * 意图聚焦 step3 确定性能力提取（两种模式共用，不调用模型）。
  *
- * 输入是 step2 选中的聚焦概念 + 已选技能关联的本体；
+ * 输入是聚焦概念 + 已选技能关联的本体；
  * 输出直接命中行为、直接命中函数与由函数关联概念派生的取数行为（`score` 恒为 `null`）。
  */
-import { resolveConceptQueries } from '../concept-queries.js';
+import { resolveConceptQueries } from './concept-queries.js';
 import type {
   CapabilityDecision,
   ConceptQueryDecision,
   FunctionDecision,
   OntologyDefinition,
-} from '../types.js';
-import type { FocusedConceptRef } from './types.js';
+} from './types.js';
 
-export interface LlmCapabilityExtraction {
+export interface CapabilityExtraction {
   behaviors: CapabilityDecision[];
   functions: FunctionDecision[];
   conceptQueries: ConceptQueryDecision[];
 }
 
-export function extractLlmCapabilities(
-  concepts: readonly FocusedConceptRef[],
+export interface FocusedConceptInput {
+  ontologyId: string;
+  name: string;
+}
+
+export function extractCapabilitiesFromConcepts(
+  concepts: readonly FocusedConceptInput[],
   ontologies: readonly OntologyDefinition[],
-): LlmCapabilityExtraction {
+): CapabilityExtraction {
   const focusedByOntology = new Map<string, Set<string>>();
   for (const ref of concepts) {
     let set = focusedByOntology.get(ref.ontologyId);
@@ -61,9 +65,7 @@ export function extractLlmCapabilities(
     }
 
     for (const fn of ontology.functions) {
-      const hit = fn.relatedConcepts.some(
-        (concept) => focused.has(concept),
-      );
+      const hit = fn.relatedConcepts.some((concept) => focused.has(concept));
       if (!hit) continue;
       const key = `${ontology.ontologyId}\u0000${fn.name}`;
       if (seenFunctions.has(key)) continue;

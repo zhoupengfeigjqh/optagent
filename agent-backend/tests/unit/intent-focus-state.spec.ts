@@ -100,9 +100,7 @@ describe('039：LLM 模式原因码与结局映射', () => {
     expect(EMPTY_REASON.llmNoSkill).toBe('llm_no_skill');
     expect(EMPTY_REASON.llmNoConceptCandidates).toBe('llm_no_concept_candidates');
     expect(EMPTY_REASON.llmNoConcept).toBe('llm_no_concept');
-    expect(EMPTY_REASON.llmNoCapability).toBe('llm_no_capability');
     expect([...LLM_EMPTY_REASONS].sort()).toEqual([
-      'llm_no_capability',
       'llm_no_concept',
       'llm_no_concept_candidates',
       'llm_no_skill',

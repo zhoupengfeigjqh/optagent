@@ -552,8 +552,7 @@ intent_focus:
   api_key: $DECIS_API_KEY            # 与 laya 容器的 DECIS_API_KEY 必须同值
   timeout_ms: 30000                  # 整轮判定预算，超时即降级（不重试）
   skill_threshold: 0.6               # 阈值口径是严格大于，只认本文件
-  ontology_behavior_threshold: 0.8
-  ontology_function_threshold: 0.8
+  ontology_concept_threshold: 0.8    # 042：非 LLM 模式概念层阈值
   max_skills: 32
   max_capabilities: 96               # 3 批 × 32，规格硬界
   rewrite_threshold: 0.8

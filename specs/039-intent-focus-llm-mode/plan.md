@@ -14,7 +14,7 @@
    - `soul.ts` 解析 `intent_focus_mode`（运行时缺键/非法按 `non_llm`，fail-safe），按轮读取；
    - 本体加载补 `concepts[].description` 解析与行为 `concept ?? related_concept` 兼容；
    - 新增 LLM 聚焦策略模块（提示词构造、严格 JSON 解析与白名单校验、step1 选技能 / step2 选概念 / step3 确定性提取），以独立 stage 接入 `IntentFocusRunner`，不改动 Laya 判分实现；
-   - LLM 模式只聚焦本体技能、不产生分数、不触发澄清；任一关键步骤为空或失败按早退矩阵返回空聚焦结果；
+   - LLM 模式只聚焦本体技能、不产生分数、不触发澄清；step1/step2 为空或任一步失败按早退矩阵返回空聚焦结果；step3 行为与函数同时为空但概念非空时转为仅概念级聚焦（只追加概念对象提示，不早退）；
    - 三层构建/发散/提示/卡片/规划走抽出的共用尾部，确保两种模式后续口径一致；`intent-focus.jsonl` 每行新增顶层 `intent_focus_mode`，旧行缺键按 `non_llm` 兼容。
 4. **`agent-frontend`**：不改动（不发澄清事件、不改 wire 字段）。
 5. 新增零第三方依赖；所有新文件 ≤500 行、注释极简、LLM 调用全部以接口桩注入测试；同步更新契约与相关规格口径。
@@ -57,7 +57,7 @@
 **Constraints**:
 
 - 模式开关只在数字人 SOUL 设置中配置，不新增全局配置
-- LLM 模式不参与非本体技能；不产生分数/阈值；不触发澄清；关键步骤为空直接早退
+- LLM 模式不参与非本体技能；不产生分数/阈值；不触发澄清；step1/step2 关键步骤为空直接早退，step3 行为与函数同时为空时转为仅概念级聚焦（不早退）
 - 提示词约束为主（0~3 技能、0~10 概念、直接相关、不能臆测、120 字描述截断），程序只做严格解析、白名单校验、去重与防御性截断
 - 输出复用 `intent-focus.jsonl`，顶层字段与 SOUL 同名同义（`intent_focus_mode`），不新增文件
 - 非 LLM 模式结果、提示与记录既有字段零回归（仅新增 `intent_focus_mode: "non_llm"`）
@@ -263,7 +263,7 @@ agent-backend/
 | SC-001 | admin 前端 `SoulEditor`/`useAgentDesign`/`AgentDesigner` 测试断言默认、切换、置灰保留、复制；admin 后端 `soul-design`/`agent-design`/`materialize`/集成测试断言保存校验、读取归一、物化四组合（开关 × 模式） |
 | SC-002 | agent 单测断言 LLM 候选只来自本体技能、非本体技能不出现；mode=llm 时 Laya 客户端零调用（桩断言无调用）；依赖审查确认无新增包 |
 | SC-003 | agent `prompts`/`parse` 单测断言 0~3 技能 / 0~10 概念约束文案、候选白名单、伪造/重复项丢弃、描述 120 字码点截断、超限防御截断、严格 JSON 解析 |
-| SC-004 | agent `run`/`runner-llm` 单测覆盖早退矩阵（step1 空、候选概念空、聚焦概念空、行为与函数同空、非法 JSON、超时/失败）；断言返回 `EMPTY_RESULT`、无提示、无工具提示、`planEligible=false`、无澄清、记录含 `intent_focus_mode='llm'` 与原因 |
+| SC-004 | agent `run`/`runner-llm` 单测覆盖早退矩阵（step1 空、候选概念空、聚焦概念空、非法 JSON、超时/失败）；断言返回 `EMPTY_RESULT`、无提示、无工具提示、`planEligible=false`、无澄清、记录含 `intent_focus_mode='llm'` 与原因；step3 行为与函数同空且概念非空时断言仅概念级聚焦成功（只追加概念对象提示、无工具提示/规划资格/发散、记录 `focused`、不写 `llm_no_capability`） |
 | SC-005 | agent `extract`/`layers`/`runner-llm` 断言确定性规则、多概念函数、取数行为仅聚焦概念、对象层来源、无澄清事件/记录、分数全为 `null` |
 | SC-006 | 复用共用尾部回归：Laya 与 LLM 路径共用 `run-tail.ts` + `composeFocusPrompt`/`buildFocusToolTips`/`runExpansionStage`；断言提示/卡片结构、`depth=0` 不发散、五元组格式不变 |
 | SC-007 | agent `focus-llm` 适配器与 run 单测注入超时/抛错/中止/记录写入失败；断言回答路径不受影响、错误日志字段完整、不含用户原文/提示词；`record.spec` 断言落档失败不抛 |

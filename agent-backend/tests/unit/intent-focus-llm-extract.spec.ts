@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractLlmCapabilities } from '../../src/domain/intent-focus/llm-focus/extract.js';
+import { extractCapabilitiesFromConcepts } from '../../src/domain/intent-focus/capability-extract.js';
 import type { OntologyDefinition } from '../../src/domain/intent-focus/types.js';
 
 function ontology(overrides: Partial<OntologyDefinition> = {}): OntologyDefinition {
@@ -21,7 +21,7 @@ function ontology(overrides: Partial<OntologyDefinition> = {}): OntologyDefiniti
   };
 }
 
-describe('extractLlmCapabilities —— step3 确定性提取', () => {
+describe('extractCapabilitiesFromConcepts —— step3 确定性提取', () => {
   const order = ontology({
     behaviors: [
       { name: 'CreateOrder', title: '创建订单', description: '', opType: 'command', concept: 'Order' },
@@ -46,7 +46,7 @@ describe('extractLlmCapabilities —— step3 确定性提取', () => {
   });
 
   it('只提取聚焦概念关联的行为与函数，score 恒为 null', () => {
-    const result = extractLlmCapabilities([{ ontologyId: 'ont-order', name: 'Order' }], [order]);
+    const result = extractCapabilitiesFromConcepts([{ ontologyId: 'ont-order', name: 'Order' }], [order]);
 
     expect(result.behaviors.map((b) => b.name)).toEqual(['CreateOrder', 'QueryOrder']);
     expect(result.behaviors.every((b) => b.score === null)).toBe(true);
@@ -64,7 +64,7 @@ describe('extractLlmCapabilities —— step3 确定性提取', () => {
   });
 
   it('取数行为：由直接命中函数派生（含其未聚焦关联概念）；直接命中行为不重复', () => {
-    const result = extractLlmCapabilities(
+    const result = extractCapabilitiesFromConcepts(
       [
         { ontologyId: 'ont-order', name: 'Order' },
         { ontologyId: 'ont-order', name: 'Customer' },
@@ -82,7 +82,7 @@ describe('extractLlmCapabilities —— step3 确定性提取', () => {
   });
 
   it('函数关联但未聚焦的概念派生取数行为；未命中函数不派生', () => {
-    const result = extractLlmCapabilities([{ ontologyId: 'ont-order', name: 'Order' }], [order]);
+    const result = extractCapabilitiesFromConcepts([{ ontologyId: 'ont-order', name: 'Order' }], [order]);
     // calcPrice 关联 Product 且 Product 未聚焦 → calcPrice 不命中
     expect(result.functions.map((f) => f.name)).not.toContain('calcPrice');
     // calcAmount 命中 → 关联概念 Customer 的 query 行为作为取数行为补出；
@@ -93,7 +93,7 @@ describe('extractLlmCapabilities —— step3 确定性提取', () => {
 
   it('聚焦概念无任何关联行为/函数 → 三数组皆空', () => {
     const bare = ontology({ behaviors: [], functions: [] });
-    const result = extractLlmCapabilities([{ ontologyId: 'ont-order', name: 'Order' }], [bare]);
+    const result = extractCapabilitiesFromConcepts([{ ontologyId: 'ont-order', name: 'Order' }], [bare]);
     expect(result).toEqual({ behaviors: [], functions: [], conceptQueries: [] });
   });
 
@@ -110,7 +110,7 @@ describe('extractLlmCapabilities —— step3 确定性提取', () => {
       ],
     });
 
-    const result = extractLlmCapabilities([{ ontologyId: 'ont-order', name: 'Order' }], [order, second]);
+    const result = extractCapabilitiesFromConcepts([{ ontologyId: 'ont-order', name: 'Order' }], [order, second]);
     expect(result.behaviors.map((b) => b.name)).toEqual(['CreateOrder', 'QueryOrder', 'CancelOrder']);
     expect(result.behaviors[0]!.title).toBe('创建订单');
     expect(result.functions.map((f) => f.name)).toEqual(['calcAmount', 'calcRefund']);
@@ -127,7 +127,7 @@ describe('extractLlmCapabilities —— step3 确定性提取', () => {
       ],
     });
 
-    const result = extractLlmCapabilities([{ ontologyId: 'ont-order', name: 'Order' }], [order, inventory]);
+    const result = extractCapabilitiesFromConcepts([{ ontologyId: 'ont-order', name: 'Order' }], [order, inventory]);
     expect(result.behaviors.every((b) => b.ontologyId === 'ont-order')).toBe(true);
     expect(result.behaviors.map((b) => b.name)).toEqual(['CreateOrder', 'QueryOrder']);
   });

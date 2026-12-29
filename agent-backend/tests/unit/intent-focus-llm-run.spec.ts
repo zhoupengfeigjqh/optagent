@@ -151,6 +151,7 @@ describe('runLlmFocus —— 成功路径', () => {
     expect(out.functions.map((f) => f.name)).toEqual(['calcAmount']);
     expect(out.selection?.skills).toEqual(out.skills);
     expect(out.selection?.concepts).toEqual(out.concepts);
+    expect(out.selection?.conceptOnly).toBe(false);
     // step2 载荷只含选中技能的关联本体概念，且不含 score 字段
     const step2Payload = JSON.parse(calls[1]!.messages[0]!.content) as Record<string, unknown>;
     expect(step2Payload.query).toBe('查一下昨天的订单');
@@ -282,7 +283,7 @@ describe('runLlmFocus —— 空结果早退', () => {
     }
   });
 
-  it('聚焦概念无关联行为/函数 → llm_no_capability（仅调用 2 次 LLM）', async () => {
+  it('聚焦概念无关联行为/函数 → 概念级成功（conceptOnly），仅调用 2 次 LLM', async () => {
     const noCapability = ontology({
       behaviors: [],
       functions: [],
@@ -297,11 +298,14 @@ describe('runLlmFocus —— 空结果早退', () => {
     );
 
     expect(calls).toHaveLength(2);
-    expect(out.earlyExit).toEqual({ kind: 'empty', reason: 'llm_no_capability' });
+    expect(out.focused).toBe(true);
+    expect(out.earlyExit).toBeNull();
     expect(out.concepts).toEqual([{ ontologyId: 'ont-order', name: 'Order' }]);
     expect(out.behaviors).toEqual([]);
     expect(out.functions).toEqual([]);
     expect(out.conceptQueries).toEqual([]);
+    expect(out.selection?.conceptOnly).toBe(true);
+    expect(out.selection?.concepts).toEqual(out.concepts);
   });
 });
 

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { FocusPath } from '../../src/domain/intent-focus/paths.js';
 import {
+  CONCEPT_ONLY_PROMPT_PREFIX,
+  CONCEPT_ONLY_PROMPT_USAGE,
   MAX_PROMPT_CHARS,
   PROMPT_PREFIX,
+  composeConceptOnlyPrompt,
   composeFocusPrompt,
   maxPromptChars,
   renderPath,
@@ -12,6 +15,7 @@ import type {
   FocusDomain,
   FocusLayers,
   FocusObject,
+  OntologyDefinition,
 } from '../../src/domain/intent-focus/types.js';
 
 const PREFIX = PROMPT_PREFIX;
@@ -346,5 +350,109 @@ describe('composeFocusPrompt · 裁剪不整体丢弃直接命中段（FR-035）
     expect(kept.length).toBeGreaterThan(0);
     expect(kept.length).toBeLessThan(direct.length);
     expect(result.prompt).toContain(SKILL_LINE);
+  });
+});
+
+function conceptOntology(overrides: Partial<OntologyDefinition> = {}): OntologyDefinition {
+  return {
+    filePath: 'order.yaml',
+    ontologyId: 'ont-order',
+    ontologyName: '订单排程',
+    scenarioId: null,
+    scenarioName: null,
+    behaviors: [],
+    functions: [],
+    concepts: [
+      { name: 'Order', title: '订单', description: '订单概念，表示客户下达的生产订单' },
+      { name: 'OrderLine', title: '订单明细', description: '' },
+    ],
+    relations: [],
+    ...overrides,
+  };
+}
+
+describe('composeConceptOnlyPrompt · LLM 仅概念级聚焦', () => {
+  it('只渲染概念对象（本体 + 标题/标识/描述），不含技能、行为、函数', () => {
+    const result = composeConceptOnlyPrompt(
+      [
+        { ontologyId: 'ont-order', name: 'Order' },
+        { ontologyId: 'ont-order', name: 'OrderLine' },
+      ],
+      [conceptOntology()],
+    );
+
+    expect(result.truncated).toBe(false);
+    expect(result.prompt).toBe(
+      [
+        CONCEPT_ONLY_PROMPT_PREFIX,
+        '',
+        '知识领域：本体 订单排程（ontology_id=ont-order）',
+        '- 订单（Order）：订单概念，表示客户下达的生产订单',
+        '- 订单明细（OrderLine）',
+        '',
+        CONCEPT_ONLY_PROMPT_USAGE,
+      ].join('\n'),
+    );
+    expect(result.prompt).not.toContain('技能');
+    expect(result.prompt).not.toContain('行为：');
+  });
+
+  it('概念为空返回空串', () => {
+    expect(composeConceptOnlyPrompt([], [conceptOntology()])).toEqual({
+      prompt: '',
+      truncated: false,
+    });
+  });
+
+  it('按本体分组并保持聚焦顺序；本体名缺失时降级呈现 ontology_id', () => {
+    const other = conceptOntology({
+      filePath: 'raw.yaml',
+      ontologyId: 'ont-raw',
+      ontologyName: null,
+      concepts: [{ name: 'RawMaterial', title: '原材料', description: '原材料档案' }],
+    });
+    const result = composeConceptOnlyPrompt(
+      [
+        { ontologyId: 'ont-order', name: 'Order' },
+        { ontologyId: 'ont-raw', name: 'RawMaterial' },
+        { ontologyId: 'ont-order', name: 'OrderLine' },
+      ],
+      [conceptOntology(), other],
+    );
+
+    expect(result.prompt).toContain(
+      [
+        '知识领域：本体 订单排程（ontology_id=ont-order）',
+        '- 订单（Order）：订单概念，表示客户下达的生产订单',
+        '- 订单明细（OrderLine）',
+      ].join('\n'),
+    );
+    expect(result.prompt).toContain(
+      ['知识领域：本体（ontology_id=ont-raw）', '- 原材料（RawMaterial）：原材料档案'].join('\n'),
+    );
+  });
+
+  it('概念描述按 120 码点截断，超长总提示从尾部丢弃概念条目', () => {
+    const longDescription = '描'.repeat(130);
+    const result = composeConceptOnlyPrompt(
+      [{ ontologyId: 'ont-order', name: 'Order' }],
+      [conceptOntology({ concepts: [{ name: 'Order', title: '订单', description: longDescription }] })],
+    );
+    expect(result.prompt).toContain(`- 订单（Order）：${'描'.repeat(120)}`);
+    expect(result.prompt).not.toContain('描'.repeat(121));
+
+    const refs = [
+      { ontologyId: 'ont-order', name: 'Order' },
+      { ontologyId: 'ont-order', name: 'OrderLine' },
+    ];
+    const full = composeConceptOnlyPrompt(refs, [conceptOntology()]);
+    const trimmed = composeConceptOnlyPrompt(refs, [conceptOntology()], {
+      maxChars: full.prompt.length - 1,
+    });
+    expect(trimmed.truncated).toBe(true);
+    expect(trimmed.prompt).toContain('- 订单（Order）：订单概念，表示客户下达的生产订单');
+    expect(trimmed.prompt).not.toContain('OrderLine');
+    expect(trimmed.prompt).toContain(CONCEPT_ONLY_PROMPT_USAGE);
+    expect(trimmed.prompt.length).toBeLessThanOrEqual(full.prompt.length - 1);
   });
 });

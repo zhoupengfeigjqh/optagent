@@ -102,8 +102,8 @@ export const INTENT_FOCUS_DEFAULTS = {
   /** 整轮聚焦预算，缺省 **30s**（2026-11-26 由 10s 提高：判定决定本轮提示词，宁可等也不降级） */
   timeoutMs: 30_000,
   skillThreshold: 0.8,
-  ontologyBehaviorThreshold: 0.8,
-  ontologyFunctionThreshold: 0.8,
+  /** 042：非 LLM 模式概念层阈值（行为/函数改为确定性提取，不再判分） */
+  ontologyConceptThreshold: 0.8,
   maxSkills: 32,
   maxCapabilities: 96,
   /** 027：单次改写超时，缺省 5s（受整轮预算约束，实际取 `min(该值, 剩余-100)`） */
@@ -166,6 +166,11 @@ const intentFocusYamlSchema = z
     api_key: z.unknown().optional(),
     timeout_ms: z.unknown().optional(),
     skill_threshold: z.unknown().optional(),
+    ontology_concept_threshold: z.unknown().optional(),
+    /**
+     * 042（2026-12-29）：行为/函数改为确定性提取、不再判分，两个阈值已下线。
+     * 保留键只为给出**可执行的报错**（strict 模式下直说"多了个键"会让运维误以为是拼写问题）。
+     */
     ontology_behavior_threshold: z.unknown().optional(),
     ontology_function_threshold: z.unknown().optional(),
     max_skills: z.unknown().optional(),
@@ -245,8 +250,7 @@ export interface IntentFocusConfig {
   /** 整轮判定总预算（毫秒）：分批时按批数均分，到时即降级，**不重试** */
   timeoutMs: number;
   skillThreshold: number;
-  ontologyBehaviorThreshold: number;
-  ontologyFunctionThreshold: number;
+  ontologyConceptThreshold: number;
   /** 单轮技能候选上限 */
   maxSkills: number;
   /** 单轮**行为 + 函数**候选合计上限（键名保留以兼容存量配置） */
@@ -547,16 +551,20 @@ function resolveIntentFocus(
     'intent_focus.skill_threshold',
     INTENT_FOCUS_DEFAULTS.skillThreshold,
   );
-  const yamlOntologyBehaviorThreshold = readRatio(
-    entry.ontology_behavior_threshold,
-    'intent_focus.ontology_behavior_threshold',
-    INTENT_FOCUS_DEFAULTS.ontologyBehaviorThreshold,
+  const yamlOntologyConceptThreshold = readRatio(
+    entry.ontology_concept_threshold,
+    'intent_focus.ontology_concept_threshold',
+    INTENT_FOCUS_DEFAULTS.ontologyConceptThreshold,
   );
-  const yamlOntologyFunctionThreshold = readRatio(
-    entry.ontology_function_threshold,
-    'intent_focus.ontology_function_threshold',
-    INTENT_FOCUS_DEFAULTS.ontologyFunctionThreshold,
-  );
+  // 042（2026-12-29）：行为/函数改为确定性提取、不再判分；留着阈值只会让人以为它还在生效
+  if (
+    entry.ontology_behavior_threshold !== undefined ||
+    entry.ontology_function_threshold !== undefined
+  ) {
+    throw new ConfigError(
+      'intent_focus.ontology_behavior_threshold / ontology_function_threshold 已下线（2026-12-29）：行为与函数改为确定性提取、不再判分，请从 config.yaml 删除这两个键',
+    );
+  }
   const maxSkills = readIntInRange(
     entry.max_skills,
     'intent_focus.max_skills',
@@ -606,8 +614,7 @@ function resolveIntentFocus(
     apiKey,
     timeoutMs,
     skillThreshold: yamlSkillThreshold,
-    ontologyBehaviorThreshold: yamlOntologyBehaviorThreshold,
-    ontologyFunctionThreshold: yamlOntologyFunctionThreshold,
+    ontologyConceptThreshold: yamlOntologyConceptThreshold,
     maxSkills,
     maxCapabilities,
     rewriteKeywords,

@@ -180,6 +180,25 @@ export default defineConfig({
           functions: 80,
           lines: 80,
         },
+        // 2026-12-29（042）：非 LLM 链路对齐 LLM 模式（技能 → 概念 → 确定性提取 → 仅概念分支）
+        'src/domain/intent-focus/non-llm-runner.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/domain/intent-focus/run-shared.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+        'src/domain/intent-focus/capability-extract.ts': {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
         // 2026-10-25（013）：留档存储（串行追加 / 有界滚动 / 原子替换）
         'src/domain/intent-focus/store.ts': {
           statements: 80,
@@ -250,32 +269,14 @@ export default defineConfig({
           functions: 80,
           lines: 80,
         },
-        // 2026-12-01（031）：意图聚焦分层与轮内澄清
-        'src/domain/clarification.ts': {
-          statements: 80,
-          branches: 80,
-          functions: 80,
-          lines: 80,
-        },
+        // 2026-12-01（031）：意图聚焦分层
         'src/domain/intent-focus/layers.ts': {
           statements: 80,
           branches: 80,
           functions: 80,
           lines: 80,
         },
-        'src/domain/intent-focus/clarification.ts': {
-          statements: 80,
-          branches: 80,
-          functions: 80,
-          lines: 80,
-        },
         'src/domain/intent-focus/ontology-index.ts': {
-          statements: 80,
-          branches: 80,
-          functions: 80,
-          lines: 80,
-        },
-        'src/domain/intent-focus/clarification-orchestrator.ts': {
           statements: 80,
           branches: 80,
           functions: 80,

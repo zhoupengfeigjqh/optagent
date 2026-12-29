@@ -65,11 +65,6 @@ export class RunImpl implements Run {
   nextActionsTail = '';
   readonly gate = new InteractionGate({
     onCreated: (payload) => {
-      // 澄清挂起走独立事件；工具确认的负载与字段一字不变
-      if (payload.clarification) {
-        this.emit({ type: 'intent_clarification_request', data: payload.clarification });
-        return;
-      }
       this.emit({ type: 'interaction_request', data: payload });
     },
     onLog: (message) => this.logInteraction?.(message),
