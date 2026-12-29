@@ -1,174 +1,256 @@
 # -*- coding: utf-8 -*-
-"""输出 Excel / JSON，并组织人读视图。"""
+"""04版输出：一个 Excel 包含全部结果表；一张工作表只放一张表，首行是表头。"""
 
 from __future__ import annotations
 
 import io
-import json
+from pathlib import Path
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from common import slot_end
-from config import as_str
+from config import GATE_PASS, WINDOW_MISSED
+
+RESULT_FILE_NAME = "智能波次决策_结果.xlsx"
+RESULT_SHEETS = [
+    "wave_pre_split_plan", "task_priority_rank", "congestion_regulation_commands",
+    "regulation_log", "metrics", "gate_results", "window_status", "waiting_or_blocked",
+    "run_info", "policy_snapshot", "validation_report",
+]
 
 HEADER_FILL = PatternFill("solid", fgColor="173B57")
+ALT_FILL = PatternFill("solid", fgColor="F3F7FA")
 HEADER_FONT = Font(name="Microsoft YaHei", bold=True, color="FFFFFF", size=10)
 BODY_FONT = Font(name="Microsoft YaHei", size=10)
 WRAP = Alignment(wrap_text=True, vertical="top")
 
 
-def _flatten(v):
-    if v is None:
+def _value(value):
+    if value is None:
         return ""
-    if isinstance(v, bool):
-        return str(v)
-    if isinstance(v, (list, tuple)):
-        return ";".join(str(x) for x in v)
-    if isinstance(v, dict):
-        return json.dumps(v, ensure_ascii=False)
-    return str(v)
+    if isinstance(value, bool):
+        return "是" if value else "否"
+    if isinstance(value, (list, tuple, set)):
+        return ";".join(str(x) for x in value)
+    return value
 
 
-def _make_workbook(sheets: list[tuple[str, list[str], list[dict]]]) -> Workbook:
+def _workbook(sheets: list[tuple[str, list[str], list[dict]]]) -> Workbook:
+    """每个工作表只写一张表，表头在 A1，冻结首行。"""
     wb = Workbook()
     wb.remove(wb.active)
-    for sheet_name, headers, rows in sheets:
-        ws = wb.create_sheet(title=sheet_name[:31])
-        ws.append(list(headers))
-        for c in ws[1]:
-            c.fill = HEADER_FILL
-            c.font = HEADER_FONT
-            c.alignment = Alignment(wrap_text=True, vertical="center")
-        for row in rows:
-            ws.append([_flatten(row.get(h, "")) for h in headers])
-        for row in ws.iter_rows(min_row=2):
-            for c in row:
-                c.font = BODY_FONT
-                c.alignment = WRAP
+    for name, headers, rows in sheets:
+        ws = wb.create_sheet(title=name[:31])
+        ws.append(headers)
+        for cell in ws[1]:
+            cell.fill, cell.font = HEADER_FILL, HEADER_FONT
+            cell.alignment = Alignment(wrap_text=True, vertical="center")
+        for index, data in enumerate(rows, start=2):
+            ws.append([_value(data.get(header, "")) for header in headers])
+            for cell in ws[index]:
+                cell.font, cell.alignment = BODY_FONT, WRAP
+                if index % 2 == 1:
+                    cell.fill = ALT_FILL
         ws.freeze_panes = "A2"
-        for idx, h in enumerate(headers, 1):
-            max_len = max([len(str(h))] + [len(_flatten(row.get(h, ""))) for row in rows])
-            ws.column_dimensions[get_column_letter(idx)].width = min(max(12, max_len * 1.9), 60)
+        for col, header in enumerate(headers, 1):
+            longest = max([len(str(header))] + [len(str(_value(row.get(header, "")))) for row in rows])
+            ws.column_dimensions[get_column_letter(col)].width = min(max(12, longest * 1.9), 60)
     return wb
 
 
-def write_excel_bytes(sheets: list[tuple[str, list[str], list[dict]]]) -> bytes:
-    """内存直出工作簿字节（供 MCP 回写，不落本地盘）。"""
+def _window_type(scenario: str) -> str:
+    return {"PLT-S6": "T+3", "TOTE-S5A": "PRODUCTION_ORDER", "TOTE-S5B": "PRODUCTION_ORDER"}.get(scenario, "PRODUCTION_PLAN")
+
+
+def _flatten(prefix: str, value, out: list[dict]) -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            _flatten(f"{prefix}.{key}" if prefix else str(key), child, out)
+    else:
+        out.append({"key": prefix, "value": value})
+
+
+def _wave_table(result: dict) -> tuple[list[str], list[dict]]:
+    headers = [
+        "wave_id", "library_type", "scenario", "scenario_name", "business_window_start", "business_window_end",
+        "time_slot", "type", "orders", "containers", "order_count", "carrier_type", "unit_count",
+        "workstation", "areas", "aisles", "estimated_min", "oversize", "release_status", "source_wave_ids",
+    ]
+    rows = [{
+        "wave_id": wave["wave_id"], "library_type": wave["library_type"], "scenario": wave["scenario"],
+        "scenario_name": wave["scenario_name"], "business_window_start": wave["window_start"],
+        "business_window_end": wave["window_end"], "time_slot": wave["time_slot"], "type": wave["type"],
+        "orders": wave["orders"], "containers": wave["containers"], "order_count": wave["order_count"],
+        "carrier_type": wave["carrier_type"], "unit_count": wave["unit_count"], "workstation": wave["workstation"],
+        "areas": wave["areas"], "aisles": wave["aisles"], "estimated_min": wave["estimated_min"],
+        "oversize": wave["oversize"], "release_status": wave["release_status"], "source_wave_ids": wave["source_wave_ids"],
+    } for wave in result["pre_split"]["waves"]]
+    return headers, rows
+
+
+def _rank_table(result: dict) -> tuple[list[str], list[dict]]:
+    states, congestion, ranking, strategy = result["states"], result["congestion"], result["ranking"], result["strategy"]
+    rows = []
+    for task_id in congestion["current_full_order"]:
+        record, state = ranking["records"][task_id], states[task_id]
+        rows.append({
+            "task_id": task_id, "order_id": record["order_id"], "wave_id": congestion["task_wave"].get(task_id, ""),
+            "library_type": record["library_type"], "scenario": record["scenario"],
+            "rank_initial": record["initial_rank"], "rank_final": record["final_rank"],
+            "execution_rank": record.get("execution_rank", ""), "score": record["score"],
+            **{f"factor_{k}": v for k, v in record["score_factors"].items()},
+            **{f"weight_{k}": v for k, v in record["weights"].items()},
+            **{f"contrib_{k}": v for k, v in record["score_breakdown"].items()},
+            "strategy_code": strategy["code"], "strategy_version": strategy["version"],
+            "plan_start": record["plan_start"], "time_window_end": record["time_window_end"],
+            "priority_tier": record["tier"], "schedule_status": state["schedule_status"],
+            "held_by_events": sorted(record["hold_event_ids"]),
+        })
+    headers = [
+        "task_id", "order_id", "wave_id", "library_type", "scenario", "rank_initial", "rank_final",
+        "execution_rank", "score", "factor_U", "factor_P", "factor_B", "factor_D", "factor_Y",
+        "weight_U", "weight_P", "weight_B", "weight_D", "weight_Y", "contrib_U", "contrib_P", "contrib_B",
+        "contrib_D", "contrib_Y", "strategy_code", "strategy_version", "plan_start", "time_window_end",
+        "priority_tier", "schedule_status", "held_by_events",
+    ]
+    return headers, rows
+
+
+def _gate_table(result: dict) -> tuple[list[str], list[dict]]:
+    rows = []
+    for state in result["states"].values():
+        gates = state["gate_rows"] or [{
+            "gate_code": "BUSINESS_STATUS", "gate_name": "订单/任务有效性", "gate_result": state["gate_result"],
+            "reason": state["gate_reason"], "source": "", "snapshot_time": "", "valid_until": "",
+        }]
+        for gate in gates:
+            rows.append({
+                "task_id": state["task_id"], "order_id": state["order_id"],
+                "library_type": state["library_type"], "scenario": state["scenario"],
+                "gate_code": gate["gate_code"], "gate_name": gate["gate_name"], "result": gate["gate_result"],
+                "overall_result": state["gate_result"], "reason": gate["reason"] or state["gate_reason"],
+                "overall_reason": state["gate_reason"], "source": gate["source"],
+                "snapshot_time": gate["snapshot_time"], "valid_until": gate["valid_until"],
+                "schedule_status": state["schedule_status"], "plan_start": state["task"]["plan_start"],
+            })
+    return [
+        "task_id", "order_id", "library_type", "scenario", "gate_code", "gate_name", "result",
+        "overall_result", "reason", "overall_reason", "source", "snapshot_time", "valid_until",
+        "schedule_status", "plan_start",
+    ], rows
+
+
+def _window_table(result: dict) -> tuple[list[str], list[dict]]:
+    rows = [{
+        "task_id": state["task_id"], "order_id": state["order_id"], "library_type": state["library_type"],
+        "scenario": state["scenario"], "window_type": _window_type(state["scenario"]),
+        "window_start": state["window_start"], "window_end": state["window_end"],
+        "window_state": state["window_state"], "schedule_status": state["schedule_status"],
+        "plan_start": state["task"]["plan_start"],
+    } for state in result["states"].values()]
+    return [
+        "task_id", "order_id", "library_type", "scenario", "window_type", "window_start", "window_end",
+        "window_state", "schedule_status", "plan_start",
+    ], rows
+
+
+def _waiting_table(result: dict) -> tuple[list[str], list[dict]]:
+    rows = []
+    for state in result["states"].values():
+        if state["gate_result"] == GATE_PASS and state["schedule_status"] != WINDOW_MISSED:
+            continue
+        first_bad = next((gate for gate in state["gate_rows"] if gate["gate_result"] != "PASS"), None)
+        rows.append({
+            "task_id": state["task_id"], "order_id": state["order_id"], "library_type": state["library_type"],
+            "scenario": state["scenario"], "gate_result": state["gate_result"],
+            "schedule_status": state["schedule_status"],
+            "reason": "拥堵恢复时已错过业务窗口，转WINDOW_MISSED" if state["schedule_status"] == WINDOW_MISSED else state["gate_reason"],
+            "source": first_bad["source"] if first_bad else "", "snapshot_time": first_bad["snapshot_time"] if first_bad else "",
+            "window_type": _window_type(state["scenario"]), "window_start": state["window_start"],
+            "window_end": state["window_end"], "window_state": state["window_state"],
+            "plan_start": state["task"]["plan_start"],
+        })
+    return [
+        "task_id", "order_id", "library_type", "scenario", "gate_result", "schedule_status", "reason", "source",
+        "snapshot_time", "window_type", "window_start", "window_end", "window_state", "plan_start",
+    ], rows
+
+
+def _command_table(result: dict) -> tuple[list[str], list[dict]]:
+    headers = [
+        "cmd_id", "type", "event_id", "effective_at", "status", "target_type", "target_id", "affected_tasks",
+        "before_order", "after_order", "source_wave_id", "result_wave_ids", "source_wave_ids", "result_wave_id",
+        "task_id", "from_workstation", "to_workstation", "from_target_location", "to_target_location", "reason",
+        "closed_by", "closed_by_event",
+    ]
+    return headers, [{header: command.get(header, "") for header in headers} for command in result["congestion"]["commands"]]
+
+
+def _log_table(result: dict) -> tuple[list[str], list[dict]]:
+    headers = [
+        "event_id", "event_time", "decision", "trigger_reason", "command_ids",
+        "before_task_order", "after_task_order", "before_wave_ids", "after_wave_ids",
+    ]
+    rows = [{
+        "event_id": event["event_id"], "event_time": event["event_time"], "decision": event["decision"],
+        "trigger_reason": event["trigger_reason"], "command_ids": event["command_ids"],
+        "before_task_order": event["before"]["task_order"], "after_task_order": event["after"]["task_order"],
+        "before_wave_ids": event["before"]["wave_ids"], "after_wave_ids": event["after"]["wave_ids"],
+    } for event in result["congestion"]["regulation_log"]]
+    return headers, rows
+
+
+def _metric_table(result: dict) -> tuple[list[str], list[dict]]:
+    return ["metric", "value"], [{"metric": key, "value": value} for key, value in result["metrics"].items()]
+
+
+def _run_info_table(result: dict) -> tuple[list[str], list[dict]]:
+    return ["key", "value"], [{"key": key, "value": value} for key, value in result["run_info"].items()]
+
+
+def _policy_table(result: dict) -> tuple[list[str], list[dict]]:
+    rows: list[dict] = []
+    _flatten("", result["policy_snapshot"], rows)
+    return ["key", "value"], rows
+
+
+def _validation_table(result: dict) -> tuple[list[str], list[dict]]:
+    return ["级别", "校验项", "说明"], [{
+        "级别": row["级别"], "校验项": row["对象"], "说明": row["说明"],
+    } for row in result["report"]]
+
+
+def build_workbook(result: dict) -> Workbook:
+    tables = {
+        "wave_pre_split_plan": _wave_table(result),
+        "task_priority_rank": _rank_table(result),
+        "congestion_regulation_commands": _command_table(result),
+        "regulation_log": _log_table(result),
+        "metrics": _metric_table(result),
+        "gate_results": _gate_table(result),
+        "window_status": _window_table(result),
+        "waiting_or_blocked": _waiting_table(result),
+        "run_info": _run_info_table(result),
+        "policy_snapshot": _policy_table(result),
+        "validation_report": _validation_table(result),
+    }
+    return _workbook([(name, *tables[name]) for name in RESULT_SHEETS])
+
+
+def workbook_bytes(workbook: Workbook) -> bytes:
     buf = io.BytesIO()
-    _make_workbook(sheets).save(buf)
+    workbook.save(buf)
     return buf.getvalue()
 
 
-def write_excel(path: str, sheets: list[tuple[str, list[str], list[dict]]]) -> None:
-    wb = _make_workbook(sheets)
-    wb.save(path)
+def build_workbook_bytes(result: dict) -> tuple[str, bytes]:
+    return RESULT_FILE_NAME, workbook_bytes(build_workbook(result))
 
 
-def write_json(path: str, obj: dict) -> None:
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-
-
-def build_output_sheets(result) -> list[tuple[str, list[str], list[dict]]]:
-    norm, report, strategy = result["norm"], result["report"], result["strategy"]
-    pre_split, congestion, package = result["pre_split"], result["congestion"], result["package"]
-    return [
-        _wave_sheet(pre_split),
-        _rank_sheet(congestion, strategy, norm),
-        _command_sheet(congestion["commands"]),
-        _regulation_sheet(congestion["regulation_log"]),
-        _metrics_sheet(package["metrics"]),
-        _validation_sheet(report, pre_split),
-    ]
-
-
-def _wave_sheet(pre_split):
-    headers = ["波次号", "时段", "类型", "订单清单", "订单数", "物料明细数", "下发工位", "库区", "巷道", "预计时长", "超限标识"]
-    rows = [{
-        "波次号": w["wave_id"], "时段": w["time_slot"], "类型": w["type"], "订单清单": w["orders"],
-        "订单数": w["order_count"], "物料明细数": w["detail_count"], "下发工位": w["workstation"],
-        "库区": w["areas"], "巷道": w["aisles"], "预计时长": w["estimated_min"],
-        "超限标识": "是" if w["oversize"] else "",
-    } for w in pre_split["waves"]]
-    return "wave_pre_split_plan", headers, rows
-
-
-def _rank_sheet(congestion, strategy, norm):
-    headers = [
-        "任务编号", "关联订单号", "波次号", "综合得分",
-        "U原始分", "P原始分", "B原始分", "D原始分", "Y原始分",
-        "U权重", "P权重", "B权重", "D权重", "Y权重",
-        "U贡献", "P贡献", "B贡献", "D贡献", "Y贡献",
-        "生效策略", "策略版本", "计划时间窗开始", "计划时间窗结束", "初始序号", "最终序号", "释放状态",
-    ]
-    orders_by_id = {as_str(o["order_id"]): o for o in norm["orders"]}
-    records = congestion["records"]
-    rows = []
-    for tid in congestion["current_full_order"]:
-        r = records[tid]
-        order = orders_by_id[r["order_id"]]
-        rows.append({
-            "任务编号": r["task_id"], "关联订单号": r["order_id"], "波次号": congestion["task_wave"][tid],
-            "综合得分": r["score"],
-            "U原始分": r["score_factors"]["U"], "P原始分": r["score_factors"]["P"],
-            "B原始分": r["score_factors"]["B"], "D原始分": r["score_factors"]["D"], "Y原始分": r["score_factors"]["Y"],
-            "U权重": r["weights"]["U"], "P权重": r["weights"]["P"], "B权重": r["weights"]["B"],
-            "D权重": r["weights"]["D"], "Y权重": r["weights"]["Y"],
-            "U贡献": r["score_breakdown"]["U"], "P贡献": r["score_breakdown"]["P"], "B贡献": r["score_breakdown"]["B"],
-            "D贡献": r["score_breakdown"]["D"], "Y贡献": r["score_breakdown"]["Y"],
-            "生效策略": strategy["name"], "策略版本": strategy["version"],
-            "计划时间窗开始": r["start_at"], "计划时间窗结束": slot_end(r["start_at"], as_str(order["slot"])),
-            "初始序号": r.get("initial_rank", ""), "最终序号": r.get("final_rank", ""),
-            "释放状态": "HELD" if r["held"] else "RELEASABLE",
-        })
-    return "task_priority_rank", headers, rows
-
-
-def _command_sheet(commands):
-    headers = ["指令号", "类型", "事件ID", "触发/恢复原因", "影响范围", "调整后内容", "生效时间", "状态"]
-    rows = []
-    for c in commands:
-        t = c["type"]
-        scope, after = "", ""
-        if t in ("HOLD", "RELEASE"):
-            scope = f"{c.get('target_type')}:{c.get('target_id')}；任务:{';'.join(c.get('affected_tasks', []))}"
-            after = ";".join(c.get("affected_tasks", []))
-        elif t == "RERANK":
-            after = f"{';'.join(c.get('before_order', []))} → {';'.join(c.get('after_order', []))}"
-        elif t == "SPLIT":
-            after = f"{c.get('source_wave_id')} → {';'.join(c.get('result_wave_ids', []))}"
-        elif t == "MERGE":
-            after = f"{';'.join(c.get('source_wave_ids', []))} → {c.get('result_wave_id')}"
-        elif t == "REROUTE_WORKSTATION":
-            scope = f"任务:{c.get('task_id')}；{c.get('from_workstation')}→{c.get('to_workstation')}"
-            after = f"{c.get('from_target_location')} → {c.get('to_target_location')}"
-        rows.append({
-            "指令号": c["cmd_id"], "类型": t, "事件ID": c.get("event_id", ""), "触发/恢复原因": c.get("reason", ""),
-            "影响范围": scope, "调整后内容": after, "生效时间": c.get("effective_at", ""), "状态": c.get("status", ""),
-        })
-    return "congestion_regulation_commands", headers, rows
-
-
-def _regulation_sheet(log):
-    headers = ["事件ID", "事件时间", "决策", "触发原因", "指令号列表", "前任务顺序", "后任务顺序", "前波次", "后波次"]
-    rows = [{
-        "事件ID": e["event_id"], "事件时间": e["event_time"], "决策": e["decision"], "触发原因": e["trigger_reason"],
-        "指令号列表": e.get("command_ids", []), "前任务顺序": e["before"]["task_order"], "后任务顺序": e["after"]["task_order"],
-        "前波次": e["before"]["wave_ids"], "后波次": e["after"]["wave_ids"],
-    } for e in log]
-    return "regulation_log", headers, rows
-
-
-def _metrics_sheet(metrics):
-    return "metrics", ["指标", "值"], [{"指标": k, "值": v} for k, v in metrics.items()]
-
-
-def _validation_sheet(report, pre_split):
-    headers = ["级别", "校验项", "说明"]
-    rows = [{"级别": r["级别"], "校验项": r["校验项"], "说明": r["说明"]} for r in report]
-    for u in pre_split["unassigned"]:
-        rows.append({"级别": "WARN", "校验项": u["order_id"], "说明": u["reason"]})
-    return "validation_report", headers, rows
+def write_result(result: dict, out_dir: str) -> str:
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / RESULT_FILE_NAME
+    build_workbook(result).save(path)
+    return str(path)

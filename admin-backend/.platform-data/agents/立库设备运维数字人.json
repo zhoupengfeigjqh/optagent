@@ -16,7 +16,7 @@
     "prompt_extra": "1 答复不了的问题，请直接答复用户无法回答，千万不要自己编造！\n2 运维相关原始数据都需通过本体工具获取，本地文件空间仅做中间计算结果保留！\n3 凡是涉及计算相关的任务，请优先考虑用公共函数进行计算（如求和、求差、汇总统计等）！",
     "next_action_hints": false,
     "next_action_hints_count": 1,
-    "intent_focus": true,
+    "intent_focus": false,
     "intent_focus_depth": 0,
     "intent_focus_mode": "llm",
     "input_rewrite": true,
@@ -48,5 +48,5 @@
     "data_prep_uploads": {}
   },
   "code": "DH-J857R",
-  "updated_at": "2026-12-22T11:39:19.289Z"
+  "updated_at": "2026-12-29T02:50:57.454Z"
 }

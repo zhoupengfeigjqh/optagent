@@ -1,48 +1,111 @@
 # -*- coding: utf-8 -*-
-"""方案《智能波次预切分设计方案_02》中的默认值、枚举与策略配置。
+"""04版方案的枚举、默认参数与策略解析。
 
-本文件是唯一的事实源，负责把方案 3.2—3.4 中的默认阈值、权重和枚举固化下来。
-策略配置.xlsx 可以覆盖这些值；未提供的参数一律回退到这里的默认值。
+本文件只放常量与纯配置逻辑；输入读取在 data.py，业务流程在 engine.py。
 """
 
 from __future__ import annotations
 
 from decimal import Decimal, ROUND_HALF_UP
 
+LIB_STACKER = "堆垛机立库"
+LIB_TOTE = "料箱立库"
+LIBRARY_ORDER = [LIB_STACKER, LIB_TOTE]
+CARRIER_BY_LIBRARY = {LIB_STACKER: "托盘", LIB_TOTE: "料箱"}
+PROCESS_BY_LIBRARY = {LIB_STACKER: "托盘", LIB_TOTE: "ESD"}
 
-TIMEZONE_OFFSET = "+08:00"
-
-
-# ---- 枚举 -------------------------------------------------------------
-ORDER_TYPES = {"容器出库": "CONTAINER_OUT", "拣货出库": "PICK_OUT", "盘点出库": "COUNT_OUT"}
-TYPE_CODE_TO_NAME = {v: k for k, v in ORDER_TYPES.items()}
-
-SLOTS = {
-    # 时段: (结束小时, 结束分钟, 是否跨到次日)
-    "上午": (12, 0, False),
-    "下午": (18, 0, False),
-    "夜班": (8, 0, True),
+SCENARIOS = {
+    "PLT-S3": {
+        "name": "原料下架至分拣工位",
+        "library": LIB_STACKER,
+        "gates": [
+            ("PLT_S3_ELIGIBLE", "原料在库可分配"),
+            ("PLT_S3_PLAN", "分拣齐套计划已下达"),
+            ("PLT_S3_LOCK", "原料库存已锁定"),
+            ("PLT_S3_STATION", "分拣工位空闲且接驳就绪"),
+        ],
+    },
+    "PLT-S5": {
+        "name": "齐套再入库暂存",
+        "library": LIB_STACKER,
+        "gates": [
+            ("PLT_S5_REBIND", "新托盘已在WMS换绑"),
+            ("PLT_S5_DOUBLE_CHECK", "数量/包装双识别无异常且切片存档"),
+            ("PLT_S5_NEW_PALLET", "新川字托盘及齐套标记就绪"),
+            ("PLT_S5_RESERVE", "对应产线订单预留就绪"),
+        ],
+    },
+    "PLT-S6": {
+        "name": "T+3订单出库与配送",
+        "library": LIB_STACKER,
+        "gates": [
+            ("PLT_S6_LOCKED", "齐套在库锁定"),
+            ("PLT_S6_ORDER_DRIVE", "产线订单正式驱动"),
+            ("PLT_S6_T3_WINDOW", "到达T+3第三天高效出库窗口"),
+            ("PLT_S6_TRANSPORT", "AGV/人工叉车就绪"),
+        ],
+    },
+    "TOTE-S3": {
+        "name": "计划下架至配盘工位",
+        "library": LIB_TOTE,
+        "gates": [
+            ("TOTE_S3_ELIGIBLE", "在库可分配"),
+            ("TOTE_S3_PLAN", "生产计划已下达"),
+            ("TOTE_S3_LOCK", "批次/料号锁定且FIFO可分配"),
+            ("TOTE_S3_STATION", "防静电分拣工位空闲且接驳就绪"),
+            ("TOTE_S3_SCAN", "料箱与配盘任务扫码一致"),
+        ],
+    },
+    "TOTE-S5A": {
+        "name": "配盘再入库暂存",
+        "library": LIB_TOTE,
+        "gates": [
+            ("TOTE_S5A_KITTING", "Kitting齐套校验通过"),
+            ("TOTE_S5A_A_CONDITION", "提前配盘且线边无缓存"),
+        ],
+    },
+    "TOTE-S5B": {
+        "name": "不入库直发通道",
+        "library": LIB_TOTE,
+        "gates": [
+            ("TOTE_S5B_KITTING", "Kitting齐套校验通过"),
+            ("TOTE_S5B_IMMEDIATE", "订单即刻需料"),
+            ("TOTE_S5B_TRANSPORT", "搬运运力就绪"),
+        ],
+    },
 }
-SLOT_ORDER = ["上午", "下午", "夜班"]
-SLOT_CODE = {"上午": "AM", "下午": "PM", "夜班": "NIGHT"}
+SCENARIO_ORDER = list(SCENARIOS)
 
+
+def required_gates(scenario: str) -> list[tuple[str, str]]:
+    return list(SCENARIOS[scenario]["gates"])
+
+
+ORDER_TYPES = {"容器出库": "CONTAINER_OUT", "拣货出库": "PICK_OUT", "盘点出库": "COUNT_OUT"}
+SLOTS = {"上午": "AM", "下午": "PM", "夜班": "NIGHT"}
+SLOT_ORDER = ["上午", "下午", "夜班"]
 URGENCY_SCORE = {"高": 1.0, "中": 0.5, "低": 0.0}
 
-VALID_ORDER_STATUS = {"已审批"}
-VALID_TASK_STATUS = {"待执行"}
-
-TASK_TYPES = {"容器搬运", "拣货", "盘点", "异常搬运"}
-LOCATION_TYPES = {"存储位", "拣选位", "盘点位", "缓存位", "工位交接位"}
+ORDER_STATUS = {"已审批", "待审批", "已关闭"}
+TASK_STATUS = {"待执行", "执行中", "完成", "取消"}
+TASK_TYPES = {"托盘下架", "托盘回库", "料箱下架", "料箱回库", "Kitting直发", "异常搬运"}
+LOCATION_TYPES = {"托盘货位", "ESD料箱箱位", "分拣/接驳位", "缓存位"}
 AVAILABILITY = {"可用", "占用", "维护"}
-DEVICE_TYPES = {"工位", "Stocker", "AGV", "输送线"}
+DEVICE_TYPES = {"堆垛机", "箱式设备", "分拣/接驳工位", "输送线", "AGV", "人工叉车", "人工推车"}
 EVENT_ACTIONS = {"告警", "恢复"}
-EVENT_OBJECT_TYPES = {"工位", "输送线", "巷道"}
+EVENT_OBJECT_TYPES = {"分拣/接驳工位", "输送线", "堆垛机/巷道", "箱式设备"}
 EVENT_SOURCES = {"检测", "预判"}
 SEVERITY_LEVELS = {"高", "中", "低"}
 SEVERITY_CODE = {"高": "HIGH", "中": "MEDIUM", "低": "LOW"}
+GATE_RESULTS = {"通过": "PASS", "等待": "WAIT_GATE", "阻断": "BLOCKED"}
 
+GATE_PASS = "GATE_PASS"
+WAIT_GATE = "WAIT_GATE"
+BLOCKED = "BLOCKED"
+WINDOW_MISSED = "WINDOW_MISSED"
+RELEASABLE = "RELEASABLE"
+HELD = "HELD"
 
-# ---- 五种可配置策略（方案 3.3.2） -------------------------------------
 STRATEGY_PRESETS = {
     "GLOBAL_EFFICIENCY": {
         "name": "全局效率最大化",
@@ -71,8 +134,6 @@ STRATEGY_PRESETS = {
     },
 }
 
-
-# ---- 公共运行参数与阈值（方案 3.4.1） ---------------------------------
 DEFAULT_RUNTIME = {
     "wave_max_orders": 20,
     "wave_max_details": 100,
@@ -84,16 +145,11 @@ DEFAULT_RUNTIME = {
     "trigger_wait_sec": 180,
     "trigger_severity": "高",
     "recovery_factor": 0.8,
-    "type_preference": {
-        "容器出库": 1.0,
-        "拣货出库": 0.8,
-        "盘点出库": 0.5,
-    },
+    "scenario_preference": {scenario: 1.0 for scenario in SCENARIO_ORDER},
 }
 
 
 def round2(value) -> float:
-    """两位小数四舍五入（避免 Python 内置 round 的银行家舍入）。"""
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
@@ -105,37 +161,31 @@ def as_str(value) -> str:
     return "" if value is None else str(value).strip()
 
 
-def _split_list(value: str) -> list[str]:
+def split_list(value) -> list[str]:
     if value is None:
         return []
-    v = value.replace("，", ",").replace("；", ";").replace(";", ",")
-    return [x.strip() for x in v.split(",") if x.strip()]
+    text = as_str(value).replace("，", ",").replace("；", ";").replace(";", ",")
+    return [x.strip() for x in text.split(",") if x.strip()]
 
 
-def resolve_strategy(strategy_block: dict) -> dict:
-    """解析启用策略：把策略配置 sheet 中的参数覆盖合并到方案默认值。"""
-    code = as_str(strategy_block.get("code"))
-    name = as_str(strategy_block.get("name"))
-    version = as_str(strategy_block.get("version")) or "V1.0"
-    params = strategy_block.get("params") or {}
-
+def resolve_strategy(block: dict) -> dict:
+    """把策略配置 sheet 覆盖到默认值，返回唯一生效策略。"""
+    code = as_str(block.get("code"))
     preset = STRATEGY_PRESETS.get(code)
     if preset is None:
-        raise ValueError(f"未识别的策略编码：{code}。支持：{list(STRATEGY_PRESETS)}")
+        raise ValueError(f"未识别的策略编码：{code}")
 
+    params = block.get("params") or {}
     weights = dict(preset["weights"])
-    for k in weights:
-        key = f"weights.{k}"
-        if key in params:
-            weights[k] = float(params[key])
-    total = sum(weights.values())
-    if abs(total - 1.0) > 1e-9:
-        raise ValueError(f"策略 {code} 的权重之和应为 1，实际为 {total}。")
+    for key in weights:
+        if f"weights.{key}" in params:
+            weights[key] = float(params[f"weights.{key}"])
+    if abs(sum(weights.values()) - 1.0) > 1e-9:
+        raise ValueError(f"策略 {code} 的权重之和应为 1，实际为 {sum(weights.values())}")
 
-    # 指定订单或指定巷道优先的参数
     special = {}
     if "target_order_ids" in params:
-        special["target_order_ids"] = _split_list(params["target_order_ids"])
+        special["target_order_ids"] = split_list(params["target_order_ids"])
     elif code == "TARGET_ORDER_FIRST":
         special["target_order_ids"] = []
     if "target_aisle" in params:
@@ -143,7 +193,7 @@ def resolve_strategy(strategy_block: dict) -> dict:
     elif code == "TARGET_AISLE_FIRST":
         special["target_aisle"] = ""
 
-    runtime = dict(DEFAULT_RUNTIME)
+    runtime = {key: (dict(value) if isinstance(value, dict) else value) for key, value in DEFAULT_RUNTIME.items()}
     for key, cast in [
         ("wave_max_orders", int),
         ("wave_max_details", int),
@@ -158,18 +208,15 @@ def resolve_strategy(strategy_block: dict) -> dict:
     ]:
         if key in params:
             runtime[key] = cast(params[key])
-
-    type_preference = dict(DEFAULT_RUNTIME["type_preference"])
-    for cn_name in type_preference:
-        key = f"type_preference.{cn_name}"
+    for scenario in runtime["scenario_preference"]:
+        key = f"scenario_preference.{scenario}"
         if key in params:
-            type_preference[cn_name] = float(params[key])
-    runtime["type_preference"] = type_preference
+            runtime["scenario_preference"][scenario] = float(params[key])
 
     return {
         "code": code,
-        "name": name or preset["name"],
-        "version": version,
+        "name": as_str(block.get("name")) or preset["name"],
+        "version": as_str(block.get("version")) or "V1.0",
         "weights": weights,
         "special": special,
         "runtime": runtime,

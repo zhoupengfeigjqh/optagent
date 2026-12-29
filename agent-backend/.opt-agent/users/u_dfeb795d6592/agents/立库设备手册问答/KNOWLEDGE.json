@@ -1,6 +1,6 @@
 {
   "bases": [
-    "test"
+    "设备运维手册"
   ],
   "mode": "vector",
   "top_k": 5,

@@ -1,10 +1,5 @@
 ---
 soul_version: 1
-intent_focus: true
-intent_focus_mode: llm
-input_rewrite: true
-term_normalize: true
-task_planning: true
 intro: 立库设备运维专家
 welcome: 您好，我是立库设备运维专家！
 ---

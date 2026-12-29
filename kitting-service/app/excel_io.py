@@ -20,6 +20,24 @@ HEADERS = {
 }
 
 
+# 新增列按名称读取，原有输入及输出表头均不变。
+ORDER_EXTRA = "订单行号 订单状态 累计实际已发数量 已齐套回库数量 分拣在制数量 要求齐套完成时间 出库窗口开始时间 出库窗口结束时间 后续作业秒 安全缓冲秒".split()
+STOCK_EXTRA = "库存明细ID 库存状态 托盘业务类型 锁定数量 锁定订单号 可自由分配数量 托盘作业状态 库存快照时间 预留明细 记录类型".split()
+ROUTE_EXTRA = "巷道号 堆垛机编号 接驳口编号 可达工位编号 容量上限 取托秒 余料回库秒 移位行走秒 启用状态 运行状态 最早可用时间 接驳状态 工位容量".split()
+INPUT_EXTRA = {"生产订单备料": ORDER_EXTRA, "库存": STOCK_EXTRA + ROUTE_EXTRA}
+
+
+def input_cell(name, key, value):
+    if key in INPUT_EXTRA.get(name, ()):
+        if isinstance(value, datetime):
+            return value.isoformat(sep=" ", timespec="seconds")
+        if isinstance(value, date):
+            return value.isoformat() + " 00:00:00"
+        if isinstance(value, str):
+            return value.strip()
+    return normalize(value)
+
+
 def normalize(value):
     if isinstance(value, (date, datetime)):
         return value.strftime("%Y-%m-%d")
@@ -39,14 +57,21 @@ def read_book(path, sheets=None, *, max_rows=None):
             rows = sheet.values
             keys = list(next(rows, ()))
             expected = HEADERS[name].split()
-            if len(keys) != len(expected) or set(keys) != set(expected):
-                raise ValueError(f"{name} 表头应为 {expected}")
+            if not all(isinstance(k, str) and k.strip() for k in keys) or len(set(keys)) != len(keys):
+                raise ValueError(f"{name} 存在空白或重复列名")
+            missing = set(expected) - set(keys)
+            unknown = set(keys) - set(expected) - set(INPUT_EXTRA.get(name, ()))
+            if missing or unknown:
+                raise ValueError(f"{name} 表头不匹配，缺少 {sorted(missing)}，未知 {sorted(unknown)}")
+            if name in INPUT_EXTRA and set(keys)==set(expected) and set(book.sheetnames) & {
+                    "订单进度", "库存状态", "预留明细", "库位路线", "作业资源"}:
+                raise ValueError(f"{name} 检测到旧版补充页，请使用新版单表模板，避免遗漏补充数据")
             data[name] = []
             for i, row in enumerate(rows, 1):
                 if max_rows and i > max_rows:
                     raise ValueError(f"{name} 超过 {max_rows} 行")
                 if any(v not in (None, "") for v in row):
-                    data[name].append(dict(zip(keys, map(normalize, row))))
+                    data[name].append({k: input_cell(name,k,v) for k,v in zip(keys,row)})
     finally:
         book.close()
     return data

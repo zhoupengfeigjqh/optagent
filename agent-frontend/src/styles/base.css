@@ -94,8 +94,8 @@ textarea {
 }
 
 ::selection {
-  background: var(--color-primary-subtle);
-  color: var(--color-text);
+  background: var(--color-selection-bg);
+  color: var(--color-selection-text);
 }
 
 /* ---------- 骨架屏（纯 CSS，transform 驱动；减少动效时由下方媒体查询降级） ---------- */

@@ -20,6 +20,7 @@
     "next_action_hints_count": 1,
     "intent_focus": false,
     "intent_focus_depth": 0,
+    "intent_focus_mode": "non_llm",
     "input_rewrite": false,
     "term_normalize": false,
     "task_planning": false
@@ -49,5 +50,5 @@
     }
   },
   "code": "DH-J8VK2",
-  "updated_at": "2026-12-21T03:52:22.393Z"
+  "updated_at": "2026-12-28T12:42:44.744Z"
 }

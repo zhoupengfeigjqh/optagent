@@ -35,6 +35,7 @@
     {
       "name": "onto_common_functions",
       "transport": "http",
+      "title": "本体公共函数",
       "description": "本体公共函数",
       "url": "http://localhost:8007/mcp",
       "allowed_tools": [

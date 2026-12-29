@@ -1,7 +1,7 @@
 {
   "name": "BOM数字人",
   "soul": {
-    "intro": "柯昆BOM数字人，专门负责BOM数据的解析和对齐等操作",
+    "intro": "kk BOM数字人，专门负责BOM数据的解析和对齐等操作",
     "welcome": "您好，我是柯昆BOM合成助手！",
     "starters": [],
     "mission": "你是一名BOM数据的解析和对齐专家，你的任务：\n1 根据用户上传BOM文件（上传的子BOM zip文件以及总BOM目录的excel文件），对其格式进行严格校验，校验请调用bom_validate工具。\n2 校验完成后，根据子BOM完成总BOM的生成，合并请调用bom_merge工具。",
@@ -20,6 +20,7 @@
     "next_action_hints_count": 1,
     "intent_focus": false,
     "intent_focus_depth": 0,
+    "intent_focus_mode": "non_llm",
     "input_rewrite": false,
     "term_normalize": false,
     "task_planning": false
@@ -29,9 +30,7 @@
   ],
   "skills": [],
   "ontologies": [],
-  "knowledge_bases": [
-    "test"
-  ],
+  "knowledge_bases": [],
   "knowledge_search": {
     "mode": "vector",
     "top_k": 5,
@@ -61,5 +60,5 @@
     }
   },
   "code": "DH-D6G83",
-  "updated_at": "2026-12-19T16:30:39.818Z"
+  "updated_at": "2026-12-29T02:50:06.041Z"
 }

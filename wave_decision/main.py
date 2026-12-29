@@ -1,82 +1,58 @@
 # -*- coding: utf-8 -*-
-"""直接运行入口：读取输入 → 决策 → 输出 Excel/JSON。"""
+"""本地直跑入口：读工作簿 → 04版决策 → 一份 Excel（全部结果表分表存放）。"""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from make_input import build as make_input
-from output import build_output_sheets, write_excel, write_json
-from pipeline import run_full
+from data import read_input, validate
+from engine import run_full
+from make_input import DEFAULT_PATH as DEFAULT_INPUT_PATH, build as make_input
+from output import RESULT_FILE_NAME, write_result
+
+DEFAULT_OUTPUT_DIR = str(Path(__file__).parent / "data/output")
 
 
-DEFAULT_INPUT = "data/input/智能波次决策_输入_最小走查.xlsx"
-DEFAULT_OUTPUT_DIR = "data/output"
-
-
-def _self_check(result):
-    pre_split, ranking, congestion, package = result["pre_split"], result["ranking"], result["congestion"], result["package"]
-    records = ranking["records"]
-    expected_scores = {
-        "T-20250101-0001": 73.83, "T-20250101-0002": 56.33, "T-20250101-0003": 53.83,
-        "T-20250101-0004": 58.75, "T-20250101-0005": 51.25,
-    }
-    for tid, score in expected_scores.items():
-        assert round(records[tid]["score"], 2) == score
-    assert ranking["base_order"] == [
-        "T-20250101-0001", "T-20250101-0004", "T-20250101-0002", "T-20250101-0003", "T-20250101-0005",
-    ]
-    assert [w["wave_id"] for w in pre_split["waves"]] == ["W01", "W02"]
-    assert [c["type"] for c in congestion["commands"]] == [
-        "HOLD", "RERANK", "SPLIT", "REROUTE_WORKSTATION", "MERGE", "RELEASE", "RERANK",
-    ]
-    assert [w["wave_id"] for w in congestion["waves"]] == ["W01-M1", "W02"]
-    assert congestion["active_holds"] == 0
-    assert [t["task_id"] for t in package["task_sequence"]] == [
-        "T-20250101-0001", "T-20250101-0004", "T-20250101-0002", "T-20250101-0003", "T-20250101-0005",
-    ]
-    assert package["metrics"]["material_details"] == 46
-    assert package["metrics"]["command_count"] == 7
+def _self_check(result: dict) -> None:
+    states, metrics = result["states"], result["metrics"]
+    assert metrics["cross_library_mixed_waves"] == 0
+    sequence = set(result["congestion"]["execution_sequence"])
+    for task_id in sequence:
+        state = states[task_id]
+        assert state["gate_result"] == "GATE_PASS"
+        assert state["schedule_status"] == "RELEASABLE"
+    assert len(sequence) == sum(1 for state in states.values() if state["schedule_status"] == "RELEASABLE")
 
 
 def _run(input_path: str, output_dir: str) -> dict:
-    in_path = Path(input_path)
-    if not in_path.exists():
-        print("输入文件不存在，自动生成最小走查输入：", in_path)
-        make_input(str(in_path))
+    source = Path(input_path)
+    if not source.exists():
+        if source.resolve() == DEFAULT_INPUT_PATH.resolve():
+            make_input(str(source))
+        else:
+            raise FileNotFoundError(f"输入文件不存在：{source}")
 
-    result = run_full(str(in_path))
+    norm = read_input(str(source))
+    report = validate(norm)
+    result = run_full(norm, report)
     _self_check(result)
+    path = write_result(result, output_dir)
 
-    package, strategy = result["package"], result["strategy"]
-    pre_split, congestion, ranking = result["pre_split"], result["congestion"], result["ranking"]
-
-    out_dir = Path(output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    json_path = out_dir / "execution_package.json"
-    xlsx_path = out_dir / "智能波次决策_输出_最小走查.xlsx"
-    write_json(str(json_path), package)
-    write_excel(str(xlsx_path), build_output_sheets(result))
-
-    m = package["metrics"]
+    metrics = result["metrics"]
     print("\n=== 运行完成 ===")
-    print("生效策略：", strategy["name"], strategy["version"])
-    print("初始波次：", [w["wave_id"] for w in pre_split["waves"]])
-    print("最终波次：", [w["wave_id"] for w in congestion["waves"]])
-    print("基础排序：", ranking["base_order"])
-    print("最终顺序：", congestion["current_full_order"])
-    print("调控指令：", [c["cmd_id"] + ":" + c["type"] for c in congestion["commands"]])
-    print("JSON：", json_path)
-    print("Excel：", xlsx_path)
-    print("耗时(ms)：", {"wave_strategy_gen_ms": m["wave_strategy_gen_ms"], "wave_calc_ms": m["wave_calc_ms"], "control_response_ms": m["control_response_ms"]},
-          "（最小走查数据集规模，非性能验收口径）")
-    return package
+    print(f"生效策略：{result['strategy']['name']} {result['strategy']['version']}")
+    print(f"门禁：GATE_PASS={metrics['gate_pass_tasks']}，WAIT_GATE={metrics['gate_wait_tasks']}，BLOCKED={metrics['gate_blocked_tasks']}")
+    print(f"波次：初始 {metrics['initial_wave_count']} → 最终 {metrics['final_wave_count']}；指令 {metrics['command_count']} 条")
+    print(f"调度：可释放 {len(result['congestion']['execution_sequence'])}，HELD={metrics['active_holds']}，WINDOW_MISSED={metrics['window_missed_count']}")
+    print(f"输出：{path}")
+    assert Path(path).name == RESULT_FILE_NAME
+    return result
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="智能波次决策 POC")
-    parser.add_argument("--input", default=DEFAULT_INPUT)
+    parser = argparse.ArgumentParser(description="智能波次决策 POC（04版）")
+    parser.add_argument("--input", default=str(DEFAULT_INPUT_PATH))
     parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR)
     args = parser.parse_args()
     _run(args.input, args.output_dir)

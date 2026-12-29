@@ -1,9 +1,9 @@
-# wave-decision-mcp —— 智能波次决策 MCP 服务镜像（streamable-http）
+# wave-decision-mcp —— 智能波次决策 04版 MCP 服务镜像（streamable-http）
 #
 # 构建（仓库根执行）：
 #   docker compose build wave
 # 单独构建：
-#   docker build -t wave-decision-mcp -f wave_decision/Dockerfile wave_decision
+#   docker build -t wave-decision-mcp -f wave_decision_04/Dockerfile wave_decision_04
 #
 # 服务地址（compose 内网）：http://wave:8000/mcp
 # 回写地址 resultUrl 由 agent-backend 按 PUBLIC_BASE_URL 铸造并注入。
@@ -24,8 +24,7 @@ RUN pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/ \
   && pip config set global.trusted-host mirrors.aliyun.com \
   && pip install -r requirements.txt
 
-COPY mcp_server.py service.py pipeline.py config.py common.py data.py pre_split.py ranking.py \
-     congestion.py package.py output.py file_io.py ./
+COPY mcp_server.py service.py file_io.py config.py data.py engine.py output.py ./
 
 EXPOSE 8000
 

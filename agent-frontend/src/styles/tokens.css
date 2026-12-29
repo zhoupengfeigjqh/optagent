@@ -43,6 +43,9 @@
   --color-primary-soft-border: color-mix(in oklab, var(--color-primary) 28%, white);
   /* 浅底提示面板上的可读文字色 */
   --color-primary-ink: color-mix(in oklab, var(--color-primary) 45%, var(--color-text));
+  /* 文本选中高亮：需同时压过白色输入框与浅蓝用户气泡底色 */
+  --color-selection-bg: color-mix(in oklab, var(--color-primary) 80%, black);
+  --color-selection-text: var(--color-text-inverse);
   --color-focus-ring: #2f6feb;
   --color-focus-ring-soft: color-mix(in oklab, var(--color-primary) 18%, transparent);
 

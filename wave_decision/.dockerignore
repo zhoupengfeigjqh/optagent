@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
-data/output/
+.pytest_cache/
+tests/
+data/
 .git/
 .gitignore
 *.log

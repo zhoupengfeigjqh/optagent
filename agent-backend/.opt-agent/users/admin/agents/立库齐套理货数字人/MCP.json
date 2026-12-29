@@ -1,0 +1,23 @@
+{
+  "servers": [
+    {
+      "name": "kitting",
+      "transport": "http",
+      "title": "齐套理货",
+      "description": "齐套缺口、共现分析和理货优化",
+      "url": "http://127.0.0.1:8201/mcp",
+      "file_args": {
+        "kitting_preparation": {
+          "workbook_path": "url",
+          "inventory_path": "url"
+        }
+      },
+      "allowed_tools": [
+        "kitting_preparation"
+      ],
+      "tool_labels": {
+        "kitting_preparation": "齐套理货"
+      }
+    }
+  ]
+}

@@ -1,6 +1,49 @@
 """拓扑排序、日期继承以及整托移位的离线回放。"""
 from graphlib import CycleError, TopologicalSorter
 from heapq import heappush, heappop
+from datetime import timedelta
+
+
+def _timed_schedule(tasks, graph, order, calendar):
+    """倒推腾位截止时间。共享设备串行占用，独立设备按各自日历试排。"""
+    latest = {k: calendar[k]["最晚"] for k in tasks}
+    for key in reversed(order):
+        for prev in graph[key]:
+            latest[prev] = min(latest[prev], latest[key] - timedelta(seconds=tasks[prev]["搬运秒"]))
+    busy, finish, results = {}, {}, []
+    sorter = TopologicalSorter(graph)
+    sorter.prepare()
+    pending = set()
+    while sorter.is_active():
+        pending.update(sorter.get_ready())
+        choices = []
+        for key in pending:
+            c = calendar[key]
+            start = max([c["就绪"]] + [busy[r] for r in c["资源"] if r in busy]
+                        + [finish[prev] for prev in graph[key]])
+            slack = int((latest[key] - start).total_seconds())
+            choices.append((slack, -tasks[key]["净节省秒"], key, start))
+        slack, _, key, start = min(choices)
+        if slack < 0:
+            raise WindowConflict(f"{key} 无法在齐套截止前完成，需取消本次候选移位")
+        t = tasks[key]
+        finish[key] = start + timedelta(seconds=t["搬运秒"])
+        for resource in calendar[key]["资源"]:
+            busy[resource] = finish[key]
+        prev = t["前置任务"]
+        reason = (f"需 {prev} 先腾位" if prev else "无前置") + (
+            f"，最早可执行 {start:%Y-%m-%d %H:%M:%S}，最晚开工 {latest[key]:%Y-%m-%d %H:%M:%S}"
+            f"，松弛 {slack} 秒，同值按净节省降序、任务号升序")
+        row = dict(执行顺序=len(results)+1, 优先级=f"P{len(results)+1}", 任务号=key, 物料=t["物料"],
+                   源库位=t["源库位"], 目标库位=t["目标库位"], 前置任务=prev, 排序依据=reason)
+        results.append({**row, **t})
+        pending.remove(key)
+        sorter.done(key)
+    return {"执行清单": results}
+
+
+class WindowConflict(ValueError):
+    """候选任务使资源日历不可行，可改选其他候选。"""
 
 
 def schedule(data):
@@ -21,6 +64,9 @@ def schedule(data):
         order = list(TopologicalSorter(graph).static_order())
     except CycleError as exc:
         raise ValueError("循环依赖，无法执行") from exc
+    calendar = getattr(data["理货任务"], "calendar", None)
+    if calendar:
+        return _timed_schedule(tasks, graph, order, calendar)
     for key in reversed(order):
         for prev in graph[key]:
             if due[key] < due[prev]:

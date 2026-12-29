@@ -57,7 +57,7 @@ def verify(raw, p, a, b, c, d, c_input, d_input):
             raise ValueError("错误依赖没有被拦截")
     checks.append("拒绝缺失前置任务和循环依赖")
 
-    if raw == sample() and p["天数"] == 7 and p["起始日"] == "2027-01-01":
+    if "作业快照" not in p and raw == sample() and p["天数"] == 7 and p["起始日"] == "2027-01-01":
         check("窗口排除 O022，O001 的 A 待发 1 件", len(a["订单汇总"]) == 21 and "O022" not in by_order
               and any(r["订单号"] == "O001" and r["物料"] == "A" and r["待发数"] == 1 for r in a["齐套缺口清单"]))
         missing = [(r["订单号"], r["物料"], r["缺口数"], r["原因"]) for r in a["齐套缺口清单"] if r["缺口数"]]

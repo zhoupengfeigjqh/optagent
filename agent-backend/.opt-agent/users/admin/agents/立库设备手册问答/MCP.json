@@ -1,0 +1,20 @@
+{
+  "servers": [
+    {
+      "name": "ocr",
+      "transport": "http",
+      "title": "图片解析",
+      "description": "提取图片中的文字内容",
+      "url": "http://localhost:8100/mcp",
+      "file_args": {
+        "ocr_image": {
+          "image": "url"
+        }
+      },
+      "confirmation": "always",
+      "allowed_tools": [
+        "ocr_image"
+      ]
+    }
+  ]
+}
